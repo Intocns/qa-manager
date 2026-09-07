@@ -49,6 +49,7 @@ async function onSubmit() {
   if (!form.name.trim()) { error.value = t('admin.members.nameRequired'); return }
   if (props.mode === 'create' && !form.username.trim()) { error.value = t('admin.members.usernameRequired'); return }
   if (props.mode === 'create' && !form.password) { error.value = t('admin.members.passwordRequired'); return }
+  if (props.mode === 'create' && form.password.length < 8) { error.value = t('admin.members.passwordTooShort'); return }
 
   submitting.value = true
   try {
@@ -116,8 +117,8 @@ async function onSubmit() {
         <input
           v-model="form.password"
           type="password"
-          placeholder="••••"
-          minlength="4"
+          placeholder="••••••••"
+          minlength="8"
           maxlength="100"
           class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-emerald-500/20"
         />

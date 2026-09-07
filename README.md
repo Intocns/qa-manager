@@ -59,7 +59,7 @@ cp .env.example .env          # JWT_SECRET, DB, AWS 값 채우기
 docker compose up -d --build  # 프론트 http://localhost:3247 · 백엔드 http://localhost:8357
 ```
 
-시드 계정 `kimminjun` / `1234` 로 로그인할 수 있습니다.
+첫 부팅 때 관리자 계정이 만들어집니다. `.env` 의 `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` 로 지정하거나, 비밀번호를 비워 두면 백엔드 로그에 임시 비밀번호가 출력됩니다 (`docker compose logs backend | grep "임시 비밀번호"`). 최초 로그인 시 비밀번호 변경이 강제됩니다.
 호스트 직접 실행, 무중단 배포(`./deploy.sh`), 리버스 프록시, 백업은 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 를 보세요.
 
 ## 문서

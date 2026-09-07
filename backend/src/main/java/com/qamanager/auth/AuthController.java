@@ -1,7 +1,6 @@
 package com.qamanager.auth;
 
 import com.qamanager.auth.otp.ClientIpResolver;
-import com.qamanager.auth.otp.SecurityOtpProperties;
 import com.qamanager.common.ApiException;
 import com.qamanager.member.MemberDto;
 import com.qamanager.member.MemberService;
@@ -27,27 +26,24 @@ public class AuthController {
     private final TokenBlacklistService blacklist;
     private final MemberService memberService;
     private final ClientIpResolver clientIpResolver;
-    private final SecurityOtpProperties otpProps;
 
     public AuthController(AuthService authService,
                           AuthCookieUtil cookieUtil,
                           TokenBlacklistService blacklist,
                           MemberService memberService,
-                          ClientIpResolver clientIpResolver,
-                          SecurityOtpProperties otpProps) {
+                          ClientIpResolver clientIpResolver) {
         this.authService = authService;
         this.cookieUtil = cookieUtil;
         this.blacklist = blacklist;
         this.memberService = memberService;
         this.clientIpResolver = clientIpResolver;
-        this.otpProps = otpProps;
     }
 
     @PostMapping("/auth/login")
     public AuthDto.AuthResponse login(@RequestBody @Valid AuthDto.LoginRequest req,
                                       HttpServletRequest request,
                                       HttpServletResponse response) {
-        String clientIp = clientIpResolver.resolve(request, otpProps.getTrustedProxyCount());
+        String clientIp = clientIpResolver.resolve(request);
         AuthDto.LoginResult result = authService.login(req, clientIp);
         if (result.otpRequired()) {
             AuthDto.OtpChallenge c = result.challenge();
@@ -104,10 +100,13 @@ public class AuthController {
         return authService.updateMe(CurrentUser.getIdOrThrow(), req);
     }
 
+    /** 비밀번호 변경. 이전 토큰이 모두 무효화되므로 새 토큰 쿠키를 함께 내려 현재 세션을 유지한다. */
     @PostMapping("/me/password")
-    public ResponseEntity<Void> changeMyPassword(@RequestBody @Valid AuthDto.ChangeMyPasswordRequest req) {
-        authService.changeMyPassword(CurrentUser.getIdOrThrow(), req);
-        return ResponseEntity.noContent().build();
+    public AuthDto.LoginResponse changeMyPassword(@RequestBody @Valid AuthDto.ChangeMyPasswordRequest req,
+                                                  HttpServletResponse response) {
+        AuthDto.IssuedTokens tokens = authService.changeMyPassword(CurrentUser.getIdOrThrow(), req);
+        cookieUtil.writeAuthCookies(response, tokens.accessToken(), tokens.refreshToken());
+        return new AuthDto.LoginResponse(tokens.expiresInSeconds(), tokens.user());
     }
 
     @GetMapping("/me/notification-settings")

@@ -32,14 +32,14 @@ public class GithubController {
 
     @PostMapping("/app/manifest")
     public GithubDto.ManifestResponse manifest(@RequestBody @Valid GithubDto.ManifestRequest req) {
-        CurrentUser.requireAdmin();
-        return appService.buildManifest(req.organization(), req.baseUrl());
+        Long adminId = CurrentUser.requireAdmin().id();
+        return appService.buildManifest(req.organization(), req.baseUrl(), adminId);
     }
 
     @PostMapping("/app/conversion")
     public GithubDto.AppStatus convert(@RequestBody @Valid GithubDto.ConversionRequest req) {
-        CurrentUser.requireAdmin();
-        return appService.convert(req.code());
+        Long adminId = CurrentUser.requireAdmin().id();
+        return appService.convert(req.code(), req.state(), adminId);
     }
 
     @DeleteMapping("/app")

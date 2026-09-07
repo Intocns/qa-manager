@@ -14,11 +14,14 @@ public record AuthPrincipal(
     String username,
     String passwordHash,
     String displayName,
-    AccountRole accountRole
+    AccountRole accountRole,
+    /** 임시 비밀번호 상태 — true 면 비밀번호 변경 외 API 는 PasswordResetGuardInterceptor 가 막는다. */
+    boolean passwordResetRequired
 ) implements UserDetails {
 
     public static AuthPrincipal from(TeamMember m) {
-        return new AuthPrincipal(m.getId(), m.getUsername(), m.getPasswordHash(), m.getName(), m.getAccountRole());
+        return new AuthPrincipal(m.getId(), m.getUsername(), m.getPasswordHash(), m.getName(), m.getAccountRole(),
+            m.isPasswordResetRequired());
     }
 
     public boolean isAdmin() {

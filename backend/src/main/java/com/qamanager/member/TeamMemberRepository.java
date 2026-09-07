@@ -24,4 +24,10 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
 
     /** AAD Object ID 로 활성 멤버 조회 (Bot 설치 이벤트에서 conversation 캐싱용). */
     Optional<TeamMember> findByTeamsUserIdAndDeletedAtIsNull(String teamsUserId);
+
+    /** 활성 관리자 존재 여부 (초기 관리자 부트스트랩 판정). */
+    boolean existsByAccountRoleAndDeletedAtIsNull(AccountRole accountRole);
+
+    /** 소프트 삭제 포함 username 조회 (초기 관리자 부트스트랩이 기존 row 를 재사용할 때). */
+    Optional<TeamMember> findByUsername(String username);
 }

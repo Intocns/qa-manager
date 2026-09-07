@@ -36,7 +36,7 @@ public class MemberDto {
 
     public record CreateRequest(
         @NotBlank @Size(min = 3, max = 50) String username,
-        @NotBlank @Size(min = 4, max = 100) String password,
+        @NotBlank @Size(min = 8, max = 100) String password,
         @NotBlank @Size(max = 50) String name,
         @Size(max = 50) String role,
         @Size(max = 500) String avatarUrl
@@ -47,6 +47,9 @@ public class MemberDto {
         @Size(max = 50) String role,
         @Size(max = 500) String avatarUrl
     ) {}
+
+    /** 관리자 비밀번호 초기화 응답. 임시 비밀번호는 이 응답에 한 번만 실리고 어디에도 저장·기록되지 않는다. */
+    public record ResetPasswordResponse(String temporaryPassword) {}
 
     /** email 등록/변경 (관리자 또는 본인). 빈 문자열 허용 시 등록 해제. */
     public record EmailRequest(

@@ -23,17 +23,20 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final TeamsGraphClient teamsGraphClient;
     private final TeamsNotifier teamsNotifier;
+    private final TemporaryPasswordGenerator temporaryPasswordGenerator;
 
     public MemberService(TeamMemberRepository memberRepository,
                          ProjectPinRepository pinRepository,
                          PasswordEncoder passwordEncoder,
                          TeamsGraphClient teamsGraphClient,
-                         TeamsNotifier teamsNotifier) {
+                         TeamsNotifier teamsNotifier,
+                         TemporaryPasswordGenerator temporaryPasswordGenerator) {
         this.memberRepository = memberRepository;
         this.pinRepository = pinRepository;
         this.passwordEncoder = passwordEncoder;
         this.teamsGraphClient = teamsGraphClient;
         this.teamsNotifier = teamsNotifier;
+        this.temporaryPasswordGenerator = temporaryPasswordGenerator;
     }
 
     /** 담당자 이름 가나다순 정렬용 (한글/영문/숫자 로케일 기반 비교) */
@@ -118,11 +121,17 @@ public class MemberService {
         return MemberDto.Response.from(m);
     }
 
-    /** 관리자용 비밀번호 초기화 (초기값 "1234"). 본인 변경은 AuthService 의 별도 API 사용. */
+    /**
+     * 관리자용 비밀번호 초기화. 매번 새로 만든 임시 비밀번호를 걸고, 대상은 다음 로그인에서 반드시 변경해야 한다
+     * (그 전까지 다른 API 는 PasswordResetGuardInterceptor 가 차단). 대상의 기존 세션은 모두 무효화된다.
+     * 임시 비밀번호는 응답으로 한 번만 돌려주며 저장·로그하지 않는다. 본인 변경은 AuthService 의 별도 API 사용.
+     */
     @Transactional
-    public void resetPassword(Long id) {
+    public MemberDto.ResetPasswordResponse resetPassword(Long id) {
         TeamMember m = findOrThrow(id);
-        m.changePassword(passwordEncoder.encode("1234"));
+        String temporary = temporaryPasswordGenerator.generate();
+        m.resetPassword(passwordEncoder.encode(temporary));
+        return new MemberDto.ResetPasswordResponse(temporary);
     }
 
     /** 계정 권한(ADMIN/MEMBER) 변경. 자기 자신 변경 차단은 컨트롤러에서 수행. */

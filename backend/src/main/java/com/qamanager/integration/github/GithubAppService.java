@@ -14,9 +14,14 @@ import java.util.Optional;
  * GitHub App 수명주기 관리 — Manifest flow 로 앱 생성, 자격증명 보관, 설치 repo 조회.
  *
  * Manifest flow:
- *  1) buildManifest() 로 manifest JSON 생성 → 프론트가 GitHub 에 form POST
- *  2) 사용자가 GitHub 에서 앱 생성을 승인 → redirect_url 로 code 전달
- *  3) convert(code) 가 자격증명(app id / private key)을 교환해 DB 에 저장
+ *  1) buildManifest() 로 manifest JSON + state 생성 → 프론트가 GitHub 에 form POST (targetUrl 에 ?state=)
+ *  2) 사용자가 GitHub 에서 앱 생성을 승인 → redirect_url 로 code, state 전달
+ *  3) convert(code, state) 가 state 를 검증·소비한 뒤 자격증명(app id / private key)을 교환해 DB 에 저장
+ *
+ * 보안:
+ *  - state 는 시작한 관리자에게 묶인 1회용 값 ({@link GithubManifestStateStore}). 없으면 위조 링크로 타인 앱을 심을 수 있다.
+ *  - 이미 앱이 있으면 manifest 시작·conversion 모두 거부 — 기존 연동을 조용히 바꿔치기하지 못하게 먼저 해제하도록.
+ *  - 조직을 지정한 흐름은 생성된 앱의 소유자가 그 조직인지 대조한다.
  */
 @Service
 public class GithubAppService {
@@ -24,12 +29,15 @@ public class GithubAppService {
     private final GithubAppRepository appRepository;
     private final GithubClient client;
     private final GithubProperties props;
+    private final GithubManifestStateStore stateStore;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
-    public GithubAppService(GithubAppRepository appRepository, GithubClient client, GithubProperties props) {
+    public GithubAppService(GithubAppRepository appRepository, GithubClient client, GithubProperties props,
+                            GithubManifestStateStore stateStore) {
         this.appRepository = appRepository;
         this.client = client;
         this.props = props;
+        this.stateStore = stateStore;
     }
 
     @Transactional(readOnly = true)
@@ -39,14 +47,18 @@ public class GithubAppService {
             .orElseGet(() -> new GithubDto.AppStatus(false, null, null, null));
     }
 
-    public GithubDto.ManifestResponse buildManifest(String organization, String baseUrl) {
+    public GithubDto.ManifestResponse buildManifest(String organization, String baseUrl, Long adminId) {
+        requireNotConfigured();
         String base = trimSlash(baseUrl);
         if (!base.startsWith("http://") && !base.startsWith("https://")) {
             throw ApiException.badRequest("baseUrl 은 http(s) origin 이어야 합니다.");
         }
-        String targetUrl = (organization != null && !organization.isBlank())
+        String state = stateStore.issue(adminId, organization);
+        // state 는 base64url 이라 그대로 쿼리에 실어도 된다. GitHub 이 redirect_url 에 code 와 함께 돌려준다.
+        String targetUrl = ((organization != null && !organization.isBlank())
             ? props.effectiveWebBaseUrl() + "/organizations/" + organization.trim() + "/settings/apps/new"
-            : props.effectiveWebBaseUrl() + "/settings/apps/new";
+            : props.effectiveWebBaseUrl() + "/settings/apps/new")
+            + "?state=" + state;
 
         ObjectNode m = mapper.createObjectNode();
         m.put("name", "qa-manager");
@@ -68,14 +80,29 @@ public class GithubAppService {
     }
 
     @Transactional
-    public GithubDto.AppStatus convert(String code) {
+    public GithubDto.AppStatus convert(String code, String state, Long adminId) {
+        // 순서: 기존 앱 확인 → state 소비 → GitHub 교환. code 는 1회용이라 검증에 실패하면 소비하지 않는다.
+        requireNotConfigured();
+        GithubManifestStateStore.Issued issued = stateStore.consume(state, adminId)
+            .orElseThrow(() -> ApiException.forbidden(
+                "GitHub App 연동 요청을 확인할 수 없습니다. 이 화면의 'GitHub App 생성하기'로 다시 시작하세요."));
+
         GithubDto.ManifestConversion conv = client.convertManifest(code);
-        // 단일 앱 운용 — 재연동 시 기존 자격증명 교체.
-        appRepository.deleteAll();
+        if (issued.organization() != null
+            && (conv.ownerLogin() == null || !conv.ownerLogin().equalsIgnoreCase(issued.organization()))) {
+            throw ApiException.forbidden("생성된 앱의 소유자(" + conv.ownerLogin() + ")가 요청한 조직("
+                + issued.organization() + ")과 달라 연동을 중단했습니다.");
+        }
         GithubApp saved = appRepository.save(new GithubApp(
             conv.appId(), conv.slug(), conv.name(), conv.htmlUrl(),
             conv.clientId(), conv.clientSecret(), conv.webhookSecret(), conv.pem()));
         return toStatus(saved);
+    }
+
+    private void requireNotConfigured() {
+        if (appRepository.count() > 0) {
+            throw ApiException.conflict("이미 연동된 GitHub App 이 있습니다. 새로 연동하려면 먼저 연동을 해제하세요.");
+        }
     }
 
     @Transactional

@@ -64,6 +64,8 @@ export interface Me {
   role: string | null
   accountRole: AccountRole
   avatarUrl: string | null
+  /** true 면 임시 비밀번호 상태 — 비밀번호를 바꾸기 전까지 서버가 다른 API 를 403(PASSWORD_CHANGE_REQUIRED) 으로 막는다. */
+  passwordResetRequired?: boolean
 }
 
 export interface UpdateMeRequest {
@@ -87,6 +89,11 @@ export interface Member {
   avatarUrl: string | null
   teamsLinked?: boolean
   teamsNotifyEnabled?: boolean
+}
+
+/** POST /api/members/{id}/reset-password — 임시 비밀번호는 이 응답에 한 번만 실린다. */
+export interface ResetPasswordResponse {
+  temporaryPassword: string
 }
 
 export interface TeamsTestResult {

@@ -5,6 +5,10 @@ import { UserRound } from '@lucide/vue'
 const { t } = useI18n()
 const auth = useAuthStore()
 const upload = useUpload()
+const router = useRouter()
+
+/** 임시 비밀번호 상태 — 비밀번호를 바꾸기 전까지 서버가 다른 API(프로필 수정·업로드 포함)를 막는다. */
+const mustChangePassword = computed(() => auth.user?.passwordResetRequired === true)
 
 const form = reactive({
   name: auth.user?.name ?? '',
@@ -50,12 +54,17 @@ const wantsPasswordChange = computed(
 async function onSubmit() {
   error.value = null
   success.value = null
+  const wasForced = mustChangePassword.value
+  if (wasForced && !wantsPasswordChange.value) {
+    error.value = t('auth.profile.passwordChangeRequired')
+    return
+  }
   if (wantsPasswordChange.value) {
     if (!form.currentPassword || !form.newPassword) {
       error.value = t('auth.profile.passwordBothRequired')
       return
     }
-    if (form.newPassword.length < 4) {
+    if (form.newPassword.length < 8) {
       error.value = t('auth.profile.passwordTooShort')
       return
     }
@@ -66,17 +75,20 @@ async function onSubmit() {
   }
   submitting.value = true
   try {
-    let nextAvatarUrl: string | undefined
-    if (avatarFile.value) {
-      nextAvatarUrl = await upload.uploadFile(avatarFile.value, 'avatar')
-    }
-    const nameChanged = form.name.trim() !== (auth.user?.name ?? '')
-    const avatarChanged = nextAvatarUrl !== undefined
-    if (nameChanged || avatarChanged) {
-      await auth.updateProfile({
-        ...(nameChanged ? { name: form.name.trim() } : {}),
-        ...(avatarChanged ? { avatarUrl: nextAvatarUrl } : {}),
-      })
+    // 임시 비밀번호 상태에서는 프로필/업로드 API 가 막혀 있으므로 비밀번호만 처리한다.
+    if (!wasForced) {
+      let nextAvatarUrl: string | undefined
+      if (avatarFile.value) {
+        nextAvatarUrl = await upload.uploadFile(avatarFile.value, 'avatar')
+      }
+      const nameChanged = form.name.trim() !== (auth.user?.name ?? '')
+      const avatarChanged = nextAvatarUrl !== undefined
+      if (nameChanged || avatarChanged) {
+        await auth.updateProfile({
+          ...(nameChanged ? { name: form.name.trim() } : {}),
+          ...(avatarChanged ? { avatarUrl: nextAvatarUrl } : {}),
+        })
+      }
     }
     if (wantsPasswordChange.value) {
       await auth.changeMyPassword({
@@ -87,8 +99,9 @@ async function onSubmit() {
       form.newPassword = ''
       form.newPasswordConfirm = ''
     }
-    success.value = t('auth.profile.saved')
+    success.value = wasForced ? t('auth.profile.passwordChanged') : t('auth.profile.saved')
     avatarFile.value = null
+    if (wasForced) await router.push('/')
   } catch (e: any) {
     error.value = e?.data?.message ?? t('auth.profile.saveFailed')
   } finally {
@@ -103,6 +116,15 @@ const labelCls = 'block text-xs font-medium text-slate-600 dark:text-slate-300'
 
 <template>
   <form class="max-w-3xl space-y-6" @submit.prevent="onSubmit">
+    <!-- 임시 비밀번호 상태 안내 -->
+    <div
+      v-if="mustChangePassword"
+      class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+    >
+      <p class="text-sm font-semibold">{{ $t('auth.profile.passwordChangeRequiredTitle') }}</p>
+      <p class="mt-0.5 text-xs">{{ $t('auth.profile.passwordChangeRequired') }}</p>
+    </div>
+
     <!-- 프로필 카드 -->
     <div class="flex items-center gap-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -158,7 +180,7 @@ const labelCls = 'block text-xs font-medium text-slate-600 dark:text-slate-300'
         </label>
         <label class="block">
           <span :class="labelCls">{{ $t('auth.profile.newPassword') }}</span>
-          <input v-model="form.newPassword" type="password" autocomplete="new-password" minlength="4" maxlength="100" :class="inputCls" />
+          <input v-model="form.newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="100" :class="inputCls" />
         </label>
         <label class="block">
           <span :class="labelCls">{{ $t('auth.profile.newPasswordConfirm') }}</span>

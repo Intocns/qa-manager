@@ -55,10 +55,18 @@ docker compose up -d --build
 최초 빌드는 5~10분 정도. 두 번째부터는 Gradle/npm 의존성 캐시로 빨라짐.
 
 기본 노출 포트 (`docker-compose.yml` 기준):
-- 프론트엔드: `http://<HOST>:3247` (초록: 3248 — 아래 무중단 배포 참고)
-- 백엔드: `http://<HOST>:8357` (초록: 8358)
+- 프론트엔드: `http://127.0.0.1:3247` (초록: 3248 — 아래 무중단 배포 참고)
+- 백엔드: `http://127.0.0.1:8357` (초록: 8358)
 - DB: `<HOST>:13307` (운영에선 방화벽/보안그룹으로 허용 IP 를 제한하거나 db `ports` 섹션 제거 권장)
 - Redis: 외부 미노출 (compose 네트워크 내부 전용)
+
+backend/frontend 는 기본으로 호스트의 `127.0.0.1` 에만 바인딩된다 (`.env` 의 `BIND_HOST`). 같은 호스트의 nginx 가 프록시하는 구성이
+기본이며, 백엔드에 직접 닿을 수 있으면 `X-Forwarded-For` 를 위조해 IP 기반 OTP 면제를 우회할 수 있기 때문이다.
+리버스 프록시 없이 다른 기기에서 바로 접속하려면 `BIND_HOST=0.0.0.0` — 이 구성에서는 로그인 OTP 를 켜지 말 것.
+
+첫 부팅 때 활성 관리자가 없으면 초기 관리자 계정을 만든다 (`INITIAL_ADMIN_USERNAME`, 기본 `admin`). `INITIAL_ADMIN_PASSWORD` 를
+비워 두면 임시 비밀번호를 백엔드 로그에 한 번 출력한다: `docker compose logs backend | grep "임시 비밀번호"`.
+최초 로그인 시 비밀번호 변경이 강제된다.
 
 ### 운영 명령
 
@@ -187,7 +195,8 @@ HOST=0.0.0.0 PORT=3000 NODE_ENV=production node .output/server/index.mjs
 - [ ] `.env` 작성 (`JWT_SECRET` 길이 충분한지 확인)
 - [ ] AWS S3 버킷 CORS 설정 — 프론트 도메인에서 `PUT` 허용
 - [ ] DB 외부 노출 차단 (compose 의 `db.ports` 제거 권장)
-- [ ] 계정 정리 — Flyway `V2__seed.sql` 시드 계정(비밀번호 `1234`)이 함께 생성되므로, 운영에서는 시드 비활성화 또는 전 계정 비밀번호 변경
+- [ ] 초기 관리자 — 첫 부팅 로그의 임시 비밀번호(`docker compose logs backend | grep "임시 비밀번호"`) 또는 `.env` 의 `INITIAL_ADMIN_PASSWORD` 로 로그인 후 비밀번호 변경. 시드 계정(`kimminjun` 등, 비밀번호 `1234`)은 `V22` 마이그레이션이 비활성화한다 — 시드 계정을 비밀번호 그대로 쓰고 있었다면 이 배포 후 로그인이 막히므로 초기 관리자로 들어가 계정을 새로 만들 것
+- [ ] 리버스 프록시 — `docs/nginx.example.conf` 처럼 `X-Forwarded-For $remote_addr` 로 덮어쓰고 `Forwarded` 는 비운다. nginx 가 다른 호스트/대역이면 `SECURITY_TRUSTED_PROXIES` 조정
 - [ ] 백엔드 헬스체크: `curl http://<HOST>:8080/actuator/health`
 - [ ] 프론트엔드 접근: 브라우저에서 `http://<HOST>:3000`
 - [ ] 로그인 → 프로필 이미지 업로드 → S3 권한 확인

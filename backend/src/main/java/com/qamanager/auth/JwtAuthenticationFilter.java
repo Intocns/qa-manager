@@ -15,6 +15,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Date;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -48,7 +49,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String jti = tokenProvider.getJti(claims);
                 if (tokenProvider.isAccess(claims) && !blacklist.isBlacklisted(jti)) {
                     Long memberId = tokenProvider.getMemberId(claims);
+                    Date issuedAt = tokenProvider.getIssuedAt(claims);
                     memberRepository.findByIdAndDeletedAtIsNull(memberId)
+                        // 비밀번호 변경/초기화 이전에 발급된 토큰은 폐기 — 탈취된 세션이 비밀번호 변경 후에도 살아남지 않도록.
+                        .filter(m -> !m.isTokenIssuedBeforePasswordChange(issuedAt == null ? null : issuedAt.toInstant()))
                         .map(AuthPrincipal::from)
                         .ifPresent(principal -> {
                             UsernamePasswordAuthenticationToken auth =

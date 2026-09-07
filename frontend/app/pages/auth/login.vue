@@ -49,6 +49,11 @@ function safeRedirect(raw: string | undefined): string {
 }
 
 function goAfterLogin() {
+  // 임시 비밀번호로 로그인했으면 다른 화면은 서버가 막는다 — 바로 비밀번호 변경으로.
+  if (auth.user?.passwordResetRequired) {
+    router.push('/settings/account')
+    return
+  }
   router.push(safeRedirect(route.query.redirect as string | undefined))
 }
 

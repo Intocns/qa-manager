@@ -59,7 +59,7 @@ cp .env.example .env          # fill in JWT_SECRET, DB and AWS values
 docker compose up -d --build  # frontend http://localhost:3247 · backend http://localhost:8357
 ```
 
-Log in with the seed account `kimminjun` / `1234`.
+An admin account is created on first boot. Set `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` in `.env`, or leave the password empty and read the temporary password from the backend log (`docker compose logs backend | grep "임시 비밀번호"`). You must change it on first sign-in.
 Running on the host, zero-downtime deploys (`./deploy.sh`), reverse proxy and backups are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Korean).
 
 ## Documentation

@@ -12,6 +12,11 @@
 #   backend/frontend 는 파랑(backend, frontend)·초록(backend-green, frontend-green) 두 벌이고 같은 이미지를 쓴다.
 #   초록은 profile "green" 이라 평소 `up` 에는 뜨지 않고 deploy.sh 만 다룬다.
 #   nginx upstream 에 두 색의 포트를 모두 등록해 두면(docs/nginx.example.conf) 새 색이 뜨는 동안 옛 색이 계속 응답한다.
+#
+# 포트 바인딩:
+#   backend/frontend 포트는 기본으로 호스트의 127.0.0.1 에만 붙는다(BIND_HOST). 같은 호스트의 nginx 가 프록시하는 구성이 기본이며,
+#   백엔드에 직접 닿으면 X-Forwarded-For 를 마음대로 넣을 수 있어 IP 기반 OTP 면제 판정을 우회할 수 있기 때문이다.
+#   리버스 프록시 없이 다른 기기에서 바로 접속하는 구성이면 .env 에 BIND_HOST=0.0.0.0 (이때 OTP 를 켜지 말 것).
 
 x-backend: &backend
   build:
@@ -72,12 +77,16 @@ x-backend: &backend
     TEAMS_EMAIL_DOMAIN: ${TEAMS_EMAIL_DOMAIN:-}
     TEAMS_CONNECT_TIMEOUT: ${TEAMS_CONNECT_TIMEOUT:-5}
     TEAMS_READ_TIMEOUT: ${TEAMS_READ_TIMEOUT:-10}
+    # 초기 관리자: 활성 관리자가 없을 때(첫 설치) 부팅 시 생성. 비밀번호를 비우면 로그에 임시 비밀번호 출력.
+    INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
+    INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+    INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-관리자}
     # 로그인 보안: IP 기반 조건부 이메일 OTP (기본 비활성 — 켜기 전 신뢰 IP/SMTP 필수)
     SECURITY_IP_OTP_ENABLED: ${SECURITY_IP_OTP_ENABLED:-false}
     # 신뢰 IP/CIDR (콤마 구분). 비우면 전원 OTP 대상이 되므로 활성화 시 반드시 사무실 IP 주입.
     SECURITY_TRUSTED_CIDRS: ${SECURITY_TRUSTED_CIDRS:-}
-    # 신뢰 프록시 hop 수 (nginx 1단=1). X-Forwarded-For 위조 방지 판정 기준.
-    SECURITY_TRUSTED_PROXY_COUNT: ${SECURITY_TRUSTED_PROXY_COUNT:-1}
+    # 신뢰 프록시 주소(정규식). 여기서 온 요청의 X-Forwarded-For 만 인정. 비우면 loopback + Docker 브리지(172.16/12) 기본값.
+    SECURITY_TRUSTED_PROXIES: ${SECURITY_TRUSTED_PROXIES:-}
     SECURITY_OTP_MAIL_FROM: ${SECURITY_OTP_MAIL_FROM:-QA Manager <no-reply@intocns.com>}
     # SMTP (OTP 메일 발송)
     SMTP_HOST: ${SMTP_HOST:-}
@@ -149,7 +158,7 @@ services:
     <<: *backend
     container_name: qa-manager-backend
     ports:
-      - "8357:8080"
+      - "${BIND_HOST:-127.0.0.1}:8357:8080"
 
   frontend:
     <<: *frontend
@@ -158,7 +167,7 @@ services:
       backend:
         condition: service_started
     ports:
-      - "3247:3000"
+      - "${BIND_HOST:-127.0.0.1}:3247:3000"
 
   # ─── 초록 (deploy.sh 전용, profile: green) ───
   backend-green:
@@ -166,7 +175,7 @@ services:
     container_name: qa-manager-backend-green
     profiles: ["green"]
     ports:
-      - "8358:8080"
+      - "${BIND_HOST:-127.0.0.1}:8358:8080"
 
   frontend-green:
     <<: *frontend
@@ -176,7 +185,7 @@ services:
       backend-green:
         condition: service_started
     ports:
-      - "3248:3000"
+      - "${BIND_HOST:-127.0.0.1}:3248:3000"
 
 volumes:
   db-data:

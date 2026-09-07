@@ -3,6 +3,7 @@ import type {
   AuthResponse,
   ChangeMyPasswordRequest,
   LoginRequest,
+  LoginResponse,
   Me,
   OtpResendRequest,
   OtpVerifyRequest,
@@ -91,9 +92,11 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value
   }
 
+  /** 비밀번호 변경. 서버가 새 토큰 쿠키와 갱신된 사용자(임시 비밀번호 상태 해제)를 돌려준다. */
   async function changeMyPassword(req: ChangeMyPasswordRequest) {
     const api = useApi()
-    await api('/api/me/password', { method: 'POST', body: req })
+    const res = await api<LoginResponse>('/api/me/password', { method: 'POST', body: req })
+    if (res?.user) user.value = res.user
   }
 
   return {

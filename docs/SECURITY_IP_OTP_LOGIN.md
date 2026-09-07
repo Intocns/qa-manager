@@ -26,7 +26,7 @@
 | 구성요소 | 현황 | 이 기능에서 |
 |----------|------|-------------|
 | 인증 방식 | JWT access/refresh 쿠키 (`AuthService`, `JwtAuthenticationFilter`, `SecurityConfig`) | **재사용** — 토큰 발급 지점만 분기 |
-| 클라이언트 IP 추출 | `audit/RequestLoggingFilter.clientIp()` (X-Forwarded-For 우선 → `getRemoteAddr`) | **로직 추출/공유** (아래 4.3 신뢰경계 주의) |
+| 클라이언트 IP 추출 | `auth/otp/ClientIpResolver` — `getRemoteAddr()` 만 사용. X-Forwarded-For 해석은 Tomcat RemoteIpValve(신뢰 프록시 검증) 담당 | **공유** (감사 로그도 같은 값, 아래 4.3) |
 | 사용자 이메일 | `team_member.email` (nullable), `MemberDto.EmailRequest`로 등록/변경 | **재사용** — 단 미등록자 정책 필요(4.7) |
 | 이메일 발송(SMTP) | ❌ 없음 | **신규**: `spring-boot-starter-mail` + SMTP 설정 + `MailService` |
 | OTP 저장/검증 | ❌ 없음 | **신규** `LoginOtpService` — **Redis**에 TTL 저장(4.5) |
@@ -96,12 +96,14 @@ spring:
 
 ### 4.3 ⚠️ X-Forwarded-For 신뢰 경계 (중요)
 
-IP를 **보안 판단**에 쓰므로 스푸핑 방지가 필수다. 기존 `RequestLoggingFilter`는 XFF 첫 값을 그대로 신뢰하는데, 이는 감사 로그용으로는 충분하나 인증 우회 판단에는 위험하다(클라이언트가 헤더를 위조하면 신뢰 IP로 가장 가능).
+IP를 **보안 판단**에 쓰므로 스푸핑 방지가 필수다. 클라이언트가 `X-Forwarded-For`(또는 RFC 7239 `Forwarded`)를 위조해 신뢰 IP로 가장하면 OTP 를 건너뛰는 인증 우회가 된다.
 
-대응:
-- nginx 등 신뢰 프록시가 **클라이언트가 보낸 XFF를 덮어쓰도록** 구성(`proxy_set_header X-Forwarded-For $remote_addr` 또는 RemoteIP 모듈로 신뢰 hop만 인정).
-- 또는 Spring `ForwardedHeaderFilter` + `server.forward-headers-strategy: framework`로 통일하고, 신뢰 프록시 IP를 별도 화이트리스트로 검증.
-- 설계 결정: **신뢰 프록시 1단(nginx)만 가정**하고, XFF의 *마지막에서 프록시 수만큼 앞선 값*을 클라이언트 IP로 채택. (docs/nginx.example.conf 갱신 필요)
+구현(2026-09 보안 점검 후 확정):
+- `server.forward-headers-strategy: native` + `server.tomcat.remoteip.*` — Tomcat **RemoteIpValve** 가 `internal-proxies`(`SECURITY_TRUSTED_PROXIES`, 기본 loopback + Docker 브리지 172.16/12)에 속한 hop 만 신뢰해 XFF 를 오른쪽부터 벗겨내고 `getRemoteAddr()` 에 실제 클라이언트를 넣는다. 신뢰 프록시가 아닌 곳에서 온 XFF 는 무시되며 `Forwarded` 헤더는 아예 해석하지 않는다.
+- `ClientIpResolver` 와 `RequestLoggingFilter` 는 **`getRemoteAddr()` 만** 쓴다. 헤더를 직접 읽는 코드를 다시 넣지 말 것 — 밸브가 남겨 둔 왼쪽 값은 클라이언트가 넣은 것이다.
+- ❌ `server.forward-headers-strategy: framework`(`ForwardedHeaderFilter`)는 쓰지 않는다. 신뢰 프록시 개념이 없어 XFF **가장 왼쪽**(클라이언트 제공) 값을 `getRemoteAddr()` 로 만들고 원본 헤더를 감춰, 애플리케이션 쪽 hop 계산이 죽은 코드가 된다(실제로 그렇게 배포돼 있었다).
+- nginx(`docs/nginx.example.conf`)는 `proxy_set_header X-Forwarded-For $remote_addr`(덮어쓰기) + `proxy_set_header Forwarded ""` 로 이중 방어.
+- compose 의 backend 포트는 `127.0.0.1` 에만 바인딩(`BIND_HOST`) — 백엔드에 직접 닿으면 신뢰 프록시 판정 자체가 무의미해진다.
 
 ### 4.4 신규 엔드포인트
 
@@ -198,7 +200,7 @@ CREATE TABLE login_otp (
 
 ## 7. 보안 고려사항 / 운영 체크리스트
 
-- [ ] **XFF 신뢰 경계**(4.3) — nginx에서 클라이언트 XFF 덮어쓰기 확인. 미설정 시 인증 우회 가능.
+- [ ] **XFF 신뢰 경계**(4.3) — nginx 가 XFF 를 `$remote_addr` 로 덮어쓰는지, `SECURITY_TRUSTED_PROXIES` 가 nginx 주소만 담는지, backend 포트가 `127.0.0.1` 에만 바인딩됐는지 확인. 어느 하나라도 빠지면 인증 우회 가능.
 - [ ] `trusted-cidrs` 운영값 주입(사무실 IP). 비우면 전원 OTP.
 - [ ] SMTP 자격증명은 환경변수/시크릿로만 주입(코드/yml 평문 금지).
 - [ ] OTP: 6자리, 10분 만료, 5회 시도 후 challenge 폐기, resend 60초 쿨다운.

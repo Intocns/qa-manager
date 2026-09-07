@@ -88,6 +88,11 @@ public class JwtTokenProvider {
         return claims.getExpiration();
     }
 
+    /** 발급 시각(iat, 초 단위). 비밀번호 변경 이전에 발급된 토큰을 거부하는 데 쓴다. */
+    public Date getIssuedAt(Claims claims) {
+        return claims.getIssuedAt();
+    }
+
     private String buildToken(Long memberId, String username, String type, Duration ttl) {
         Instant now = Instant.now();
         return Jwts.builder()

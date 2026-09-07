@@ -4,7 +4,8 @@ import type { GithubAppStatus, GithubRepo } from '~/types/api'
 
 /**
  * GitHub App 연동 (전역, 관리자 전용).
- * GitHub 이 앱 생성 후 `/settings/github?code=...` 로 돌려보내면 code 를 교환한다 (backend GithubAppService.redirect_url).
+ * GitHub 이 앱 생성 후 `/settings/github?code=...&state=...` 로 돌려보내면 code 를 교환한다 (backend GithubAppService.redirect_url).
+ * state 는 manifest 시작 때 서버가 발급한 1회용 값 — 없거나 맞지 않으면 서버가 거부한다 (위조 링크로 타인 앱을 심는 것 방지).
  */
 const { t } = useI18n()
 const { confirmDialog } = useAppDialog()
@@ -25,12 +26,28 @@ const reposError = ref<string | null>(null)
 
 onMounted(async () => {
   const code = route.query.code
+  const state = route.query.state
   if (typeof code === 'string' && code) {
-    await convertGithubCode(code)
+    if (typeof state === 'string' && state) {
+      await convertGithubCode(code, state)
+    } else {
+      // state 없는 code 는 이 화면에서 시작한 흐름이 아니다 — 교환하지 않고 안내만.
+      githubError.value = t('admin.github.convertFailed')
+      await stripFlowQuery()
+      await loadGithubApp()
+    }
   } else {
     await loadGithubApp()
   }
 })
+
+/** 성공/실패와 무관하게 code/state 쿼리 제거 (재방문/새로고침 시 반복 재시도 방지). */
+async function stripFlowQuery() {
+  const q = { ...route.query }
+  delete q.code
+  delete q.state
+  await router.replace({ query: q })
+}
 
 async function loadGithubApp() {
   githubLoading.value = true
@@ -56,11 +73,11 @@ async function loadGithubRepos() {
   }
 }
 /** GitHub App 생성 후 리다이렉트로 받은 code 를 교환한다. */
-async function convertGithubCode(code: string) {
+async function convertGithubCode(code: string, state: string) {
   githubLoading.value = true
   githubError.value = null
   try {
-    githubApp.value = await github.convert(code)
+    githubApp.value = await github.convert(code, state)
     githubMsg.value = t('admin.github.connectSuccess')
     if (githubApp.value.configured) await loadGithubRepos()
   } catch (e: any) {
@@ -70,10 +87,7 @@ async function convertGithubCode(code: string) {
       githubApp.value = await github.appStatus()
     } catch { /* 상태 조회 실패는 무시 */ }
   } finally {
-    // 성공/실패와 무관하게 code 쿼리 제거 (재방문/새로고침 시 반복 재시도 방지).
-    const q = { ...route.query }
-    delete q.code
-    await router.replace({ query: q })
+    await stripFlowQuery()
     githubLoading.value = false
   }
 }

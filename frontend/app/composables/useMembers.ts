@@ -3,6 +3,7 @@ import type {
   Member,
   MemberCreateRequest,
   MemberUpdateRequest,
+  ResetPasswordResponse,
   TeamsTestResult,
 } from '~/types/api'
 
@@ -24,7 +25,7 @@ export function useMembers() {
     teamsTest: (id: number) =>
       api<TeamsTestResult>(`/api/members/${id}/teams-test`, { method: 'POST' }),
     resetPassword: (id: number) =>
-      api(`/api/members/${id}/reset-password`, { method: 'POST' }),
+      api<ResetPasswordResponse>(`/api/members/${id}/reset-password`, { method: 'POST' }),
     updateAccountRole: (id: number, accountRole: AccountRole) =>
       api<Member>(`/api/members/${id}/account-role`, { method: 'PUT', body: { accountRole } }),
   }

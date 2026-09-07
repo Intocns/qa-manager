@@ -31,4 +31,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (auth.isAuthenticated && isAuthRoute) {
     return navigateTo('/')
   }
+  // 임시 비밀번호 상태: 서버가 비밀번호 변경 외 API 를 막으므로 계정 설정(비밀번호 변경)으로만 보낸다.
+  if (auth.isAuthenticated && auth.user?.passwordResetRequired && to.path !== '/settings/account') {
+    return navigateTo('/settings/account')
+  }
 })

@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
+
 @Service
 public class AuthService {
 
@@ -108,6 +110,10 @@ public class AuthService {
         Long memberId = tokenProvider.getMemberId(claims);
         TeamMember m = memberRepository.findByIdAndDeletedAtIsNull(memberId)
             .orElseThrow(() -> ApiException.unauthorized("멤버가 존재하지 않습니다."));
+        Date issuedAt = tokenProvider.getIssuedAt(claims);
+        if (m.isTokenIssuedBeforePasswordChange(issuedAt == null ? null : issuedAt.toInstant())) {
+            throw ApiException.unauthorized("비밀번호가 변경되어 다시 로그인해야 합니다.");
+        }
         return issueTokens(m);
     }
 
@@ -115,7 +121,7 @@ public class AuthService {
     public AuthDto.MeResponse me(Long memberId) {
         TeamMember m = memberRepository.findByIdAndDeletedAtIsNull(memberId)
             .orElseThrow(() -> ApiException.unauthorized("멤버가 존재하지 않습니다."));
-        return new AuthDto.MeResponse(m.getId(), m.getUsername(), m.getName(), m.getRole(), m.getAccountRole(), m.getAvatarUrl());
+        return AuthDto.MeResponse.from(m);
     }
 
     @Transactional
@@ -124,25 +130,30 @@ public class AuthService {
             .orElseThrow(() -> ApiException.unauthorized("멤버가 존재하지 않습니다."));
         // 본인은 name, avatarUrl 만 수정 가능 (role 은 관리자 권한)
         m.update(req.name(), null, req.avatarUrl());
-        return new AuthDto.MeResponse(m.getId(), m.getUsername(), m.getName(), m.getRole(), m.getAccountRole(), m.getAvatarUrl());
+        return AuthDto.MeResponse.from(m);
     }
 
+    /**
+     * 본인 비밀번호 변경. 변경 시각 이전에 발급된 모든 토큰(다른 기기·탈취 세션 포함)이 무효가 되므로,
+     * 지금 세션이 끊기지 않도록 새 토큰을 발급해 돌려준다. 임시 비밀번호(초기화) 상태도 여기서 해제된다.
+     */
     @Transactional
-    public void changeMyPassword(Long memberId, AuthDto.ChangeMyPasswordRequest req) {
+    public AuthDto.IssuedTokens changeMyPassword(Long memberId, AuthDto.ChangeMyPasswordRequest req) {
         TeamMember m = memberRepository.findByIdAndDeletedAtIsNull(memberId)
             .orElseThrow(() -> ApiException.unauthorized("멤버가 존재하지 않습니다."));
         if (!passwordEncoder.matches(req.currentPassword(), m.getPasswordHash())) {
             throw ApiException.unauthorized("현재 비밀번호가 일치하지 않습니다.");
         }
+        if (passwordEncoder.matches(req.newPassword(), m.getPasswordHash())) {
+            throw ApiException.badRequest("현재 비밀번호와 다른 비밀번호를 사용하세요.");
+        }
         m.changePassword(passwordEncoder.encode(req.newPassword()));
+        return issueTokens(m);
     }
 
     private AuthDto.IssuedTokens issueTokens(TeamMember m) {
         String access = tokenProvider.createAccessToken(m.getId(), m.getUsername());
         String refresh = tokenProvider.createRefreshToken(m.getId(), m.getUsername());
-        AuthDto.MeResponse user = new AuthDto.MeResponse(
-            m.getId(), m.getUsername(), m.getName(), m.getRole(), m.getAccountRole(), m.getAvatarUrl()
-        );
-        return new AuthDto.IssuedTokens(access, refresh, tokenProvider.getAccessTtl().toSeconds(), user);
+        return new AuthDto.IssuedTokens(access, refresh, tokenProvider.getAccessTtl().toSeconds(), AuthDto.MeResponse.from(m));
     }
 }

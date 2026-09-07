@@ -1,6 +1,7 @@
 package com.qamanager.auth;
 
 import com.qamanager.member.AccountRole;
+import com.qamanager.member.TeamMember;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -74,8 +75,15 @@ public class AuthDto {
         String name,
         String role,
         AccountRole accountRole,
-        String avatarUrl
-    ) {}
+        String avatarUrl,
+        /** true 면 임시 비밀번호 상태 — 프론트는 비밀번호 변경 화면으로 보내고, 서버는 다른 API 를 403 으로 막는다. */
+        boolean passwordResetRequired
+    ) {
+        public static MeResponse from(TeamMember m) {
+            return new MeResponse(m.getId(), m.getUsername(), m.getName(), m.getRole(), m.getAccountRole(),
+                m.getAvatarUrl(), m.isPasswordResetRequired());
+        }
+    }
 
     public record UpdateMeRequest(
         @Size(max = 50) String name,
@@ -84,6 +92,6 @@ public class AuthDto {
 
     public record ChangeMyPasswordRequest(
         @NotBlank String currentPassword,
-        @NotBlank @Size(min = 4, max = 100) String newPassword
+        @NotBlank @Size(min = 8, max = 100) String newPassword
     ) {}
 }

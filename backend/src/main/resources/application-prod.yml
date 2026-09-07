@@ -16,3 +16,11 @@ logging:
     org.hibernate.orm.jdbc.bind: WARN
     org.springframework.security: INFO
     org.springframework.web: WARN
+
+# 운영에서는 API 명세를 공개하지 않는다 (SecurityConfig 가 /v3/api-docs, /swagger-ui 를 permitAll 로 두므로 여기서 끈다).
+# 로컬에서 http://localhost:8080/swagger-ui.html 로 확인.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

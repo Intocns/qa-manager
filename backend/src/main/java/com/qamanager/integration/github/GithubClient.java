@@ -86,6 +86,7 @@ public class GithubClient {
                 node.path("slug").asText(null),
                 node.path("name").asText(null),
                 node.path("html_url").asText(null),
+                node.path("owner").path("login").asText(null),
                 node.path("client_id").asText(null),
                 node.path("client_secret").asText(null),
                 node.path("webhook_secret").asText(null),

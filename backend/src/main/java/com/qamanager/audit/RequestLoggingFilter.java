@@ -1,6 +1,7 @@
 package com.qamanager.audit;
 
 import com.qamanager.auth.AuthPrincipal;
+import com.qamanager.auth.otp.ClientIpResolver;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,9 +33,11 @@ import java.io.IOException;
 public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private final ApiRequestLogService logService;
+    private final ClientIpResolver clientIpResolver;
 
-    public RequestLoggingFilter(ApiRequestLogService logService) {
+    public RequestLoggingFilter(ApiRequestLogService logService, ClientIpResolver clientIpResolver) {
         this.logService = logService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @Override
@@ -69,7 +72,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 response.getStatus(),
                 memberId,
                 username,
-                clientIp(request),
+                clientIpResolver.resolve(request),
                 request.getHeader("User-Agent"),
                 duration,
                 errorMessage
@@ -93,15 +96,5 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         return !"GET".equalsIgnoreCase(method)
             && !"OPTIONS".equalsIgnoreCase(method)
             && !"HEAD".equalsIgnoreCase(method);
-    }
-
-    /** X-Forwarded-For 우선 (CDN/proxy 환경). 콤마로 여러 개면 첫 번째. */
-    private String clientIp(HttpServletRequest req) {
-        String xff = req.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            int comma = xff.indexOf(',');
-            return (comma > 0 ? xff.substring(0, comma) : xff).trim();
-        }
-        return req.getRemoteAddr();
     }
 }

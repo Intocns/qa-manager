@@ -24,8 +24,14 @@ public class GithubDto {
     /** manifest 는 targetUrl 로 form POST (필드명 "manifest") 해야 한다 — 프론트에서 hidden form submit. */
     public record ManifestResponse(String targetUrl, String manifest) {}
 
-    /** POST /api/github/app/conversion — GitHub 이 redirect_url 로 돌려준 code 를 교환. */
-    public record ConversionRequest(@NotBlank String code) {}
+    /**
+     * POST /api/github/app/conversion — GitHub 이 redirect_url 로 돌려준 code 를 교환.
+     * state 는 manifest 응답의 targetUrl 에 실어 보낸 값으로, GitHub 이 redirect 에 그대로 돌려준다 (위조 링크 차단).
+     */
+    public record ConversionRequest(
+        @NotBlank @Size(max = 200) String code,
+        @NotBlank @Size(max = 128) String state
+    ) {}
 
     /** 설치된 repo. 프로젝트 연결 드롭다운용. */
     public record Repo(
@@ -58,6 +64,8 @@ public class GithubDto {
         String slug,
         String name,
         String htmlUrl,
+        /** 앱 소유자(org 또는 사용자) login — manifest 요청 시 지정한 조직과 대조한다. */
+        String ownerLogin,
         String clientId,
         String clientSecret,
         String webhookSecret,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Edit3, KeyRound, Send, ShieldCheck, Trash2, UserPlus } from '@lucide/vue'
+import { Check, Copy, Edit3, KeyRound, Send, ShieldCheck, Trash2, UserPlus } from '@lucide/vue'
+import AppDialog from '~/components/base/AppDialog.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
@@ -29,6 +30,12 @@ const teamsTestOpen = ref(false)
 const teamsTestLoading = ref(false)
 const teamsTestResult = ref<TeamsTestResult | null>(null)
 const teamsTestTarget = ref<Member | null>(null)
+
+// 비밀번호 초기화 결과(임시 비밀번호) — 응답에 한 번만 실리므로 닫기 전까지만 보여 준다.
+const tempPasswordOpen = ref(false)
+const tempPassword = ref('')
+const tempPasswordTarget = ref<Member | null>(null)
+const tempPasswordCopied = ref(false)
 
 async function load() {
   loading.value = true
@@ -100,12 +107,28 @@ async function confirmDelete() {
   deleteTarget.value = null
 }
 async function resetPassword(m: Member) {
-  if (!(await confirmDialog({ message: t('admin.members.resetPasswordConfirm', { name: m.name, username: m.username }) }))) return
+  if (!(await confirmDialog({ message: t('admin.members.resetPasswordConfirm', { name: m.name, username: m.username }), danger: true }))) return
   try {
-    await membersApi.resetPassword(m.id)
-    await alertDialog({ message: t('admin.members.resetPasswordDone', { name: m.name }) })
-  } catch (e: unknown) {
-    await alertDialog({ message: e instanceof Error ? e.message : t('admin.members.resetPasswordFailed'), danger: true })
+    const res = await membersApi.resetPassword(m.id)
+    tempPasswordTarget.value = m
+    tempPassword.value = res.temporaryPassword
+    tempPasswordCopied.value = false
+    tempPasswordOpen.value = true
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? (e instanceof Error ? e.message : t('admin.members.resetPasswordFailed')), danger: true })
+  }
+}
+function closeTempPassword() {
+  tempPasswordOpen.value = false
+  tempPassword.value = ''
+  tempPasswordTarget.value = null
+}
+async function copyTempPassword() {
+  try {
+    await navigator.clipboard.writeText(tempPassword.value)
+    tempPasswordCopied.value = true
+  } catch {
+    // 클립보드 API 를 못 쓰는 웹뷰 — 값은 select-all 이라 드래그로 복사할 수 있다.
   }
 }
 /** 계정 권한(ADMIN/MEMBER) 변경. 실패/취소 시 select 를 원래 값으로 되돌린다. */
@@ -253,5 +276,28 @@ const actionBtn = 'flex h-8 w-8 items-center justify-center rounded-lg text-slat
       :member-name="teamsTestTarget?.name"
       @close="teamsTestOpen = false"
     />
+    <AppDialog :open="tempPasswordOpen" :title="$t('admin.members.tempPassword.title')" max-width="max-w-md" @close="closeTempPassword">
+      <p class="text-sm text-slate-700 dark:text-slate-200">{{ $t('admin.members.tempPassword.message', { name: tempPasswordTarget?.name ?? '' }) }}</p>
+      <div class="mt-3 flex items-center gap-2">
+        <code class="flex-1 select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-base tracking-wider text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{{ tempPassword }}</code>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          @click="copyTempPassword"
+        >
+          <Check v-if="tempPasswordCopied" class="h-3.5 w-3.5 text-emerald-500" />
+          <Copy v-else class="h-3.5 w-3.5" />
+          {{ tempPasswordCopied ? $t('admin.members.tempPassword.copied') : $t('admin.members.tempPassword.copy') }}
+        </button>
+      </div>
+      <p class="mt-2 text-xs text-slate-400 dark:text-slate-500">{{ $t('admin.members.tempPassword.hint') }}</p>
+      <template #footer>
+        <button
+          type="button"
+          class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600"
+          @click="closeTempPassword"
+        >{{ $t('common.actions.close') }}</button>
+      </template>
+    </AppDialog>
   </div>
 </template>

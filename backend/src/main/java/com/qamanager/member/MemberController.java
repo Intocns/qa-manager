@@ -61,12 +61,11 @@ public class MemberController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 관리자용 비밀번호 초기화 — 항상 "1234" 로 설정. */
+    /** 관리자용 비밀번호 초기화 — 임시 비밀번호를 발급해 한 번만 응답으로 돌려준다 (대상은 로그인 후 변경 강제). */
     @PostMapping("/{id}/reset-password")
-    public ResponseEntity<Void> resetPassword(@PathVariable Long id) {
+    public MemberDto.ResetPasswordResponse resetPassword(@PathVariable Long id) {
         CurrentUser.requireAdmin();
-        memberService.resetPassword(id);
-        return ResponseEntity.noContent().build();
+        return memberService.resetPassword(id);
     }
 
     /**

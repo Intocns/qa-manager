@@ -16,9 +16,9 @@ export function useGithub() {
         method: 'POST',
         body: { organization, baseUrl },
       }),
-    /** GitHub 이 앱 생성 후 리다이렉트로 전달한 code 를 자격증명으로 교환. */
-    convert: (code: string) =>
-      api<GithubAppStatus>('/api/github/app/conversion', { method: 'POST', body: { code } }),
+    /** GitHub 이 앱 생성 후 리다이렉트로 전달한 code 를 자격증명으로 교환. state 는 manifest 시작 때 발급된 위조 방지 값. */
+    convert: (code: string, state: string) =>
+      api<GithubAppStatus>('/api/github/app/conversion', { method: 'POST', body: { code, state } }),
     removeApp: () =>
       api('/api/github/app', { method: 'DELETE' }),
     listRepos: () =>

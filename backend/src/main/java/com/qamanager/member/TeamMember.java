@@ -10,7 +10,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 소프트 삭제 정책:
@@ -32,6 +35,14 @@ public class TeamMember extends BaseEntity {
 
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
+
+    /** 임시 비밀번호 상태(관리자 초기화·초기 관리자 생성). true 면 비밀번호 변경 전까지 다른 API 사용 불가. */
+    @Column(name = "password_reset_required", nullable = false)
+    private boolean passwordResetRequired = false;
+
+    /** 마지막 비밀번호 변경/초기화 시각. 이 시각 이전에 발급된 토큰은 무효. */
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
 
     @Column(name = "name", nullable = false, length = 50)
     private String name;
@@ -102,8 +113,33 @@ public class TeamMember extends BaseEntity {
         if (avatarUrl != null) this.avatarUrl = avatarUrl;
     }
 
+    /** 본인이 정한 비밀번호로 변경. 임시 비밀번호 상태를 해제하고 이전 토큰을 모두 무효화한다. */
     public void changePassword(String newPasswordHash) {
         this.passwordHash = newPasswordHash;
+        this.passwordResetRequired = false;
+        this.passwordChangedAt = LocalDateTime.now();
+    }
+
+    /** 관리자 초기화·초기 생성: 임시 비밀번호를 걸고 다음 로그인에서 변경을 강제한다. 이전 토큰은 모두 무효화. */
+    public void resetPassword(String temporaryPasswordHash) {
+        this.passwordHash = temporaryPasswordHash;
+        this.passwordResetRequired = true;
+        this.passwordChangedAt = LocalDateTime.now();
+    }
+
+    /**
+     * 비밀번호 변경(또는 초기화) 이전에 발급된 토큰인지.
+     * JWT iat 는 초 단위라 변경과 같은 초에 발급된 토큰(변경 직후 재발급분)은 유효로 본다.
+     */
+    public boolean isTokenIssuedBeforePasswordChange(Instant issuedAt) {
+        if (passwordChangedAt == null || issuedAt == null) return false;
+        Instant changed = passwordChangedAt.atZone(ZoneId.systemDefault()).toInstant().truncatedTo(ChronoUnit.SECONDS);
+        return issuedAt.isBefore(changed);
+    }
+
+    /** 소프트 삭제 복구 (초기 관리자 부트스트랩 전용). */
+    public void restore() {
+        this.deletedAt = null;
     }
 
     public void changeAccountRole(AccountRole accountRole) {
@@ -169,6 +205,8 @@ public class TeamMember extends BaseEntity {
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
+    public boolean isPasswordResetRequired() { return passwordResetRequired; }
+    public LocalDateTime getPasswordChangedAt() { return passwordChangedAt; }
     public String getName() { return name; }
     public String getEmail() { return email; }
     public String getRole() { return role; }
