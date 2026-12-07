@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, DatabaseZap, GitBranch, Languages, LogOut, Monitor, Palette, UserRound, Users, X } from '@lucide/vue'
+import { Bell, DatabaseZap, GitBranch, Languages, LogOut, Monitor, Palette, Plug, UserRound, Users, X } from '@lucide/vue'
 
 /**
  * 설정 레이아웃 — 앱 사이드바 없이 전체 화면으로 열린다 — 설정 항목만 남기고 나머지 UI 는 닫는다.
@@ -24,6 +24,7 @@ const groups = computed<{ label: string; items: Item[] }[]>(() => {
       items: [
         { to: '/settings/account', icon: UserRound, label: 'shell.settings.items.account' },
         { to: '/settings/notifications', icon: Bell, label: 'shell.settings.items.notifications' },
+        { to: '/settings/mcp', icon: Plug, label: 'shell.settings.items.mcp' },
       ],
     },
     {

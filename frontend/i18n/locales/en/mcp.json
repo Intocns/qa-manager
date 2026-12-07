@@ -1,0 +1,62 @@
+{
+  "mcp": {
+    "loadFailed": "Failed to load MCP information.",
+    "disabled": "MCP has been disabled by an administrator. Contact your administrator to use it.",
+    "server": {
+      "title": "Server URL",
+      "capabilities": "What it can do: view and create QA items, view and add comments, mentions",
+      "copy": "Copy",
+      "copied": "Copied",
+      "publicHttpsNotice": "claude.ai on the web requires a public HTTPS address. The current address (localhost or http) cannot be used for a web connector."
+    },
+    "howTo": {
+      "title": "How to connect",
+      "tabs": {
+        "claude": "Claude (web / desktop)",
+        "claudeCode": "Claude Code",
+        "other": "Other"
+      },
+      "claude": {
+        "step1": "Open Settings > Connectors > Add custom connector.",
+        "step2": "Paste the server URL above.",
+        "step3": "Click \"Allow\" on the QA Manager screen that opens."
+      },
+      "claudeCode": {
+        "intro": "Run the command below in a terminal, then authenticate with /mcp in Claude Code.",
+        "step3": "Click \"Allow\" on the QA Manager screen that opens."
+      },
+      "other": {
+        "intro": "If your AI tool supports remote MCP servers (Streamable HTTP) with OAuth 2.1, register the server URL above as the MCP server URL. The tool starts authentication automatically; click \"Allow\" on the QA Manager screen that opens."
+      }
+    },
+    "connections": {
+      "title": "Connected apps",
+      "empty": "No apps are connected yet.",
+      "connectedAt": "Connected {date}",
+      "lastUsed": "Used {when}",
+      "neverUsed": "Never used",
+      "revoke": "Disconnect",
+      "revokeConfirm": "Disconnect \"{name}\"? This app will no longer be able to access QA Manager with your account.",
+      "revokeFailed": "Failed to disconnect.",
+      "loadFailed": "Failed to load connected apps.",
+      "retry": "Retry"
+    },
+    "scope": {
+      "read": "Read",
+      "write": "Write"
+    },
+    "consent": {
+      "heading": "\"{client}\" wants to connect to your account",
+      "account": "As {name} ({username})",
+      "scopeRead": "View projects, QAs and comments",
+      "scopeWrite": "Create QAs, write comments, mention people",
+      "redirectLabel": "After approval you will be sent to",
+      "clientNotice": "The name of this app is self-declared by the app. Allow only if you started this connection yourself.",
+      "approve": "Allow",
+      "deny": "Deny",
+      "working": "Working...",
+      "expired": "This connection request has expired. Try again from your AI tool.",
+      "failed": "Could not process the request. Try again from your AI tool."
+    }
+  }
+}

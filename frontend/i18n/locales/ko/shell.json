@@ -80,6 +80,7 @@
         "desktop": "데스크톱 앱",
         "members": "팀원 관리",
         "github": "GitHub 연동",
+        "mcp": "MCP 연결",
         "searchIndex": "검색 인덱스"
       },
       "account": {
@@ -128,6 +129,10 @@
       "members": {
         "title": "팀원 관리",
         "subtitle": "팀원을 추가하고 계정 권한을 관리합니다."
+      },
+      "mcp": {
+        "title": "MCP 연결",
+        "subtitle": "AI 도구(Claude 등)를 내 계정으로 QA Manager 에 연결합니다."
       },
       "github": {
         "title": "GitHub 연동",

@@ -223,5 +223,6 @@ QA Manager 의 모든 기능을 화면 단위로 정리한 문서입니다.
 ## 13. 외부 연동 · 데모
 
 - **GitHub 연동** — 이슈 자동 생성 / 상태 동기화 / 커밋 추적: [GITHUB_INTEGRATION.md](GITHUB_INTEGRATION.md)
+- **AI 도구 연동 (MCP)** — Claude 등이 내 계정으로 QA 조회 · 등록 · 댓글, 설정 > MCP 에서 연결 확인 · 해제: [MCP_INTEGRATION.md](MCP_INTEGRATION.md)
 - **MS Teams 봇** — Azure Bot 준비부터 사용자 설치까지: [TEAMS_INTEGRATION.md](TEAMS_INTEGRATION.md)
 - **데모 모드** — 백엔드 없이 정적 배포되는 체험판: [DEMO.md](DEMO.md)

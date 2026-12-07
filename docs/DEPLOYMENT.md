@@ -36,6 +36,10 @@ cp .env.example .env
 | `AWS_REGION` `AWS_S3_BUCKET` `AWS_ACCESS_KEY_ID` `AWS_SECRET_ACCESS_KEY` | S3 업로드 |
 | `CORS_ALLOWED_ORIGINS` | 프론트엔드 도메인. 콤마로 다중 지정 가능 |
 | `NUXT_PUBLIC_API_BASE` | **브라우저에서 접근 가능한** 백엔드 URL. compose 내부 hostname 사용 금지 |
+| `MCP_ENABLED` | AI 도구(MCP) 연동 사용 여부, 기본 `false`(로그인 쿠키용 `/api/mcp/info`, `/api/mcp/connections` 외에는 404). 켜기 전 [MCP_INTEGRATION.md](MCP_INTEGRATION.md) 의 체크리스트 확인 |
+| `APP_PUBLIC_BASE_URL` `APP_FRONTEND_BASE_URL` | (MCP) 외부에서 보이는 백엔드 주소(OAuth issuer, 실제 접속 주소와 일치) / 동의 화면이 있는 프론트 주소. compose 기본값은 공개 포트에 맞춘 `http://localhost:8357` / `http://localhost:3247` |
+| `MCP_ALLOWED_REDIRECT_HOSTS` | (MCP) `redirect_uri` 허용 목록. 항목은 `host`(https, 경로 무관) 또는 `host/path`(https, 완전 일치). 기본 `claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback` — Claude 콜백 주소가 바뀌면 고쳐야 함 |
+| `MCP_REFRESH_IDLE_DAYS` `MCP_CONNECTION_MAX_DAYS` | (MCP) 리프레시 미사용 만료 30일 / 연결 절대 수명 90일 |
 
 > `JWT_SECRET` 은 절대 깃에 커밋하지 말 것. 운영/스테이징/로컬 모두 다른 값 사용 권장.
 
@@ -196,7 +200,8 @@ HOST=0.0.0.0 PORT=3000 NODE_ENV=production node .output/server/index.mjs
 - [ ] AWS S3 버킷 CORS 설정 — 프론트 도메인에서 `PUT` 허용
 - [ ] DB 외부 노출 차단 (compose 의 `db.ports` 제거 권장)
 - [ ] 초기 관리자 — 첫 부팅 로그의 임시 비밀번호(`docker compose logs backend | grep "임시 비밀번호"`) 또는 `.env` 의 `INITIAL_ADMIN_PASSWORD` 로 로그인 후 비밀번호 변경. 시드 계정(`kimminjun` 등, 비밀번호 `1234`)은 `V22` 마이그레이션이 비활성화한다 — 시드 계정을 비밀번호 그대로 쓰고 있었다면 이 배포 후 로그인이 막히므로 초기 관리자로 들어가 계정을 새로 만들 것
-- [ ] 리버스 프록시 — `docs/nginx.example.conf` 처럼 `X-Forwarded-For $remote_addr` 로 덮어쓰고 `Forwarded` 는 비운다. nginx 가 다른 호스트/대역이면 `SECURITY_TRUSTED_PROXIES` 조정
+- [ ] 리버스 프록시 — `docs/nginx.example.conf` 처럼 `X-Forwarded-For $remote_addr` 로 덮어쓰고 `Forwarded` 는 비운다. nginx 가 다른 호스트/대역이면 `SECURITY_TRUSTED_PROXIES` 조정 (안 하면 모든 요청이 nginx 주소로 보여 IP 속도 제한 버킷을 전원이 함께 쓴다)
+- [ ] (MCP 를 켤 때) nginx 의 `/.well-known/oauth-` · `= /api/mcp` 규칙(`= /api/mcp` 안에 공통 프록시 헤더 전체 반복), `APP_PUBLIC_BASE_URL` 일치, Redis 메모리 상한 권장, 실제 클라이언트로 1회 연결 확인 — [MCP_INTEGRATION.md](MCP_INTEGRATION.md) 의 공개 전환 체크리스트
 - [ ] 백엔드 헬스체크: `curl http://<HOST>:8080/actuator/health`
 - [ ] 프론트엔드 접근: 브라우저에서 `http://<HOST>:3000`
 - [ ] 로그인 → 프로필 이미지 업로드 → S3 권한 확인

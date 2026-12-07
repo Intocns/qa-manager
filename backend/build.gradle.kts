@@ -49,6 +49,9 @@ dependencies {
     implementation("software.amazon.awssdk:auth")
     implementation("software.amazon.awssdk:s3control")
 
+    // MCP 서버 (공식 Java SDK, 무상태 Streamable HTTP 서블릿 전송 · Jackson 3)
+    implementation("io.modelcontextprotocol.sdk:mcp:2.2.0")
+
     // OpenAPI / Swagger UI
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
 

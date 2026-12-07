@@ -73,6 +73,24 @@ public class QaItemService {
             result.getTotalElements(), result.getTotalPages());
     }
 
+    /** page 와 같은 필터에 "memberId 가 테스터이거나 담당자(1·2)" 조건을 AND 로 더한 목록. (MCP search_qa mine=true) */
+    @Transactional(readOnly = true)
+    public QaDto.PageResponse pageMine(Long projectId, Long updateId, String status, String priority,
+                                       Long memberId, int page, int size) {
+        Specification<QaItem> mine = (root, q, cb) -> cb.or(
+            cb.equal(root.get("tester").get("id"), memberId),
+            cb.equal(root.get("assignee1").get("id"), memberId),
+            cb.equal(root.get("assignee2").get("id"), memberId)
+        );
+        Page<QaItem> result = qaRepository.findAll(
+            filterSpec(projectId, updateId, status, priority, null, null).and(mine),
+            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new QaDto.PageResponse(
+            result.getContent().stream().map(QaDto.Response::from).toList(),
+            result.getNumber(), result.getSize(),
+            result.getTotalElements(), result.getTotalPages());
+    }
+
     /** 대시보드 수치 집계. memberId 지정 시 해당 멤버가 테스터/담당자인 QA 만 집계한다. */
     @Transactional(readOnly = true)
     public QaDto.DashboardStats dashboardStats(Long memberId) {

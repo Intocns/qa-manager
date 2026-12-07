@@ -16,6 +16,8 @@ logging:
     org.hibernate.orm.jdbc.bind: WARN
     org.springframework.security: INFO
     org.springframework.web: WARN
+    # MCP SDK 는 요청 본문·인자 조각·예외 메시지를 로그에 남긴다(INFO~ERROR, DEBUG 는 본문 전체) — 끈다.
+    io.modelcontextprotocol: "OFF"
 
 # 운영에서는 API 명세를 공개하지 않는다 (SecurityConfig 가 /v3/api-docs, /swagger-ui 를 permitAll 로 두므로 여기서 끈다).
 # 로컬에서 http://localhost:8080/swagger-ui.html 로 확인.
