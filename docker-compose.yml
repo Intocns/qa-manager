@@ -140,9 +140,10 @@ services:
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
     volumes:
       - db-data:/var/lib/mysql
-    # DB 포트 외부 노출 — 회사 고정 IP만 호스트 방화벽/보안그룹에서 3306 허용할 것.
+    # DB 포트는 기본으로 호스트의 127.0.0.1 에만 붙는다 (서버에 SSH 로 들어가 접속하거나 SSH 터널 사용).
+    # 다른 기기에서 직접 붙어야 하면 .env 에 DB_BIND_HOST=0.0.0.0 — 이때 방화벽/보안그룹으로 회사 고정 IP 만 허용할 것.
     ports:
-      - "13307:3306"
+      - "${DB_BIND_HOST:-127.0.0.1}:13307:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
