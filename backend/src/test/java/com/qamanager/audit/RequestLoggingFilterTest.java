@@ -1,0 +1,67 @@
+package com.qamanager.audit;
+
+import com.qamanager.auth.otp.ClientIpResolver;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class RequestLoggingFilterTest {
+
+    private ApiRequestLogService logService;
+    private RequestLoggingFilter filter;
+
+    @BeforeEach
+    void setUp() {
+        logService = mock(ApiRequestLogService.class);
+        ClientIpResolver ipResolver = mock(ClientIpResolver.class);
+        when(ipResolver.resolve(any())).thenReturn("1.2.3.4");
+        filter = new RequestLoggingFilter(logService, ipResolver);
+    }
+
+    /** 컨테이너처럼 requestURI(원문)와 servletPath(디코드된 값)를 따로 둔다. */
+    private static MockHttpServletRequest request(String method, String requestUri, String servletPath, String query) {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, requestUri);
+        req.setServletPath(servletPath);
+        req.setQueryString(query);
+        return req;
+    }
+
+    private void run(MockHttpServletRequest req) throws Exception {
+        filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
+    }
+
+    @Test
+    void OAuth_경로의_쿼리스트링은_기록하지_않는다() throws Exception {
+        run(request("POST", "/api/oauth/token", "/api/oauth/token", "refresh_token=qam_rt_secret"));
+
+        verify(logService).record(eq("POST"), eq("/api/oauth/token"), isNull(), anyInt(), isNull(), isNull(),
+                anyString(), any(), anyInt(), isNull());
+    }
+
+    @Test
+    void 퍼센트_인코딩된_OAuth_경로도_디코드된_경로로_판정해_쿼리스트링을_기록하지_않는다() throws Exception {
+        run(request("POST", "/api/%6Fauth/revoke", "/api/oauth/revoke", "token=qam_at_secret"));
+
+        verify(logService).record(eq("POST"), anyString(), isNull(), anyInt(), isNull(), isNull(),
+                anyString(), any(), anyInt(), isNull());
+    }
+
+    @Test
+    void 다른_경로의_쿼리스트링은_그대로_기록한다() throws Exception {
+        run(request("POST", "/api/qa", "/api/qa", "page=1"));
+
+        verify(logService).record(eq("POST"), eq("/api/qa"), eq("page=1"), anyInt(), isNull(), isNull(),
+                anyString(), any(), anyInt(), isNull());
+    }
+}

@@ -25,6 +25,8 @@ import java.io.IOException;
  * 제외:
  *  - /actuator/**, /swagger-ui/**, /v3/api-docs/**, /error
  *
+ * /api/oauth/** 는 쿼리스트링을 기록하지 않는다(코드·토큰이 실릴 수 있음).
+ *
  * filter 순서는 JwtAuthenticationFilter 보다 뒤 (Spring Security 가 인증 처리 후 SecurityContext 에 principal 이 채워진 상태에서 캡처).
  * 본 filter 는 SecurityFilterChain 이후로 동작하도록 일반 Component 로 등록 + @Order 후순위.
  */
@@ -68,7 +70,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             logService.record(
                 request.getMethod(),
                 request.getRequestURI(),
-                request.getQueryString(),
+                isOAuthPath(request) ? null : request.getQueryString(),
                 response.getStatus(),
                 memberId,
                 username,
@@ -78,6 +80,15 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 errorMessage
             );
         }
+    }
+
+    /**
+     * OAuth 경로는 쿼리스트링에 인가 코드·토큰·state 가 실릴 수 있어 기록하지 않는다.
+     * 퍼센트 인코딩 우회를 막기 위해 컨테이너가 디코드한 경로(servletPath + pathInfo)로 판정한다.
+     */
+    private static boolean isOAuthPath(HttpServletRequest req) {
+        String path = req.getServletPath() + (req.getPathInfo() == null ? "" : req.getPathInfo());
+        return path.equals("/api/oauth") || path.startsWith("/api/oauth/");
     }
 
     private boolean shouldLog(HttpServletRequest req) {

@@ -77,6 +77,7 @@ class OAuthTokenServiceTest {
     private final AtomicLong ids = new AtomicLong(100);
 
     private McpTokenRepository tokenRepository;
+    private McpConnectionRepository connectionRepository;
     private OAuthTokenService service;
     private TeamMember member;
 
@@ -109,6 +110,13 @@ class OAuthTokenServiceTest {
                                 && c.getClient().getId().equals(inv.getArgument(1))
                                 && c.getRevokedAt() == null)
                         .toList());
+        when(connectionRepository.markUsedIfActive(anyLong(), any(LocalDateTime.class))).thenAnswer(inv -> {
+            Optional<McpConnection> c = connections.stream()
+                    .filter(x -> x.getId().equals(inv.getArgument(0)) && x.getRevokedAt() == null).findFirst();
+            c.ifPresent(x -> ReflectionTestUtils.setField(x, "lastUsedAt", inv.getArgument(1)));
+            return c.isPresent() ? 1 : 0;
+        });
+        this.connectionRepository = connectionRepository;
 
         tokenRepository = mock(McpTokenRepository.class);
         when(tokenRepository.save(any(McpToken.class))).thenAnswer(inv -> {
@@ -307,6 +315,29 @@ class OAuthTokenServiceTest {
         assertThat(tokens).hasSize(2);
         assertThat(stored(first.accessToken())).as("진 쪽은 아무것도 바꾸지 않는다").isNotNull();
         assertThat(connections.getFirst().getRevokedAt()).isNull();
+    }
+
+    @Test
+    void 리프레시_직전에_다른_요청이_연결을_폐기했으면_invalid_grant_이고_새_토큰을_만들지_않는다() {
+        OAuthDto.TokenResponse first = connect();
+        // 메모리의 연결은 살아 있지만 DB 최신 값으로는 이미 폐기된 상황
+        when(connectionRepository.markUsedIfActive(anyLong(), any(LocalDateTime.class))).thenReturn(0);
+
+        assertGrantError(() -> service.refresh(CLIENT_ID, first.refreshToken()), "invalid_grant");
+
+        assertThat(tokens).hasSize(2);
+        assertThat(stored(first.refreshToken()).getUsedAt()).isNull();
+        assertThat(stored(first.accessToken())).isNotNull();
+    }
+
+    @Test
+    void 리프레시하면_연결의_마지막_사용_시각이_찍힌다() {
+        OAuthDto.TokenResponse first = connect();
+        clock.advance(Duration.ofMinutes(1));
+
+        service.refresh(CLIENT_ID, first.refreshToken());
+
+        assertThat(connections.getFirst().getLastUsedAt()).isEqualTo(clock.now());
     }
 
     @Test

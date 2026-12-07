@@ -43,6 +43,7 @@ public class OAuthTokenController {
         if (!rateLimiter.tryAcquire("token", clientIpResolver.resolve(request), TOKEN_LIMIT, TOKEN_WINDOW)) {
             throw ApiException.tooManyRequests("토큰 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
         }
+        rejectQueryString(request);
         for (String name : SINGLE_PARAMS) {
             List<String> values = params.get(name);
             if (values != null && values.size() > 1) {
@@ -66,9 +67,22 @@ public class OAuthTokenController {
 
     /** RFC 7009 §2.2: 모르는 토큰이어도 200. */
     @PostMapping("/api/oauth/revoke")
-    public ResponseEntity<Void> revoke(@RequestParam MultiValueMap<String, String> params) {
+    public ResponseEntity<Void> revoke(@RequestParam MultiValueMap<String, String> params,
+                                       HttpServletRequest request) {
+        rejectQueryString(request);
         tokenService.revoke(params.getFirst("token"));
         return noStore(ResponseEntity.ok()).build();
+    }
+
+    /**
+     * RFC 6749 §3.2 / RFC 7009 §2.1: 값은 본문으로만 받는다. @RequestParam 은 URL 쿼리도 읽으므로
+     * 쿼리스트링이 있으면 처리하지 않는다(토큰·코드가 URL 에 실려 로그·프록시에 남는 것을 막는다).
+     */
+    private static void rejectQueryString(HttpServletRequest request) {
+        String query = request.getQueryString();
+        if (query != null && !query.isEmpty()) {
+            throw new OAuthException("invalid_request", "파라미터는 요청 본문(application/x-www-form-urlencoded)으로 보내야 합니다.");
+        }
     }
 
     static ResponseEntity.BodyBuilder noStore(ResponseEntity.BodyBuilder builder) {

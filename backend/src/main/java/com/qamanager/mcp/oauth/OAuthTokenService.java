@@ -116,6 +116,11 @@ public class OAuthTokenService {
             revokeConnection(connection, now);
             throw invalidGrant("계정 상태가 바뀌어 연결이 해제되었습니다. 다시 연결해 주세요.");
         }
+        // 위 검사는 트랜잭션 스냅샷 기준이므로 최신 행으로 다시 확인한다. 연결 행 → 토큰 행 순서로 잡아
+        // 폐기 경로(연결 UPDATE → 토큰 DELETE)와 잠금 순서를 맞춘다(교착 방지).
+        if (connectionRepository.markUsedIfActive(connection.getId(), now) != 1) {
+            throw invalidGrant("해제된 연결입니다.");
+        }
         // 조건부 UPDATE 로 사용 표시 — 동시에 온 같은 토큰 요청 중 하나만 통과한다.
         if (tokenRepository.markUsedIfUnused(token.getId(), now) != 1) {
             throw invalidGrant("이미 사용된 리프레시 토큰입니다.");

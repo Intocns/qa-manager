@@ -110,12 +110,25 @@ class OAuthTokenControllerTest {
 
     @Test
     void 폐기는_모르는_토큰이어도_항상_200() {
-        ResponseEntity<Void> res = controller.revoke(form("token", "qam_rt_unknown"));
+        ResponseEntity<Void> res = controller.revoke(form("token", "qam_rt_unknown"), request);
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertNoStore(res);
         verify(service).revoke("qam_rt_unknown");
 
-        assertThat(controller.revoke(form()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(controller.revoke(form(), request).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void 쿼리스트링으로_값이_오면_invalid_request_이고_처리하지_않는다() {
+        request.setQueryString("refresh_token=qam_rt_x");
+        assertThatThrownBy(() -> controller.token(
+                form("grant_type", "refresh_token", "client_id", "c", "refresh_token", "qam_rt_x"), request))
+                .isInstanceOf(OAuthException.class).extracting("error").isEqualTo("invalid_request");
+
+        request.setQueryString("token=qam_rt_x");
+        assertThatThrownBy(() -> controller.revoke(form("token", "qam_rt_x"), request))
+                .isInstanceOf(OAuthException.class).extracting("error").isEqualTo("invalid_request");
+        verifyNoInteractions(service);
     }
 }
