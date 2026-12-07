@@ -80,6 +80,7 @@
         "desktop": "Desktop app",
         "members": "Members",
         "github": "GitHub",
+        "mcp": "MCP connections",
         "searchIndex": "Search index"
       },
       "account": {
@@ -128,6 +129,10 @@
       "members": {
         "title": "Members",
         "subtitle": "Add members and manage account roles."
+      },
+      "mcp": {
+        "title": "MCP connections",
+        "subtitle": "Connect AI tools such as Claude to QA Manager with your account."
       },
       "github": {
         "title": "GitHub",

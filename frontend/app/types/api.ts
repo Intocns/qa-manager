@@ -397,6 +397,26 @@ export interface GithubCommit {
   committedAt: string | null
 }
 
+/* ─────────────── MCP ─────────────── */
+/** GET /api/mcp/info — 비활성이면 serverUrl 은 null. */
+export interface McpInfo { enabled: boolean; serverUrl: string | null }
+
+/** GET /api/mcp/connections 한 줄. clientName 은 앱이 스스로 밝힌 이름(신뢰 불가) — 텍스트로만 렌더링한다. */
+export interface McpConnection {
+  id: number
+  clientName: string
+  scopes: string[]
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string
+}
+
+/** GET /api/oauth/authorize/pending/{id} — 동의 화면 표시 정보. */
+export interface OAuthPendingView { clientName: string; scopes: string[]; redirectHost: string }
+
+/** POST /api/oauth/authorize/decision — 프론트가 이동할 주소. */
+export interface OAuthDecisionResponse { redirectUrl: string }
+
 /* ─────────────── File / S3 ─────────────── */
 export interface PresignRequest {
   fileName: string

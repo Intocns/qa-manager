@@ -1193,6 +1193,35 @@ const ROUTES: Route[] = [
     },
   },
 
+  /* ── MCP (데모: 예시 주소 + 예시 연결 2건, 해제는 localStorage 에만 반영) ── */
+  { method: 'GET', pattern: /^\/api\/mcp\/info$/, handler: () => ({ enabled: true, serverUrl: 'https://qa.example.com/api/mcp' }) },
+  {
+    method: 'GET',
+    pattern: /^\/api\/mcp\/connections$/,
+    handler: ({ db }) => {
+      if (!db.state.mcpConnections) {
+        const day = 86400000
+        const iso = (ms: number) => new Date(ms).toISOString().slice(0, 19)
+        const now = Date.now()
+        db.state.mcpConnections = [
+          { id: 1, clientName: 'Claude', scopes: ['qa:read', 'qa:write'], createdAt: iso(now - 2 * day), lastUsedAt: iso(now - 60000), expiresAt: iso(now + 88 * day) },
+          { id: 2, clientName: 'Claude Code', scopes: ['qa:read', 'qa:write'], createdAt: iso(now - 6 * day), lastUsedAt: iso(now - 3 * day), expiresAt: iso(now + 84 * day) },
+        ]
+        db.save()
+      }
+      return db.state.mcpConnections
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/mcp\/connections\/(\d+)$/,
+    handler: ({ params, db }) => {
+      db.state.mcpConnections = (db.state.mcpConnections ?? []).filter((c) => c.id !== Number(params[0]))
+      db.save()
+      return null
+    },
+  },
+
   /* ── Notifications (수신자 = 로그인 사용자 기준) ── */
   {
     method: 'GET',

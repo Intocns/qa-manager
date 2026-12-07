@@ -3,7 +3,7 @@
  * 관계는 모두 id 참조로 보관하고, API 응답 시 db.ts 의 *Dto 변환기가
  * ~/types/api 의 DTO 형태(AssigneeSummary 조립 등)로 바꾼다.
  */
-import type { GithubCommit, GithubIssueInfo, GithubRepo, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestSuite, UpdateStatus } from '~/types/api'
+import type { GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestSuite, UpdateStatus } from '~/types/api'
 
 export interface DemoMember {
   id: number
@@ -109,6 +109,8 @@ export interface DemoState {
   githubRepos: GithubRepo[]
   /** QA id(문자열 키) → 연결된 가짜 커밋 목록. */
   githubCommits: Record<string, GithubCommit[]>
+  /** 설정 > MCP 의 연결된 앱 (구버전 localStorage 에는 없을 수 있어 handler 가 시드한다). */
+  mcpConnections?: McpConnection[]
   /** 알림센터 목록 (수신자별). */
   notifications: DemoNotification[]
   /* 테스트 케이스 관리 (스위트/케이스/플로우/런) */
