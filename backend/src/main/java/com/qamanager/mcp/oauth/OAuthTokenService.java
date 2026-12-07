@@ -1,5 +1,6 @@
 package com.qamanager.mcp.oauth;
 
+import com.qamanager.mcp.McpConnectionService;
 import com.qamanager.mcp.McpProperties;
 import com.qamanager.mcp.McpTokens;
 import com.qamanager.mcp.domain.McpConnection;
@@ -41,17 +42,20 @@ public class OAuthTokenService {
     private final McpConnectionRepository connectionRepository;
     private final McpTokenRepository tokenRepository;
     private final TeamMemberRepository memberRepository;
+    private final McpConnectionService connectionService;
     private final McpProperties properties;
     private final Clock clock;
 
     public OAuthTokenService(AuthorizationCodeStore codeStore, McpOAuthClientRepository clientRepository,
                              McpConnectionRepository connectionRepository, McpTokenRepository tokenRepository,
-                             TeamMemberRepository memberRepository, McpProperties properties, Clock clock) {
+                             TeamMemberRepository memberRepository, McpConnectionService connectionService,
+                             McpProperties properties, Clock clock) {
         this.codeStore = codeStore;
         this.clientRepository = clientRepository;
         this.connectionRepository = connectionRepository;
         this.tokenRepository = tokenRepository;
         this.memberRepository = memberRepository;
+        this.connectionService = connectionService;
         this.properties = properties;
         this.clock = clock;
     }
@@ -117,7 +121,9 @@ public class OAuthTokenService {
             throw invalidGrant("계정 상태가 바뀌어 연결이 해제되었습니다. 다시 연결해 주세요.");
         }
         // 위 검사는 트랜잭션 스냅샷 기준이므로 최신 행으로 다시 확인한다. 연결 행 → 토큰 행 순서로 잡아
-        // 폐기 경로(연결 UPDATE → 토큰 DELETE)와 잠금 순서를 맞춘다(교착 방지).
+        // 폐기 경로(McpConnectionService.revokeConnection: 연결 UPDATE 를 flush 한 뒤 토큰 벌크 DELETE)와
+        // 잠금 순서를 맞춘다(교착 방지). 이 UPDATE 가 폐기 쪽 커밋을 기다렸다면 0 을 받고 새 토큰을 만들지 않는다.
+        // 반대로 폐기가 이 커밋 뒤에 오면 폐기의 벌크 DELETE 가 여기서 만든 토큰까지 지운다.
         if (connectionRepository.markUsedIfActive(connection.getId(), now) != 1) {
             throw invalidGrant("해제된 연결입니다.");
         }
@@ -160,10 +166,7 @@ public class OAuthTokenService {
     }
 
     private void revokeConnection(McpConnection connection, LocalDateTime now) {
-        if (connection.getRevokedAt() == null) {
-            connection.revoke(now);
-        }
-        tokenRepository.deleteByConnectionId(connection.getId());
+        connectionService.revokeConnection(connection, now);
     }
 
     private OAuthDto.TokenResponse issueTokens(McpConnection connection, LocalDateTime now) {

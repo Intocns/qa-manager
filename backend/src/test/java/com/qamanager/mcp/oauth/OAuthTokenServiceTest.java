@@ -1,5 +1,6 @@
 package com.qamanager.mcp.oauth;
 
+import com.qamanager.mcp.McpConnectionService;
 import com.qamanager.mcp.McpProperties;
 import com.qamanager.mcp.McpTokens;
 import com.qamanager.mcp.domain.McpConnection;
@@ -14,6 +15,7 @@ import com.qamanager.member.TeamMember;
 import com.qamanager.member.TeamMemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -139,8 +142,11 @@ class OAuthTokenServiceTest {
             return t.isPresent() ? 1 : 0;
         });
 
+        // 연결 폐기는 실제 McpConnectionService 의 공용 경로를 같은 가짜 리포지토리 위에서 돌린다.
+        McpConnectionService connectionService = new McpConnectionService(connectionRepository, tokenRepository,
+                clientRepository, memberRepository, properties, clock);
         service = new OAuthTokenService(codeStore, clientRepository, connectionRepository, tokenRepository,
-                memberRepository, properties, clock);
+                memberRepository, connectionService, properties, clock);
     }
 
     private void addClient(String clientId, long pk) {
@@ -429,6 +435,19 @@ class OAuthTokenServiceTest {
         service.revoke("qam_rt_unknown");
         service.revoke(null);
         service.revoke("");
+    }
+
+    @Test
+    void 폐기는_연결_폐기를_먼저_반영한_뒤_토큰을_지운다() {
+        OAuthDto.TokenResponse res = connect();
+        McpConnection conn = connections.getFirst();
+
+        service.revoke(res.accessToken());
+
+        // 잠금 순서: 연결 행 → 토큰 행 (리프레시 경로와 같다)
+        InOrder order = inOrder(connectionRepository, tokenRepository);
+        order.verify(connectionRepository).saveAndFlush(conn);
+        order.verify(tokenRepository).deleteByConnectionId(conn.getId());
     }
 
     @Test

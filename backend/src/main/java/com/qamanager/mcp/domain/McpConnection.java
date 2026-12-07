@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -18,8 +19,14 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** 멤버가 클라이언트를 승인한 1건. 설정 페이지의 한 줄. */
+/**
+ * 멤버가 클라이언트를 승인한 1건. 설정 페이지의 한 줄.
+ *
+ * {@code @DynamicUpdate}: 바뀐 컬럼만 UPDATE 한다. last_used_at 갱신이 읽어 둔 옛 revoked_at(null)을 다시 써서
+ * 그 사이 커밋된 폐기를 되돌리거나, 폐기가 옛 last_used_at 을 덮어쓰지 않게 한다.
+ */
 @Getter
+@DynamicUpdate
 @Entity
 @Table(name = "mcp_connection")
 public class McpConnection {

@@ -3,8 +3,10 @@ package com.qamanager.config;
 import com.qamanager.auth.JwtAuthenticationFilter;
 import com.qamanager.auth.JwtProperties;
 import com.qamanager.auth.otp.SecurityOtpProperties;
+import com.qamanager.mcp.McpConnectionService;
 import com.qamanager.mcp.McpProperties;
 import com.qamanager.mcp.McpSecurityConfig;
+import com.qamanager.mcp.McpTokenAuthenticationFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +39,12 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   JwtAuthenticationFilter jwtFilter) throws Exception {
+                                                   JwtAuthenticationFilter jwtFilter,
+                                                   McpConnectionService mcpConnectionService,
+                                                   McpProperties mcpProperties) throws Exception {
+        // 빈으로 만들지 않는다 — 서블릿 필터로 자동 등록되지 않고 이 체인 안에서만 돈다.
+        McpTokenAuthenticationFilter mcpTokenFilter =
+            new McpTokenAuthenticationFilter(mcpConnectionService, mcpProperties);
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(c -> c.configurationSource(corsConfigurationSource()))
@@ -67,12 +74,20 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .exceptionHandling(eh -> eh
-                .authenticationEntryPoint((req, res, ex) ->
-                    res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized"))
+                .authenticationEntryPoint((req, res, ex) -> {
+                    // /api/mcp 는 전용 필터가 401 을 쓰지만, 혹시 인증 없이 인가 단계까지 오면 같은 형식으로 답한다.
+                    if (McpTokenAuthenticationFilter.isMcpEndpoint(req)) {
+                        McpTokenAuthenticationFilter.writeUnauthorized(res, mcpProperties, false);
+                    } else {
+                        res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
+                    }
+                })
                 .accessDeniedHandler((req, res, ex) ->
                     res.sendError(HttpServletResponse.SC_FORBIDDEN, "Forbidden"))
             )
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+            // /api/mcp 만 OAuth 액세스 토큰으로 인증 (JwtAuthenticationFilter 는 /api/mcp 를 건너뛴다)
+            .addFilterBefore(mcpTokenFilter, JwtAuthenticationFilter.class);
         return http.build();
     }
 

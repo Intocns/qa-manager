@@ -1,5 +1,6 @@
 package com.qamanager.auth;
 
+import com.qamanager.mcp.McpTokenAuthenticationFilter;
 import com.qamanager.member.TeamMemberRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -36,6 +37,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.memberRepository = memberRepository;
         this.cookieUtil = cookieUtil;
         this.blacklist = blacklist;
+    }
+
+    /** /api/mcp 는 OAuth 액세스 토큰 전용 — JWT(헤더·쿠키)로 인증되지 않게 건너뛴다. */
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        return McpTokenAuthenticationFilter.isMcpEndpoint(request);
     }
 
     @Override

@@ -12,8 +12,14 @@ public interface McpTokenRepository extends JpaRepository<McpToken, Long> {
 
     Optional<McpToken> findByTokenHash(String hash);
 
-    @Modifying
-    void deleteByConnectionId(Long connectionId);
+    /**
+     * 연결의 토큰을 한 문장으로 지운다(벌크 DELETE). 엔티티를 하나씩 읽어 지우는 파생 삭제는 그 사이 다른 트랜잭션이
+     * 바꾼 행에 걸려 실패할 수 있다. 직접 부르지 말고 {@code McpConnectionService.revokeConnection} 을 쓴다
+     * — 연결 폐기를 먼저 반영해 잠금 순서(연결 → 토큰)를 리프레시 경로와 맞춘다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from McpToken t where t.connection.id = :connectionId")
+    void deleteByConnectionId(@Param("connectionId") Long connectionId);
 
     @Modifying
     void deleteByConnectionIdAndType(Long connectionId, McpTokenType type);
@@ -26,6 +32,8 @@ public interface McpTokenRepository extends JpaRepository<McpToken, Long> {
     @Query("update McpToken t set t.usedAt = :now where t.id = :id and t.usedAt is null")
     int markUsedIfUnused(@Param("id") Long id, @Param("now") LocalDateTime now);
 
+    /** 만료 시각이 t 이전인 토큰을 벌크 삭제(정리 작업). */
     @Modifying
-    long deleteByExpiresAtBefore(LocalDateTime t);
+    @Query("delete from McpToken t where t.expiresAt < :t")
+    int deleteExpired(@Param("t") LocalDateTime t);
 }
