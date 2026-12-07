@@ -114,6 +114,94 @@ public final class McpToolArgs {
         return List.copyOf(result);
     }
 
+    /** 인자가 (null 이 아닌 값으로) 들어왔는지. */
+    public boolean has(String key) {
+        return values.get(key) != null;
+    }
+
+    /** JSON 객체 인자. 없으면 null. */
+    public McpToolArgs optObject(String key) {
+        Object raw = values.get(key);
+        if (raw == null) {
+            return null;
+        }
+        return new McpToolArgs(asObject(key, raw));
+    }
+
+    /** JSON 객체 배열 인자. 없으면 null (빈 배열과 구분한다). */
+    public List<McpToolArgs> optObjectList(String key, int maxSize) {
+        Object raw = values.get(key);
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new McpToolException(key + " 은(는) 객체 배열이어야 합니다.");
+        }
+        if (list.size() > maxSize) {
+            throw new McpToolException(key + " 은(는) 최대 " + maxSize + "개까지 넣을 수 있습니다.");
+        }
+        List<McpToolArgs> result = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            result.add(new McpToolArgs(asObject(key + "[" + i + "]", list.get(i))));
+        }
+        return List.copyOf(result);
+    }
+
+    /** 허용 값만 받는 문자열 배열. 없으면 빈 목록. 중복은 제거한다. */
+    public List<String> optStringList(String key, List<String> allowed) {
+        Object raw = values.get(key);
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new McpToolException(key + " 은(는) 문자열 배열이어야 합니다.");
+        }
+        List<String> result = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof String s) || !allowed.contains(s)) {
+                throw new McpToolException(key + " 값이 올바르지 않습니다. 허용 값: " + String.join(", ", allowed));
+            }
+            if (!result.contains(s)) {
+                result.add(s);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** 허용 값 중 하나인 문자열. 없으면 null. */
+    public String optOneOf(String key, List<String> allowed) {
+        String value = optString(key, 100);
+        if (value != null && !allowed.contains(value)) {
+            throw new McpToolException(key + " 값이 올바르지 않습니다. 허용 값: " + String.join(", ", allowed));
+        }
+        return value;
+    }
+
+    /** 유한한 실수. 없으면 null. */
+    public Double optDouble(String key) {
+        Object raw = values.get(key);
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number n && Double.isFinite(n.doubleValue())) {
+            return n.doubleValue();
+        }
+        throw new McpToolException(key + " 은(는) 숫자여야 합니다.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asObject(String key, Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new McpToolException(key + " 은(는) 객체여야 합니다.");
+        }
+        for (Object k : map.keySet()) {
+            if (!(k instanceof String)) {
+                throw new McpToolException(key + " 은(는) 객체여야 합니다.");
+            }
+        }
+        return (Map<String, Object>) map;
+    }
+
     /**
      * 코드 문자열을 열거값으로. 없으면 null, 허용되지 않은 값이면 허용 값 목록을 알려준다.
      * fromCode 는 모르는 코드에 IllegalArgumentException 을 던지는 기존 enum 팩토리(QaStatus::from 등).
