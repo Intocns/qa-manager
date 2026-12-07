@@ -60,6 +60,15 @@ public final class OAuthDto {
             @JsonProperty("error_description") String errorDescription
     ) {}
 
+    /** RFC 6749 §5.1 토큰 응답. */
+    public record TokenResponse(
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("token_type") String tokenType,
+            @JsonProperty("expires_in") long expiresIn,
+            @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("scope") String scope
+    ) {}
+
     /** 동의 화면 표시 정보. redirectHost 는 redirect_uri 의 호스트만. */
     public record PendingView(String clientName, List<String> scopes, String redirectHost) {}
 

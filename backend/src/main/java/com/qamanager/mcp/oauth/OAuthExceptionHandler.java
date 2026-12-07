@@ -17,9 +17,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(basePackages = "com.qamanager.mcp.oauth")
 public class OAuthExceptionHandler {
 
+    /** 토큰 엔드포인트 오류 응답도 캐시하지 않는다(RFC 6749 §5.1·§5.2). */
     @ExceptionHandler(OAuthException.class)
     public ResponseEntity<OAuthDto.ErrorResponse> handleOAuth(OAuthException ex) {
-        return ResponseEntity.badRequest().body(new OAuthDto.ErrorResponse(ex.getError(), ex.getDescription()));
+        return OAuthTokenController.noStore(ResponseEntity.badRequest()).body(new OAuthDto.ErrorResponse(ex.getError(), ex.getDescription()));
     }
 
     /** 깨진 JSON 은 전역 핸들러에서 500 이 되므로 여기서 400 으로 답한다. */
