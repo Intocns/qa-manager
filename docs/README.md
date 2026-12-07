@@ -16,6 +16,7 @@ QA Manager 의 기능 · 아키텍처 · 운영 문서 모음입니다. 프로�
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Docker Compose / 호스트 배포, 백업, 트러블슈팅 |
 | [TEAMS_INTEGRATION.md](TEAMS_INTEGRATION.md) | MS Teams 봇 알림 — Azure Bot 준비부터 사용자 설치까지 |
 | [GITHUB_INTEGRATION.md](GITHUB_INTEGRATION.md) | GitHub App 연동 — 원클릭 앱 생성, 이슈/커밋 추적 |
+| [MCP_INTEGRATION.md](MCP_INTEGRATION.md) | AI 도구(Claude 등) 연결 — MCP 서버 · OAuth, 도구 목록, 공개 전환 체크리스트 |
 | [nginx.example.conf](nginx.example.conf) | 운영용 Nginx 리버스 프록시 예시 (TLS · SSE · 캐시) |
 | [nginx.demo.example.conf](nginx.demo.example.conf) | 데모 사이트용 Nginx 예시 |
 

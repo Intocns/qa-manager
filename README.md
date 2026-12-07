@@ -36,6 +36,7 @@
 - **협업** — 코멘트 · 답글 · `@멘션` · 이모지 반응, 이미지/PDF 첨부
 - **알림** — 인앱 실시간(SSE) + MS Teams 봇 1:1 메시지. 알림 페이지에서 목록과 QA 내용을 나란히 확인
 - **GitHub 연동** — QA 등록 시 이슈 자동 생성 · 상태 동기화, 커밋 메시지의 `#번호` 로 커밋 추적
+- **AI 도구 연동 (MCP)** — Claude 등이 OAuth 로 내 계정에 연결해 QA 조회 · 등록 · 댓글 · 멘션 (기본 비활성)
 - **검색** — QA · 코멘트 · 프로젝트 · 업데이트 · 테스트 케이스 통합 검색 (`⌘K` 팔레트 + 검색 페이지, 한국어 부분 일치)
 - **화면** — 프로젝트 트리 사이드바(`⌘B` 접기), 전체 화면 설정, 다크모드, 한국어/영어
 - **데스크톱 앱** — [qa-manager-desktop](https://github.com/cygnus970209/qa-manager-desktop) (Tauri). 네이티브 알림 · 자동 업데이트
@@ -73,5 +74,6 @@ docker compose up -d --build  # 프론트 http://localhost:3247 · 백엔드 htt
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 배포 · 환경변수 · 운영 · 트러블슈팅 |
 | [docs/GITHUB_INTEGRATION.md](docs/GITHUB_INTEGRATION.md) | GitHub App 연동 |
 | [docs/TEAMS_INTEGRATION.md](docs/TEAMS_INTEGRATION.md) | MS Teams 봇 알림 |
+| [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) | AI 도구(MCP) 연동 |
 | [docs/DEMO.md](docs/DEMO.md) | 데모 모드 |
 | [docs/SECURITY_IP_OTP_LOGIN.md](docs/SECURITY_IP_OTP_LOGIN.md) | IP 조건부 이메일 OTP 설계 |

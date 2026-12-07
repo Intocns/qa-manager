@@ -1,0 +1,129 @@
+# MCP 연동 (AI 도구 연결)
+
+Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 등록하고, 댓글을 달 수 있게 하는 기능입니다. QA Manager 가 **MCP(Model Context Protocol) 서버**이자 **OAuth 2.1 인가 서버** 역할을 합니다. 도구는 기존 서비스 코드를 그대로 호출하므로 알림 · 변경 이력 · 검색 색인 · GitHub 연동이 웹에서 작업할 때와 똑같이 일어납니다.
+
+> **기본값은 꺼짐입니다.** `MCP_ENABLED=false` 인 동안 `/api/mcp`, `/api/oauth/**`, `/.well-known/oauth-*` 는 전부 404 를 돌려줍니다. 공개 노출 기능이라 운영자가 명시적으로 켜야 합니다.
+
+## 1. 무엇을 할 수 있나
+
+서버 이름은 `qa-manager`, 도구는 9개입니다. 범위(scope) `qa:read` 는 조회 도구, `qa:write` 는 등록·댓글 도구에 필요합니다. 연결 시 범위를 지정하지 않으면 둘 다 부여됩니다.
+
+| 도구 | 범위 | 하는 일 | 주요 인자 |
+|---|---|---|---|
+| `list_projects` | `qa:read` | 프로젝트 목록 | `status?` |
+| `list_updates` | `qa:read` | 프로젝트의 업데이트(버전) 목록 — QA 등록에 `updateId` 가 필요 | `projectId` |
+| `list_members` | `qa:read` | 활성 멤버 id·이름·username (담당자 지정·멘션용) | `query?` |
+| `search_qa` | `qa:read` | 조건으로 QA 목록 (페이지당 20개, `page` 는 0부터) | `projectId?` `updateId?` `status?` `priority?` `mine?` `page?` |
+| `find_qa_by_text` | `qa:read` | 제목·본문·댓글 텍스트로 QA 찾기 (통합 검색 사용) | `keyword` `page?` |
+| `get_qa` | `qa:read` | QA 상세 + 웹 링크 | `qaId` |
+| `list_comments` | `qa:read` | QA 의 댓글·답글 | `qaId` |
+| `create_qa` | `qa:write` | QA 등록 (테스터는 연결한 본인) | `updateId` `title` `description?` `category?` `priority?` `status?` `assignee1Id?` `assignee2Id?` `createGithubIssue?` |
+| `add_comment` | `qa:write` | 댓글·답글 등록 + 멘션 | `qaId` `content` `parentId?` `mentionMemberIds?` |
+
+- `search_qa` 의 `mine=true` 는 내가 테스터이거나 담당자인 QA 만 돌려줍니다.
+- `create_qa` 의 `priority` 기본값은 `medium`, `status` 기본값은 `needs_fix` 입니다. `createGithubIssue=true` 면 프로젝트에 연결된 GitHub repo 에 이슈도 만듭니다.
+- `add_comment` 의 `mentionMemberIds`(최대 20명)는 `list_members` 로 찾은 id 를 넘깁니다. 존재하지 않거나 비활성인 id 가 하나라도 있으면 댓글을 등록하지 않고 오류를 돌려줍니다. 본문에 `@이름` 이 없으면 앞에 자동으로 붙습니다. 알림은 웹과 같은 경로라, 작성자 본인 · 그 QA 의 테스터·담당자 · 부모 댓글 작성자에게는 멘션 알림 대신 댓글·답글 알림이 갑니다.
+- 도구 오류는 사람이 읽을 수 있는 메시지(`isError: true`)로 돌아옵니다. 기존 API 의 권한 규칙이 그대로 적용됩니다.
+- MCP 로 작성한 QA·댓글에 별도 표시는 없습니다. 요청은 API 감사 로그에 남습니다.
+
+## 2. 연결 방법
+
+연결할 때마다 **동의 화면**이 뜹니다(자동 승인 없음). 같은 도구를 다시 추가해도 마찬가지입니다. 로그인이 안 되어 있으면 로그인 후 동의 화면으로 돌아옵니다.
+
+### Claude Code
+
+설정 > MCP 의 서버 주소를 복사해(`{APP_PUBLIC_BASE_URL}/api/mcp`) 터미널에서 실행합니다.
+
+```bash
+claude mcp add --transport http qa-manager <serverUrl>
+# 로컬 개발 예: claude mcp add --transport http qa-manager http://localhost:8080/api/mcp
+```
+
+그다음 Claude Code 안에서 `/mcp` 를 열어 `qa-manager` 를 선택하고 인증을 진행합니다. 브라우저에 QA Manager 동의 화면이 열리면 **허용**을 누릅니다. 로컬 loopback(`http://localhost`, `http://127.0.0.1`)은 http 로도 동작합니다.
+
+### Claude 웹 · 데스크톱 (커스텀 커넥터)
+
+설정 > 커넥터 > 커스텀 커넥터 추가에 서버 주소를 붙여넣고, 열리는 동의 화면에서 **허용**을 누릅니다. **공개 HTTPS 주소가 필요**합니다(localhost · http 불가).
+
+> claude.ai 웹 커넥터로의 실제 연결은 **배포 후 확인 예정**입니다. 운영 공개 전환은 운영 담당이 진행하며 아직 검증하지 않았습니다.
+
+### 그 외 AI 도구
+
+원격 MCP 서버(Streamable HTTP)와 OAuth 2.1(동적 클라이언트 등록 + PKCE)을 지원하는 도구라면 서버 주소를 MCP 서버 URL 로 등록하면 됩니다. 인증은 도구가 자동으로 시작합니다. 단 `redirect_uri` 호스트가 `MCP_ALLOWED_REDIRECT_HOSTS` 에 있어야 하므로, 다른 도구는 운영자가 호스트를 추가해야 합니다(loopback 은 항상 허용).
+
+### 연결 확인 · 해제
+
+**설정 > MCP** 에서 내가 연결한 앱 목록(연결일 · 마지막 사용 · 만료 예정일)을 보고, **연결 해제**로 즉시 끊을 수 있습니다. 해제하면 그 앱의 다음 호출은 인증 오류가 됩니다. 동적 등록 특성상 같은 도구도 추가할 때마다 새 연결이 되므로 같은 이름이 여러 줄 보일 수 있습니다 — 연결일 · 마지막 사용으로 구분해 안 쓰는 것을 해제하세요. 같은 클라이언트로 다시 동의하면 이전 연결은 자동으로 폐기됩니다.
+
+### 클라이언트 요구사항
+
+- 엔드포인트는 정확히 `/api/mcp` (끝에 `/` 없음), **POST 만** 지원합니다.
+- 요청에 `Accept: application/json, text/event-stream` 헤더를 보내야 합니다.
+- 토큰은 `Authorization: Bearer qam_at_…` 로 보냅니다. 기존 로그인 JWT 로는 `/api/mcp` 를 쓸 수 없고, MCP 토큰으로는 `/api/mcp` 외 API 를 쓸 수 없습니다.
+
+## 3. 환경변수
+
+`.env`(또는 `docker-compose.yml` 의 backend `environment`)에 설정합니다. `.env.example` 에 항목이 있습니다.
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `MCP_ENABLED` | `false` | `false` 면 MCP · OAuth 경로 전부 404. 설정 > MCP 는 "비활성" 안내만 표시 |
+| `APP_PUBLIC_BASE_URL` | `http://localhost:8080` | 외부(브라우저 · AI 도구)에서 보이는 백엔드 주소. OAuth issuer 이자 MCP 주소(`{값}/api/mcp`)의 기준. **실제 접속 주소와 정확히 같아야 함** |
+| `APP_FRONTEND_BASE_URL` | `http://localhost:3000` | 동의 화면(`/oauth/consent`)이 있는 프론트 주소. 같은 도메인이면 위와 같은 값 |
+| `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai,claude.com` | `redirect_uri` 로 허용할 `https` 호스트(콤마 구분). loopback 은 항상 허용 |
+| `MCP_REFRESH_IDLE_DAYS` | `30` | 리프레시 토큰 미사용 만료(일) |
+| `MCP_CONNECTION_MAX_DAYS` | `90` | 연결 절대 수명(일) — 계속 써도 이 기간이 지나면 다시 연결 |
+
+### 토큰 · 코드 수명
+
+| 대상 | 수명 |
+|---|---|
+| 액세스 토큰 (`qam_at_…`) | 1시간 |
+| 리프레시 토큰 (`qam_rt_…`) | 미사용 30일 (`MCP_REFRESH_IDLE_DAYS`), 사용할 때마다 회전 |
+| 연결 | 절대 90일 (`MCP_CONNECTION_MAX_DAYS`) |
+| 인가 요청(동의 대기) | 10분 |
+| 인가 코드 | 60초, 1회용 |
+
+토큰은 256비트 난수이며 DB 에는 SHA-256 해시만 저장합니다. PKCE 는 `S256` 만, 클라이언트는 공개 클라이언트(`token_endpoint_auth_method=none`)만 받습니다.
+
+## 4. 연결이 끊기는 조건
+
+다음 중 하나면 그 연결은 더 이상 쓸 수 없고, 사용자가 AI 도구에서 다시 연결해야 합니다.
+
+- 사용자가 설정 > MCP 에서 해제
+- 리프레시 토큰이 미사용 30일을 넘김 / 연결 후 90일이 지남
+- 이미 사용한 리프레시 토큰이 다시 제출됨(탈취 의심) — 그 연결 전체 폐기
+- 멤버가 비활성화(삭제)됨
+- 멤버의 비밀번호가 변경 · 초기화됨(연결 이후 비밀번호가 바뀌면 그 연결은 거부)
+
+**임시 비밀번호 상태인 멤버**는 연결할 수 없습니다. 기존 흐름대로 설정 > 내 계정으로 이동해 비밀번호를 바꾼 뒤, AI 도구에서 연결을 다시 시도하세요(대기 중이던 동의 요청은 10분 뒤 만료).
+
+IP 조건부 OTP 와의 관계는 [SECURITY_IP_OTP_LOGIN.md](SECURITY_IP_OTP_LOGIN.md) 의 "MCP 연결 예외"를 보세요.
+
+## 5. 공개 전환 전 체크리스트
+
+운영 서버에서 켜기 전에 확인합니다.
+
+- [ ] **HTTPS** — 공개 HTTPS 주소로 서비스. claude.ai 커넥터는 https 만 연결됨
+- [ ] `APP_PUBLIC_BASE_URL` 이 사용자가 실제로 접속하는 주소와 정확히 일치(스킴 · 호스트 · 포트, 끝 `/` 없음). `APP_FRONTEND_BASE_URL` 도 확인
+- [ ] nginx 에 `location /.well-known/oauth-` 와 `location = /api/mcp`(`proxy_buffering off`) 규칙 추가 — [nginx.example.conf](nginx.example.conf) 참고. 이 두 규칙이 없으면 AI 도구가 메타데이터를 못 찾거나 응답이 끊김
+- [ ] `SECURITY_TRUSTED_PROXIES` — 등록·토큰 엔드포인트의 IP 속도 제한과 OTP 신뢰 IP 판정이 실제 클라이언트 IP 를 보도록, nginx 주소만 담았는지 확인 ([DEPLOYMENT.md](DEPLOYMENT.md) 체크리스트)
+- [ ] `MCP_ALLOWED_REDIRECT_HOSTS` — 쓸 AI 도구의 호스트만 남기기(기본 `claude.ai,claude.com`). 임의 사이트가 "Claude" 를 사칭해 동의를 받아내는 것을 막는 장치
+- [ ] `COOKIE_SAME_SITE` 를 `Lax`(기본) 또는 `Strict` 로 유지 — 아래 보안 메모 참고
+- [ ] `io.modelcontextprotocol` 로그 레벨이 `OFF` 인지 확인 — 아래 보안 메모 참고
+- [ ] `MCP_ENABLED=true` 로 켜고 재기동 → 설정 > MCP 에 서버 주소가 보이는지, `/.well-known/oauth-authorization-server` 가 200 인지 확인
+
+## 6. 보안 메모
+
+- **로깅**: `application.yml` 에서 `io.modelcontextprotocol` 로거를 `OFF` 로 둡니다. MCP SDK 가 요청 본문 · 도구 인자 · 예외 메시지를 로그에 남길 수 있어(DEBUG 는 본문 전체) 의도적으로 끈 것입니다. **운영자는 이 레벨을 낮추지 마세요.** 토큰 · 인가 코드 · `code_verifier` 는 어떤 로그에도 남기지 않는 것이 원칙입니다.
+- **`COOKIE_SAME_SITE=None` 을 운영에서 쓰는 경우**: 동의 결정 엔드포인트(`POST /api/oauth/authorize/decision`)의 CSRF 방어는 JSON 콘텐츠 타입 + CORS 사전 요청(preflight)에만 의존하게 됩니다. `Lax` 또는 `Strict` 유지를 권장합니다.
+- **토큰 · 폐기 엔드포인트**: `POST /api/oauth/token`, `POST /api/oauth/revoke` 는 쿼리스트링 파라미터가 있으면 거부합니다. 비밀 값(코드, `code_verifier`, 리프레시 토큰)은 폼 본문(`application/x-www-form-urlencoded`)으로만 보내야 합니다.
+- **동적 등록 방어**: `POST /api/oauth/register` 는 IP 당 분당 10회, 토큰 엔드포인트는 IP 당 분당 60회로 제한합니다. `client_name` 100자 · `redirect_uris` 5개 이하이며, 허용 호스트 밖의 `redirect_uri` 는 등록 자체를 거부합니다. 한 번도 연결에 쓰이지 않은 채 30일 지난 클라이언트와 만료 토큰은 매일 04:30(KST)에 정리합니다.
+- **CORS**: `/.well-known/oauth-*`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke`, `/api/mcp` 만 모든 Origin 을 허용하되 쿠키(자격증명)는 허용하지 않습니다. 나머지 API 의 CORS 는 그대로입니다.
+
+## 7. 알려진 제한
+
+- **claude.ai 웹 커넥터는 공개 HTTPS 가 필요**합니다. 운영 전환은 운영 담당이 진행하며, 실제 연결 검증은 **배포 후 확인 예정(미검증)** 입니다. 로컬 loopback http 는 Claude Code 에서 동작합니다.
+- **파일 · 이미지 업로드는 MCP 로 불가**합니다. 첨부가 필요한 작업은 웹에서 하세요.
+- 임시 비밀번호 상태의 멤버는 비밀번호를 바꾼 뒤 연결을 다시 시도해야 합니다(§4).
+- 도구는 위 9개뿐입니다. 수정 · 삭제 · 상태 변경 도구는 없습니다.

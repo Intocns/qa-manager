@@ -210,6 +210,7 @@ CREATE TABLE login_otp (
 - [ ] 감사 로그: OTP 발급/성공/실패/재발송 기록(기존 `ApiRequestLog`/`audit` 활용).
 - [ ] 전 멤버 이메일 등록 점검(4.7-A).
 - [ ] 롤백 스위치 `app.security.ip-otp.enabled=false` 동작 확인.
+- [ ] **MCP 연결 예외** — AI 도구 연결(`docs/MCP_INTEGRATION.md`)은 동의 시점에만 이 로그인(신뢰 IP 밖이면 OTP)을 거친다. 그 뒤 AI 도구는 외부 IP 에서 OTP 없이 접속하므로 "기기 N일 신뢰"와 비슷한 효과가 있다. 보완책: 범위를 QA 조회·등록·댓글로 제한(`qa:read`/`qa:write`, `/api/mcp` 외 API 불가), 연결 절대 수명 90일, 설정 > MCP 의 즉시 해제, 비밀번호 변경·초기화·멤버 비활성화 시 연결 무효화. `MCP_ENABLED=false`(기본)면 이 경로 자체가 없다.
 
 ## 8. 구현 순서(제안)
 
@@ -225,6 +226,7 @@ CREATE TABLE login_otp (
 **확정:**
 - 이메일 미등록자 = **차단(A)**. 운영 전 전 멤버 이메일 등록 점검.
 - 신뢰 기기 쿠키 = **미채택**(신뢰 IP 밖이면 매번 OTP).
+- MCP(AI 도구) 연결 = **예외**: 동의 시점에만 OTP 를 거치고 이후 토큰 접속은 OTP 없음. 범위 제한 · 90일 절대 수명 · 즉시 해제로 보완(7절 참고).
 - OTP 저장 = **Redis**(4.5, 기존 인프라). 영속 감사 필요 시에만 DB 테이블 병행.
 - rate limit 저장소 = **Redis**(이미 사용 중). login·verify·resend에 IP/계정 키 카운터.
 - OTP 코드 해시 = **BCrypt** (검증은 `BCryptPasswordEncoder.matches`).

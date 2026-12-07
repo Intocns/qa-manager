@@ -11,7 +11,8 @@
 ## 인증 정책
 
 - 인증: JWT — **HttpOnly 쿠키**(`qam_access_token` / `qam_refresh_token`) 우선, `Authorization: Bearer` 헤더 병행 지원
-- 인증 없이 접근 가능(permitAll): `/api/ping`, `/api/auth/login`, `/api/auth/login/otp/**`, `/api/auth/refresh`, `/api/teams/messages`(봇 JWT 자체 검증), `/actuator/health`, Swagger 3종
+- 인증 없이 접근 가능(permitAll): `/api/ping`, `/api/auth/login`, `/api/auth/login/otp/**`, `/api/auth/refresh`, `/api/teams/messages`(봇 JWT 자체 검증), `/actuator/health`, Swagger 3종, MCP OAuth 메타데이터·등록·인가 시작·토큰·폐기(`/.well-known/oauth-*`, `/api/oauth/{register,authorize,token,revoke}`)
+- `/api/mcp` 는 위 JWT 가 아니라 **OAuth 액세스 토큰**(`qam_at_…`)으로만 인증 — 아래 "MCP · OAuth" 참고
 - 그 외 전 엔드포인트 인증 필요. 세션리스(STATELESS), CSRF 비활성
 
 ## 인증 / 내 정보
@@ -104,6 +105,25 @@ purpose: `qa_image` · `comment_image` · `avatar`. 이미지 5종 + PDF(아바�
 | DELETE | `/api/github/app` | 연동 해제 |
 | GET | `/api/github/repos` | 설치된 repo 목록 |
 | GET | `/api/github/qa/{qaId}/commits` | 연결 이슈를 참조한 커밋 목록 |
+
+## MCP · OAuth
+
+`MCP_ENABLED=false`(기본) 이면 `/api/mcp`(정확히), `/api/oauth/**`, `/.well-known/oauth-*` 는 404. 상세: [MCP_INTEGRATION.md](MCP_INTEGRATION.md)
+
+| 메서드 | 경로 | 인증 | 설명 |
+|---|---|---|---|
+| POST | `/api/mcp` | OAuth 액세스 토큰 | MCP Streamable HTTP (끝 `/` 없음, `Accept: application/json, text/event-stream`). 토큰 없음/무효면 401 + `WWW-Authenticate: Bearer resource_metadata=…` |
+| GET | `/.well-known/oauth-protected-resource/api/mcp` | 없음 | RFC 9728 보호 리소스 메타데이터 |
+| GET | `/.well-known/oauth-authorization-server` | 없음 | RFC 8414 인가 서버 메타데이터 |
+| POST | `/api/oauth/register` | 없음 (IP 당 분당 10회) | RFC 7591 동적 클라이언트 등록 (공개 클라이언트만) |
+| GET | `/api/oauth/authorize` | 없음 | 요청 검증 후 프론트 동의 화면으로 302. PKCE `S256` 필수 |
+| GET | `/api/oauth/authorize/pending/{id}` | 로그인 쿠키 | 동의 화면이 표시할 정보 (클라이언트 이름, 요청 범위, 리다이렉트 호스트) |
+| POST | `/api/oauth/authorize/decision` | 로그인 쿠키 | 허용/거부 → 리다이렉트할 URL 응답 |
+| POST | `/api/oauth/token` | 없음 (PKCE · 리프레시 토큰이 증명, IP 당 분당 60회) | 코드 교환 / 리프레시. 파라미터는 폼 본문으로만 (쿼리스트링은 거부) |
+| POST | `/api/oauth/revoke` | 없음 | RFC 7009 토큰 폐기 (모르는 토큰이어도 200). 폼 본문으로만 |
+| GET | `/api/mcp/info` | 로그인 쿠키 | 설정 > MCP 용 `{enabled, serverUrl}` (`MCP_ENABLED=false` 여도 응답) |
+| GET | `/api/mcp/connections` | 로그인 쿠키 | 내 연결 목록 |
+| DELETE | `/api/mcp/connections/{id}` | 로그인 쿠키 | 내 연결 해제 (204) |
 
 ## 기타
 
