@@ -67,6 +67,8 @@ QA Manager 멤버가 Claude 같은 AI 도구를 **자기 계정으로** QA Manag
 
 **MCP 프로토콜 계층 [빌더]**: 공식 MCP Java SDK(1.x, Jackson 3 기본)의 서블릿 Streamable HTTP 전송을 1순위로 쓴다. Spring Boot 4 / Jackson 3 과 맞지 않으면 Spring AI 2.x 의 `spring-ai-starter-mcp-server-webmvc`, 그것도 안 되면 필요한 메서드(`initialize`, `tools/list`, `tools/call`, `ping`)만 JSON-RPC 로 직접 구현한다. 어느 쪽이든 도구 핸들러는 요청마다 인증된 멤버를 알아야 한다.
 
+확인 결과: 미채택 — Spring Security 7 의 인가 서버는 RFC 7591 등록을 지원하고 `OAuth2ClientRegistrationAuthenticationProvider.setOpenRegistrationAllowed(true)` 로 사전 토큰 없는 등록도 가능하지만, 로그인 복귀(SavedRequest 세션)·동의 폼 POST 를 자체 엔드포인트에서 처리하는 구조라 무상태 JWT 쿠키 + Nuxt 로그인/동의 화면을 쓰려면 진입점·동의 처리를 코드로 대체해야 하고(설정만으로 불가), 기본 `OAuth2AuthorizationService` 구현이 토큰 원문을 저장해 "SHA-256 해시만 저장"·`qam_at_` 접두사 규칙과도 맞지 않는다.
+
 ## 5. 백엔드 설계
 
 새 패키지 `com.qamanager.mcp` (하위: `oauth`, `tools`).

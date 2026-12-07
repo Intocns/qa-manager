@@ -4,6 +4,7 @@ import com.qamanager.auth.JwtAuthenticationFilter;
 import com.qamanager.auth.JwtProperties;
 import com.qamanager.auth.otp.SecurityOtpProperties;
 import com.qamanager.mcp.McpProperties;
+import com.qamanager.mcp.McpSecurityConfig;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,6 +62,8 @@ public class SecurityConfig {
                     "/swagger-ui/**",
                     "/swagger-ui.html"
                 ).permitAll()
+                // MCP OAuth: 메타데이터·등록·인가 시작·토큰·폐기 (/api/mcp 는 전용 필터가 인증)
+                .requestMatchers(McpSecurityConfig.PERMIT_ALL_PATHS).permitAll()
                 .anyRequest().authenticated()
             )
             .exceptionHandling(eh -> eh
@@ -94,6 +97,7 @@ public class SecurityConfig {
         cfg.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();
+        McpSecurityConfig.registerCors(src); // "/**" 보다 먼저 — 먼저 등록된 패턴이 쓰인다
         src.registerCorsConfiguration("/**", cfg);
         return src;
     }
