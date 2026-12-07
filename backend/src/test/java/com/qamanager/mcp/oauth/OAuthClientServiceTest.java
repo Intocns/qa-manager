@@ -70,10 +70,39 @@ class OAuthClientServiceTest {
                 List.of("https://claude.ai/cb", "https://evil.example.com/cb"))))
                 .isInstanceOf(OAuthException.class)
                 .extracting("error").isEqualTo("invalid_redirect_uri");
-        assertThatThrownBy(() -> service.register(request("t", Collections.singletonList(null))))
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void 목록에_null_원소가_있으면_500_이_아니라_invalid_client_metadata() {
+        List<String> nullOnly = Collections.singletonList(null);
+        List<String> mixed = java.util.Arrays.asList("authorization_code", null);
+        List<OAuthDto.RegisterRequest> cases = List.of(
+                new OAuthDto.RegisterRequest("t", List.of("https://claude.ai/cb"), nullOnly, null, null, null),
+                new OAuthDto.RegisterRequest("t", List.of("https://claude.ai/cb"), mixed, null, null, null),
+                new OAuthDto.RegisterRequest("t", List.of("https://claude.ai/cb"), null, nullOnly, null, null),
+                new OAuthDto.RegisterRequest("t", nullOnly, null, null, null, null),
+                new OAuthDto.RegisterRequest("t", java.util.Arrays.asList("https://claude.ai/cb", null),
+                        null, null, null, null));
+        for (OAuthDto.RegisterRequest req : cases) {
+            assertThatThrownBy(() -> service.register(req))
+                    .as(req.toString())
+                    .isInstanceOf(OAuthException.class)
+                    .extracting("error").isEqualTo("invalid_client_metadata");
+        }
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void 기본_허용_목록이면_Claude_콜백은_등록되고_같은_호스트의_다른_경로는_거부된다() {
+        service = new OAuthClientService(repository, new RedirectUriPolicy(new McpProperties(true,
+                "http://localhost:8080", "http://localhost:3000",
+                List.of("claude.ai/api/mcp/auth_callback", "claude.com/api/mcp/auth_callback"), 30, 90)));
+        assertThat(service.register(request("Claude", List.of("https://claude.ai/api/mcp/auth_callback"))).clientId())
+                .isNotBlank();
+        assertThatThrownBy(() -> service.register(request("Claude", List.of("https://claude.ai/evil"))))
                 .isInstanceOf(OAuthException.class)
                 .extracting("error").isEqualTo("invalid_redirect_uri");
-        verify(repository, never()).save(any());
     }
 
     @Test

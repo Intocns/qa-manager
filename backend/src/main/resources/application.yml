@@ -183,8 +183,9 @@ app:
     public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
     # 동의 화면(/oauth/consent)이 있는 프론트 주소.
     frontend-base-url: ${APP_FRONTEND_BASE_URL:http://localhost:3000}
-    # redirect_uri 로 허용할 https 호스트 (콤마 구분). loopback 은 항상 허용.
-    allowed-redirect-hosts: ${MCP_ALLOWED_REDIRECT_HOSTS:claude.ai,claude.com}
+    # redirect_uri 허용 목록 (콤마 구분). 항목은 host(그 https 호스트의 모든 경로) 또는 host/path(그 https 주소만, 경로 완전 일치).
+    # 기본은 Claude 콜백 주소 두 개. Claude 의 콜백 주소가 바뀌면 이 값을 고쳐야 한다. loopback http 는 항상 허용.
+    allowed-redirect-hosts: ${MCP_ALLOWED_REDIRECT_HOSTS:claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback}
     # 리프레시 토큰 미사용 만료(일) / 연결 절대 수명(일).
     refresh-idle-days: ${MCP_REFRESH_IDLE_DAYS:30}
     connection-max-days: ${MCP_CONNECTION_MAX_DAYS:90}

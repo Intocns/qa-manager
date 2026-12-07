@@ -288,6 +288,19 @@ class McpConnectionServiceTest {
         assertThat(row.expiresAt()).isEqualTo(mine.getCreatedAt().plusDays(90));
     }
 
+    @Test
+    void 비밀번호_변경으로_더는_쓸_수_없는_연결은_목록에서_뺀다() {
+        McpConnection before = connection(member, "qa:read");
+        clock.advance(Duration.ofMinutes(1));
+        ReflectionTestUtils.setField(member, "passwordChangedAt", clock.now());
+        clock.advance(Duration.ofMinutes(1));
+        McpConnection after = connection(member, "qa:read");
+
+        assertThat(service.list(MEMBER_ID)).extracting(McpDto.ConnectionResponse::id)
+                .containsExactly(after.getId())
+                .doesNotContain(before.getId());
+    }
+
     // ── revoke ──
 
     @Test

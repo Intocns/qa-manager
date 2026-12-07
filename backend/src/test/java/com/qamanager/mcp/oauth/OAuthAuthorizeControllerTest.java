@@ -1,7 +1,9 @@
 package com.qamanager.mcp.oauth;
 
 import com.qamanager.auth.AuthPrincipal;
+import com.qamanager.auth.otp.ClientIpResolver;
 import com.qamanager.common.ApiException;
+import com.qamanager.mcp.McpRateLimiter;
 import com.qamanager.mcp.McpProperties;
 import com.qamanager.mcp.domain.McpOAuthClient;
 import com.qamanager.mcp.domain.McpOAuthClientRepository;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.LinkedMultiValueMap;
@@ -21,13 +24,18 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,10 +46,11 @@ class OAuthAuthorizeControllerTest {
     private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     private final McpProperties properties = new McpProperties(true, "https://qa.example.com/",
-            "http://localhost:3000", List.of("claude.ai", "claude.com"), 30, 90);
+            "http://localhost:3000", List.of("claude.ai/api/mcp/auth_callback", "claude.com/api/mcp/auth_callback"), 30, 90);
     private final FakeRedis redis = new FakeRedis();
     private final PendingAuthorizationStore pendingStore = new PendingAuthorizationStore(redis.template);
     private final AuthorizationCodeStore codeStore = new AuthorizationCodeStore(redis.template);
+    private McpRateLimiter rateLimiter;
     private OAuthAuthorizeController controller;
 
     @BeforeEach
@@ -50,8 +59,16 @@ class OAuthAuthorizeControllerTest {
         when(repository.findByClientId(anyString())).thenReturn(Optional.empty());
         when(repository.findByClientId(CLIENT_ID)).thenReturn(Optional.of(new McpOAuthClient(CLIENT_ID, "Claude",
                 List.of(REDIRECT, "http://localhost:9999/callback?x=1"), LocalDateTime.now())));
+        rateLimiter = mock(McpRateLimiter.class);
+        when(rateLimiter.tryAcquire(anyString(), anyString(), anyInt(), any(Duration.class))).thenReturn(true);
+        ClientIpResolver ipResolver = mock(ClientIpResolver.class);
+        when(ipResolver.resolve(any())).thenReturn("1.2.3.4");
         controller = new OAuthAuthorizeController(repository, new RedirectUriPolicy(properties), properties,
-                pendingStore, codeStore);
+                pendingStore, codeStore, rateLimiter, ipResolver);
+    }
+
+    private ResponseEntity<String> authorize(MultiValueMap<String, String> params) {
+        return controller.authorize(params, new MockHttpServletRequest());
     }
 
     @AfterEach
@@ -98,7 +115,7 @@ class OAuthAuthorizeControllerTest {
     }
 
     private void assertRedirectError(MultiValueMap<String, String> params, String error) {
-        UriComponents loc = location(controller.authorize(params));
+        UriComponents loc = location(authorize(params));
         assertThat(loc.toUriString()).startsWith(REDIRECT + "?");
         assertThat(loc.getQueryParams().getFirst("error")).isEqualTo(error);
         assertThat(loc.getQueryParams().getFirst("state")).isEqualTo("st-1");
@@ -108,12 +125,25 @@ class OAuthAuthorizeControllerTest {
 
     @Test
     void 올바른_요청이면_동의_화면으로_302() {
-        ResponseEntity<String> res = controller.authorize(valid());
+        ResponseEntity<String> res = authorize(valid());
 
         String id = requestIdOf(res);
         assertThat(res.getHeaders().getLocation()).hasToString(properties.consentUrl(id));
         assertThat(pendingStore.find(id)).contains(
                 new PendingAuthorization(CLIENT_ID, "Claude", REDIRECT, "st-1", CHALLENGE, "qa:read"));
+    }
+
+    @Test
+    void 인가_요청은_IP_당_분당_30회로_제한하고_넘으면_저장하지_않고_429() {
+        authorize(valid());
+        verify(rateLimiter).tryAcquire(eq("authorize"), eq("1.2.3.4"), eq(30), eq(Duration.ofMinutes(1)));
+        redis.backing.clear();
+
+        when(rateLimiter.tryAcquire(eq("authorize"), anyString(), anyInt(), any(Duration.class))).thenReturn(false);
+        assertThatThrownBy(() -> authorize(valid()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(redis.backing).as("한도를 넘으면 인가 요청을 저장하지 않는다").isEmpty();
     }
 
     @Test
@@ -125,7 +155,7 @@ class OAuthAuthorizeControllerTest {
                 with("redirect_uri", "https://evil.example.com/cb"),
                 with("redirect_uri", null));
         for (MultiValueMap<String, String> params : cases) {
-            ResponseEntity<String> res = controller.authorize(params);
+            ResponseEntity<String> res = authorize(params);
             assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(res.getHeaders().getLocation()).isNull();
             assertThat(res.getHeaders().getContentType()).isEqualTo(MediaType.parseMediaType("text/html;charset=UTF-8"));
@@ -133,14 +163,14 @@ class OAuthAuthorizeControllerTest {
         }
         MultiValueMap<String, String> dup = valid();
         dup.add("client_id", CLIENT_ID);
-        assertThat(controller.authorize(dup).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(authorize(dup).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(redis.backing).isEmpty();
     }
 
     @Test
     void loopback_은_포트가_달라도_요청한_주소로_보낸다() {
         String requested = "http://localhost:51234/callback?x=1";
-        String id = requestIdOf(controller.authorize(with("redirect_uri", requested)));
+        String id = requestIdOf(authorize(with("redirect_uri", requested)));
         assertThat(pendingStore.find(id)).get().extracting(PendingAuthorization::redirectUri).isEqualTo(requested);
     }
 
@@ -159,19 +189,19 @@ class OAuthAuthorizeControllerTest {
 
     @Test
     void 너무_긴_state_는_invalid_request_이고_되돌려_보내지_않는다() {
-        UriComponents loc = location(controller.authorize(with("state", "s".repeat(501))));
+        UriComponents loc = location(authorize(with("state", "s".repeat(501))));
         assertThat(loc.getQueryParams().getFirst("error")).isEqualTo("invalid_request");
         assertThat(loc.getQueryParams()).doesNotContainKey("state");
         assertThat(redis.backing).isEmpty();
         // 500자는 허용
-        assertThat(requestIdOf(controller.authorize(with("state", "s".repeat(500))))).isNotBlank();
+        assertThat(requestIdOf(authorize(with("state", "s".repeat(500))))).isNotBlank();
     }
 
     @Test
     void state_가_없으면_리다이렉트에서도_뺀다() {
         MultiValueMap<String, String> params = with("state", null);
         params.set("response_type", "token");
-        UriComponents loc = location(controller.authorize(params));
+        UriComponents loc = location(authorize(params));
         assertThat(loc.getQueryParams().getFirst("error")).isEqualTo("unsupported_response_type");
         assertThat(loc.getQueryParams()).doesNotContainKey("state");
     }
@@ -185,27 +215,30 @@ class OAuthAuthorizeControllerTest {
     @Test
     void resource_가_있는데_MCP_주소와_다르면_invalid_target() {
         assertRedirectError(with("resource", "https://qa.example.com/api/other"), "invalid_target");
-        assertThat(requestIdOf(controller.authorize(with("resource", null)))).isNotBlank();
+        assertThat(requestIdOf(authorize(with("resource", null)))).isNotBlank();
     }
 
     @Test
     void 지원하지_않는_scope_가_섞이면_invalid_scope_이고_scope_가_없으면_둘_다() {
         assertRedirectError(with("scope", "qa:read admin"), "invalid_scope");
 
-        String none = requestIdOf(controller.authorize(with("scope", null)));
+        String none = requestIdOf(authorize(with("scope", null)));
         assertThat(pendingStore.find(none)).get().extracting(PendingAuthorization::scopes).isEqualTo("qa:read qa:write");
-        String blank = requestIdOf(controller.authorize(with("scope", "  ")));
+        String blank = requestIdOf(authorize(with("scope", "  ")));
         assertThat(pendingStore.find(blank)).get().extracting(PendingAuthorization::scopes).isEqualTo("qa:read qa:write");
-        String both = requestIdOf(controller.authorize(with("scope", "qa:write  qa:read qa:write")));
+        String both = requestIdOf(authorize(with("scope", "qa:write  qa:read qa:write")));
         assertThat(pendingStore.find(both)).get().extracting(PendingAuthorization::scopes).isEqualTo("qa:read qa:write");
     }
 
     @Test
-    void pending_조회는_클라이언트_이름_범위_리다이렉트_호스트를_준다() {
+    void pending_조회는_클라이언트_이름_범위_리다이렉트_호스트와_쿼리_뺀_주소를_준다() {
         login(7L);
-        String id = requestIdOf(controller.authorize(with("scope", null)));
-        assertThat(controller.pending(id))
-                .isEqualTo(new OAuthDto.PendingView("Claude", List.of("qa:read", "qa:write"), "claude.ai"));
+        String id = requestIdOf(authorize(with("scope", null)));
+        assertThat(controller.pending(id)).isEqualTo(new OAuthDto.PendingView("Claude", List.of("qa:read", "qa:write"),
+                "claude.ai", "https://claude.ai/api/mcp/auth_callback"));
+
+        String loopback = requestIdOf(authorize(with("redirect_uri", "http://localhost:51234/callback?x=1")));
+        assertThat(controller.pending(loopback).redirectUri()).isEqualTo("http://localhost:51234/callback");
         assertThat(pendingStore.find(id)).as("조회만으로는 소비되지 않는다").isPresent();
     }
 
@@ -215,7 +248,7 @@ class OAuthAuthorizeControllerTest {
         String requested = "http://localhost:51234/callback?x=1";
         MultiValueMap<String, String> params = with("redirect_uri", requested);
         params.set("state", "a b&c=d+e%");
-        String id = requestIdOf(controller.authorize(params));
+        String id = requestIdOf(authorize(params));
 
         OAuthDto.DecisionResponse res = controller.decide(new OAuthDto.DecisionRequest(id, true));
 
@@ -234,7 +267,7 @@ class OAuthAuthorizeControllerTest {
     @Test
     void 거부하면_access_denied_와_state_를_돌려준다() {
         login(7L);
-        String id = requestIdOf(controller.authorize(valid()));
+        String id = requestIdOf(authorize(valid()));
 
         OAuthDto.DecisionResponse res = controller.decide(new OAuthDto.DecisionRequest(id, false));
 
@@ -246,7 +279,7 @@ class OAuthAuthorizeControllerTest {
     @Test
     void approve_가_없으면_요청을_소비하지_않고_400() {
         login(7L);
-        String id = requestIdOf(controller.authorize(valid()));
+        String id = requestIdOf(authorize(valid()));
         assertThatThrownBy(() -> controller.decide(new OAuthDto.DecisionRequest(id, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -255,7 +288,7 @@ class OAuthAuthorizeControllerTest {
 
     @Test
     void 로그인하지_않으면_decision_은_요청을_소비하지_않는다() {
-        String id = requestIdOf(controller.authorize(valid()));
+        String id = requestIdOf(authorize(valid()));
         assertThatThrownBy(() -> controller.decide(new OAuthDto.DecisionRequest(id, true)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);

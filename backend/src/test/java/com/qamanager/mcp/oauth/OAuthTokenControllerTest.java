@@ -109,6 +109,18 @@ class OAuthTokenControllerTest {
     }
 
     @Test
+    void 폐기도_IP_당_분당_60회로_제한하고_넘으면_429() {
+        controller.revoke(form("token", "qam_rt_x"), request);
+        verify(rateLimiter).tryAcquire(eq("revoke"), eq("1.2.3.4"), eq(60), eq(Duration.ofMinutes(1)));
+
+        when(rateLimiter.tryAcquire(eq("revoke"), anyString(), anyInt(), any(Duration.class))).thenReturn(false);
+        assertThatThrownBy(() -> controller.revoke(form("token", "qam_rt_y"), request))
+                .isInstanceOf(ApiException.class)
+                .extracting("status").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        verify(service, org.mockito.Mockito.never()).revoke("qam_rt_y");
+    }
+
+    @Test
     void 폐기는_모르는_토큰이어도_항상_200() {
         ResponseEntity<Void> res = controller.revoke(form("token", "qam_rt_unknown"), request);
 

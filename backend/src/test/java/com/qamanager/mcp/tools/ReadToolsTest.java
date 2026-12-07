@@ -150,6 +150,22 @@ class ReadToolsTest {
     }
 
     @Test
+    void find_qa_by_text_는_QA_id_가_없는_댓글_결과에_댓글_id_를_qaId_로_주지_않는다() {
+        when(searchService.search(anyString(), any(), any(), anyInt(), anyInt())).thenReturn(
+                new SearchDto.Response("로그인", 2, Map.of(), List.of(
+                        new SearchDto.Item(SearchDocument.TYPE_QA, 9L, "로그인 실패", "…", 1L, "앱",
+                                2L, null, "needs_fix", "2026-12-07 10:00"),
+                        new SearchDto.Item(SearchDocument.TYPE_COMMENT, 30L, "댓글", "…",
+                                1L, "앱", 2L, null, "needs_fix", "2026-12-07 10:00")),
+                        0, 20));
+
+        FindQaByTextTool.Result r = (FindQaByTextTool.Result)
+                new FindQaByTextTool(searchService).call(args("keyword", "로그인"), ME);
+
+        assertThat(r.items()).extracting(FindQaByTextTool.Hit::qaId).containsExactly(9L, null);
+    }
+
+    @Test
     void find_qa_by_text_는_keyword_가_없으면_오류() {
         assertThatThrownBy(() -> new FindQaByTextTool(searchService).call(args(), ME))
                 .isInstanceOf(McpToolException.class)

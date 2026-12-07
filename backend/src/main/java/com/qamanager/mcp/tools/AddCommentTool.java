@@ -76,7 +76,7 @@ public class AddCommentTool implements McpTool {
         StringBuilder prefix = new StringBuilder();
         for (TeamMember member : mentioned) {
             String tag = "@" + member.getName();
-            if (!content.contains(tag)) {
+            if (!isMentioned(content, tag)) {
                 prefix.append(tag).append(' ');
             }
         }
@@ -86,5 +86,19 @@ public class AddCommentTool implements McpTool {
         }
 
         return commentService.create(qaId, new CommentDto.CreateRequest(parentId, finalContent, null, mentionIds), memberId);
+    }
+
+    /**
+     * 본문에 tag(@이름)가 이름 경계에서 끝나는 형태로 있는지. 뒤가 글 끝·공백·문장부호(글자·숫자가 아닌 문자)여야 한다
+     * — "@홍길동" 이 "@홍길" 멘션으로 잘못 읽히지 않게.
+     */
+    static boolean isMentioned(String content, String tag) {
+        for (int i = content.indexOf(tag); i >= 0; i = content.indexOf(tag, i + 1)) {
+            int end = i + tag.length();
+            if (end == content.length() || !Character.isLetterOrDigit(content.codePointAt(end))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

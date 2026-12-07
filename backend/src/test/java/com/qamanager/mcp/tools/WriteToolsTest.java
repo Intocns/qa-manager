@@ -173,6 +173,21 @@ class WriteToolsTest {
     }
 
     @Test
+    void add_comment_는_더_긴_이름의_멘션을_짧은_이름의_멘션으로_보지_않는다() {
+        activeMember(5L, "홍길");
+        addComment.call(args("qaId", 1, "content", "@홍길동 확인", "mentionMemberIds", List.of(5)), ME);
+
+        assertThat(captureComment(1L).content()).isEqualTo("@홍길 @홍길동 확인");
+    }
+
+    @Test
+    void add_comment_는_이름_뒤가_끝_공백_문장부호면_이미_멘션된_것으로_본다() {
+        activeMember(5L, "홍길");
+        addComment.call(args("qaId", 1, "content", "확인 @홍길, 부탁 @홍길", "mentionMemberIds", List.of(5)), ME);
+        assertThat(captureComment(1L).content()).isEqualTo("확인 @홍길, 부탁 @홍길");
+    }
+
+    @Test
     void add_comment_는_parentId_가_있으면_답글로_넘긴다() {
         addComment.call(args("qaId", 1, "content", "답글", "parentId", 55), ME);
 

@@ -1,5 +1,6 @@
 package com.qamanager.mcp;
 
+import com.qamanager.common.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,9 +40,7 @@ public class McpTokenAuthenticationFilter extends OncePerRequestFilter {
 
     /** 컨테이너가 디코드·정규화한 경로(servletPath + pathInfo)가 정확히 /api/mcp 인지. */
     public static boolean isMcpEndpoint(HttpServletRequest request) {
-        String servletPath = request.getServletPath();
-        String pathInfo = request.getPathInfo();
-        return MCP_PATH.equals((servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo));
+        return MCP_PATH.equals(RequestPaths.decodedPath(request));
     }
 
     /** 401 + WWW-Authenticate. invalidToken 이면 error="invalid_token" 을 붙인다(RFC 6750 §3). */

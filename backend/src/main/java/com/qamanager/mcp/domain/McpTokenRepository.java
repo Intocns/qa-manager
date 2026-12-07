@@ -21,8 +21,10 @@ public interface McpTokenRepository extends JpaRepository<McpToken, Long> {
     @Query("delete from McpToken t where t.connection.id = :connectionId")
     void deleteByConnectionId(@Param("connectionId") Long connectionId);
 
-    @Modifying
-    void deleteByConnectionIdAndType(Long connectionId, McpTokenType type);
+    /** 연결의 한 종류 토큰을 한 문장으로 지운다(리프레시 때 이전 ACCESS 정리). 파생 삭제와 달리 행을 하나씩 읽지 않는다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from McpToken t where t.connection.id = :connectionId and t.type = :type")
+    void deleteByConnectionIdAndType(@Param("connectionId") Long connectionId, @Param("type") McpTokenType type);
 
     /**
      * used_at 이 비어 있을 때만 찍는 조건부 UPDATE. 바뀐 행 수(0 또는 1)를 돌려준다.

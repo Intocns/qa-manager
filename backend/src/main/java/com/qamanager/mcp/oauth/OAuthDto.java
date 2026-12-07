@@ -70,7 +70,7 @@ public final class OAuthDto {
     ) {}
 
     /** 동의 화면 표시 정보. redirectHost 는 redirect_uri 의 호스트만. */
-    public record PendingView(String clientName, List<String> scopes, String redirectHost) {}
+    public record PendingView(String clientName, List<String> scopes, String redirectHost, String redirectUri) {}
 
     /** 동의 결정. approve 가 없으면 400. */
     public record DecisionRequest(String requestId, Boolean approve) {}

@@ -84,13 +84,15 @@ public class McpConnectionService {
         return Optional.of(new McpAuth(AuthPrincipal.from(member.get()), connection.getId(), connection.scopeSet()));
     }
 
-    /** 폐기되지 않고 수명이 남은 내 연결. 최근 것부터. */
+    /** 아직 쓸 수 있는 내 연결(폐기·만료·이후 비밀번호 변경으로 무효가 된 것은 뺀다). 최근 것부터. */
     @Transactional(readOnly = true)
     public List<McpDto.ConnectionResponse> list(Long memberId) {
         LocalDateTime now = LocalDateTime.now(clock);
         int maxDays = properties.connectionMaxDays();
+        Optional<TeamMember> member = memberRepository.findByIdAndDeletedAtIsNull(memberId);
         return connectionRepository.findAllByMemberIdAndRevokedAtIsNullOrderByCreatedAtDesc(memberId).stream()
                 .filter(c -> c.isUsable(now, maxDays))
+                .filter(c -> member.isPresent() && !passwordChangedAfter(member.get(), c))
                 .map(c -> new McpDto.ConnectionResponse(c.getId(), c.getClient().getClientName(),
                         List.copyOf(c.scopeSet()), c.getCreatedAt(), c.getLastUsedAt(),
                         c.getCreatedAt().plusDays(maxDays)))

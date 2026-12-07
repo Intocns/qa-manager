@@ -62,6 +62,24 @@ class RequestLoggingFilterTest {
     }
 
     @Test
+    void 인가_요청_id_는_경로에서도_가려서_기록한다() throws Exception {
+        run(request("POST", "/api/oauth/authorize/pending/secret-request-id", "/api/oauth/authorize/pending/secret-request-id",
+                "request=secret-request-id"));
+        run(request("PUT", "/api/%6Fauth/authorize/pending/secret-request-id",
+                "/api/oauth/authorize/pending/secret-request-id", null));
+
+        verify(logService, org.mockito.Mockito.times(2)).record(anyString(), eq("/api/oauth/authorize/pending/{id}"),
+                isNull(), anyInt(), isNull(), isNull(), anyString(), any(), anyInt(), isNull());
+    }
+
+    @Test
+    void 인가_요청_조회_GET_은_기록하지_않는다() throws Exception {
+        run(request("GET", "/api/oauth/authorize/pending/secret-request-id", "/api/oauth/authorize/pending/secret-request-id", null));
+
+        verify(logService, never()).record(any(), any(), any(), anyInt(), any(), any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
     void 다른_경로의_쿼리스트링은_그대로_기록한다() throws Exception {
         run(request("POST", "/api/qa", "/api/qa", "page=1"));
 

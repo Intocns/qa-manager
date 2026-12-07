@@ -1,12 +1,15 @@
 package com.qamanager.mcp.oauth;
 
 import com.qamanager.auth.CurrentUser;
+import com.qamanager.auth.otp.ClientIpResolver;
 import com.qamanager.common.ApiException;
 import com.qamanager.mcp.McpProperties;
+import com.qamanager.mcp.McpRateLimiter;
 import com.qamanager.mcp.domain.McpOAuthClient;
 import com.qamanager.mcp.domain.McpOAuthClientRepository;
 import com.qamanager.mcp.oauth.AuthorizationCodeStore.AuthorizationGrant;
 import com.qamanager.mcp.oauth.PendingAuthorizationStore.PendingAuthorization;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +25,7 @@ import org.springframework.web.util.UriUtils;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,12 +39,16 @@ import java.util.stream.Collectors;
  * - client_id·redirect_uri 가 확인되기 전 오류는 리다이렉트하지 않고 400 HTML(요청값을 되비추지 않는 고정 문구).
  * - 그 뒤의 오류는 redirect_uri 로 error(+state) 를 붙여 보낸다(RFC 6749 §4.1.2.1).
  * - 통과하면 요청을 Redis 에 보관하고 프론트 동의 화면으로 302. 결정은 로그인한 사용자가 POST 로 한다.
+ * - 인증 없이 열려 있고 요청마다 Redis 에 10분짜리 항목을 쓰므로 IP 당 분당 30회로 제한한다.
  * 인가 코드·code_challenge·state 는 로그에 남기지 않는다.
  */
 @RestController
 public class OAuthAuthorizeController {
 
     static final int MAX_STATE_LENGTH = 500;
+
+    private static final int AUTHORIZE_LIMIT = 30;
+    private static final Duration AUTHORIZE_WINDOW = Duration.ofMinutes(1);
 
     private static final List<String> SINGLE_PARAMS = List.of(
             "response_type", "code_challenge", "code_challenge_method", "scope", "resource");
@@ -61,19 +69,28 @@ public class OAuthAuthorizeController {
     private final McpProperties properties;
     private final PendingAuthorizationStore pendingStore;
     private final AuthorizationCodeStore codeStore;
+    private final McpRateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     public OAuthAuthorizeController(McpOAuthClientRepository clientRepository, RedirectUriPolicy redirectUriPolicy,
                                     McpProperties properties, PendingAuthorizationStore pendingStore,
-                                    AuthorizationCodeStore codeStore) {
+                                    AuthorizationCodeStore codeStore, McpRateLimiter rateLimiter,
+                                    ClientIpResolver clientIpResolver) {
         this.clientRepository = clientRepository;
         this.redirectUriPolicy = redirectUriPolicy;
         this.properties = properties;
         this.pendingStore = pendingStore;
         this.codeStore = codeStore;
+        this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @GetMapping("/api/oauth/authorize")
-    public ResponseEntity<String> authorize(@RequestParam MultiValueMap<String, String> params) {
+    public ResponseEntity<String> authorize(@RequestParam MultiValueMap<String, String> params,
+                                            HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire("authorize", clientIpResolver.resolve(request), AUTHORIZE_LIMIT, AUTHORIZE_WINDOW)) {
+            throw ApiException.tooManyRequests("인가 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+        }
         if (isRepeated(params, "client_id") || isRepeated(params, "redirect_uri")) {
             return invalidClient();
         }
@@ -119,8 +136,14 @@ public class OAuthAuthorizeController {
     public OAuthDto.PendingView pending(@PathVariable String id) {
         CurrentUser.getIdOrThrow();
         PendingAuthorization p = pendingStore.find(id).orElseThrow(OAuthAuthorizeController::expired);
+        URI redirect = URI.create(p.redirectUri());
         return new OAuthDto.PendingView(p.clientName(), Arrays.asList(p.scopes().split(" ")),
-                URI.create(p.redirectUri()).getHost());
+                redirect.getHost(), withoutQuery(redirect));
+    }
+
+    /** 동의 화면에 보일 주소: scheme://host[:port]/path (쿼리·fragment 제외, 경로는 인코딩된 그대로). */
+    private static String withoutQuery(URI uri) {
+        return uri.getScheme() + "://" + uri.getRawAuthority() + (uri.getRawPath() == null ? "" : uri.getRawPath());
     }
 
     @PostMapping("/api/oauth/authorize/decision")

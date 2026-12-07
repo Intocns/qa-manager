@@ -2,6 +2,7 @@ package com.qamanager.audit;
 
 import com.qamanager.auth.AuthPrincipal;
 import com.qamanager.auth.otp.ClientIpResolver;
+import com.qamanager.common.RequestPaths;
 import com.qamanager.mcp.tools.McpServerConfig;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,7 +27,7 @@ import java.io.IOException;
  * 제외:
  *  - /actuator/**, /swagger-ui/**, /v3/api-docs/**, /error
  *
- * /api/oauth/** 는 쿼리스트링을 기록하지 않는다(코드·토큰이 실릴 수 있음).
+ * /api/oauth/** 는 쿼리스트링을 기록하지 않는다(코드·토큰이 실릴 수 있음). 인가 요청 id 는 경로에서도 가린다.
  * /api/mcp 는 tools/call 만 기록하고, 쿼리스트링 자리에 도구 이름(tool=<name>)만 남긴다. 인자·헤더는 남기지 않는다.
  * 도구 이름은 본문을 다시 읽지 않고 MCP 엔드포인트가 요청 속성(McpServerConfig.TOOL_ATTR)에 남긴 값을 체인 뒤에 읽는다.
  *
@@ -36,6 +37,8 @@ import java.io.IOException;
 @Component
 @Order(Integer.MAX_VALUE - 100)
 public class RequestLoggingFilter extends OncePerRequestFilter {
+
+    private static final String PENDING_PATH_PREFIX = "/api/oauth/authorize/pending/";
 
     private final ApiRequestLogService logService;
     private final ClientIpResolver clientIpResolver;
@@ -86,7 +89,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         }
         logService.record(
             request.getMethod(),
-            request.getRequestURI(),
+            loggedUri(request),
             queryString,
             response.getStatus(),
             memberId,
@@ -108,17 +111,24 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
      * 퍼센트 인코딩 우회를 막기 위해 컨테이너가 디코드한 경로(servletPath + pathInfo)로 판정한다.
      */
     private static boolean isOAuthPath(HttpServletRequest req) {
-        String path = decodedPath(req);
+        String path = RequestPaths.decodedPath(req);
         return path.equals("/api/oauth") || path.startsWith("/api/oauth/");
     }
 
     /** MCP 엔드포인트(정확히 /api/mcp, 디코드된 경로 기준). */
     private static boolean isMcpPath(HttpServletRequest req) {
-        return decodedPath(req).equals("/api/mcp");
+        return RequestPaths.decodedPath(req).equals("/api/mcp");
     }
 
-    private static String decodedPath(HttpServletRequest req) {
-        return req.getServletPath() + (req.getPathInfo() == null ? "" : req.getPathInfo());
+    /**
+     * 기록할 경로. 인가 요청 조회(/api/oauth/authorize/pending/{id})는 id 를 가린다 — 10분 동안 그 요청을 승인할 수 있는 값이다.
+     * 지금은 GET 이라 기록 대상이 아니지만 기록 규칙이 바뀌어도 남지 않게 한다. 결정(decision)은 id 를 본문으로만 받는다.
+     */
+    private static String loggedUri(HttpServletRequest req) {
+        if (RequestPaths.decodedPath(req).startsWith(PENDING_PATH_PREFIX)) {
+            return PENDING_PATH_PREFIX + "{id}";
+        }
+        return req.getRequestURI();
     }
 
     private boolean shouldLog(HttpServletRequest req) {

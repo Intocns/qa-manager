@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /** RFC 7591 동적 클라이언트 등록. 공개 클라이언트(시크릿 없음) + 인가 코드 + 리프레시 토큰만 지원한다. */
@@ -36,6 +37,10 @@ public class OAuthClientService {
         if (req.tokenEndpointAuthMethod() != null && !AUTH_METHOD_NONE.equals(req.tokenEndpointAuthMethod())) {
             throw new OAuthException("invalid_client_metadata", "공개 클라이언트(token_endpoint_auth_method=none)만 지원합니다.");
         }
+        if (hasNullElement(req.grantTypes()) || hasNullElement(req.responseTypes())
+                || hasNullElement(req.redirectUris())) {
+            throw new OAuthException("invalid_client_metadata", "목록 값에 빈(null) 항목이 있습니다.");
+        }
         if (req.grantTypes() != null && !Set.copyOf(GRANT_TYPES).containsAll(req.grantTypes())) {
             throw new OAuthException("invalid_client_metadata", "grant_types 는 authorization_code, refresh_token 만 지원합니다.");
         }
@@ -62,6 +67,11 @@ public class OAuthClientService {
             }
         }
         return uris.stream().distinct().toList();
+    }
+
+    /** JSON null 원소. Set.copyOf / contains(null) 이 NPE 를 던지기 전에 거른다. */
+    private static boolean hasNullElement(List<String> values) {
+        return values != null && values.stream().anyMatch(Objects::isNull);
     }
 
     private static String clientName(String raw) {

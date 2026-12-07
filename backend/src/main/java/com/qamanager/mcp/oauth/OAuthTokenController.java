@@ -16,13 +16,15 @@ import java.util.List;
 
 /**
  * 토큰 엔드포인트(RFC 6749 §3.2)와 폐기 엔드포인트(RFC 7009). 본문은 application/x-www-form-urlencoded.
- * 인증 없이 열려 있으므로 토큰 엔드포인트는 IP 당 분당 60회로 제한한다. 요청값은 로그에 남기지 않는다.
+ * 인증 없이 열려 있으므로 토큰·폐기 엔드포인트는 각각 IP 당 분당 60회로 제한한다. 요청값은 로그에 남기지 않는다.
  */
 @RestController
 public class OAuthTokenController {
 
     private static final int TOKEN_LIMIT = 60;
     private static final Duration TOKEN_WINDOW = Duration.ofMinutes(1);
+    private static final int REVOKE_LIMIT = 60;
+    private static final Duration REVOKE_WINDOW = Duration.ofMinutes(1);
     private static final List<String> SINGLE_PARAMS = List.of(
             "grant_type", "client_id", "code", "redirect_uri", "code_verifier", "refresh_token");
 
@@ -69,6 +71,9 @@ public class OAuthTokenController {
     @PostMapping("/api/oauth/revoke")
     public ResponseEntity<Void> revoke(@RequestParam MultiValueMap<String, String> params,
                                        HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire("revoke", clientIpResolver.resolve(request), REVOKE_LIMIT, REVOKE_WINDOW)) {
+            throw ApiException.tooManyRequests("토큰 폐기 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+        }
         rejectQueryString(request);
         tokenService.revoke(params.getFirst("token"));
         return noStore(ResponseEntity.ok()).build();

@@ -95,9 +95,10 @@ x-backend: &backend
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     # MCP 서버 / OAuth (Claude 커넥터) — 기본 비활성
     MCP_ENABLED: ${MCP_ENABLED:-false}
-    APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8080}
-    APP_FRONTEND_BASE_URL: ${APP_FRONTEND_BASE_URL:-http://localhost:3000}
-    MCP_ALLOWED_REDIRECT_HOSTS: ${MCP_ALLOWED_REDIRECT_HOSTS:-claude.ai,claude.com}
+    # 기본값은 아래 services 가 호스트에 여는 포트(백엔드 8357, 프론트 3247). 공개 운영에서는 실제 https 주소로 지정.
+    APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8357}
+    APP_FRONTEND_BASE_URL: ${APP_FRONTEND_BASE_URL:-http://localhost:3247}
+    MCP_ALLOWED_REDIRECT_HOSTS: ${MCP_ALLOWED_REDIRECT_HOSTS:-claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback}
     MCP_REFRESH_IDLE_DAYS: ${MCP_REFRESH_IDLE_DAYS:-30}
     MCP_CONNECTION_MAX_DAYS: ${MCP_CONNECTION_MAX_DAYS:-90}
   healthcheck:

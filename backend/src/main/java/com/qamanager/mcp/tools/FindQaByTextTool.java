@@ -58,10 +58,17 @@ public class FindQaByTextTool implements McpTool {
         int page = args.optInt("page", 0, 0, MAX_PAGE);
         SearchDto.Response response = searchService.search(keyword, TYPES, null, page, PAGE_SIZE);
         List<Hit> hits = response.items().stream()
-                .map(item -> new Hit(item.type(),
-                        item.qaItemId() != null ? item.qaItemId() : item.id(),
+                .map(item -> new Hit(item.type(), qaIdOf(item),
                         item.title(), item.snippet(), item.projectName(), item.status()))
                 .toList();
         return new Result(response.total(), response.page(), hits);
+    }
+
+    /** 결과의 QA id. QA 결과는 자기 id 로 대신할 수 있지만, 댓글 id 를 QA id 로 내보내지는 않는다(없으면 null). */
+    private static Long qaIdOf(SearchDto.Item item) {
+        if (item.qaItemId() != null) {
+            return item.qaItemId();
+        }
+        return SearchDocument.TYPE_QA.equals(item.type()) ? item.id() : null;
     }
 }
