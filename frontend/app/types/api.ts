@@ -412,7 +412,13 @@ export interface McpConnection {
 }
 
 /** GET /api/oauth/authorize/pending/{id} — 동의 화면 표시 정보. */
-export interface OAuthPendingView { clientName: string; scopes: string[]; redirectHost: string }
+export interface OAuthPendingView {
+  clientName: string
+  scopes: string[]
+  redirectHost: string
+  /** redirect_uri 에서 쿼리·fragment 를 뺀 주소 (scheme://host[:port]/path) */
+  redirectUri: string
+}
 
 /** POST /api/oauth/authorize/decision — 프론트가 이동할 주소. */
 export interface OAuthDecisionResponse { redirectUrl: string }

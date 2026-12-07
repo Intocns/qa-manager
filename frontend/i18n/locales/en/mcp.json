@@ -37,7 +37,9 @@
       "neverUsed": "Never used",
       "revoke": "Disconnect",
       "revokeConfirm": "Disconnect \"{name}\"? This app will no longer be able to access QA Manager with your account.",
-      "revokeFailed": "Failed to disconnect."
+      "revokeFailed": "Failed to disconnect.",
+      "loadFailed": "Failed to load connected apps.",
+      "retry": "Retry"
     },
     "scope": {
       "read": "Read",
@@ -48,7 +50,7 @@
       "account": "As {name} ({username})",
       "scopeRead": "View projects, QAs and comments",
       "scopeWrite": "Create QAs, write comments, mention people",
-      "redirectLabel": "You will be sent to",
+      "redirectLabel": "After approval you will be sent to",
       "clientNotice": "The name of this app is self-declared by the app. Allow only if you started this connection yourself.",
       "approve": "Allow",
       "deny": "Deny",

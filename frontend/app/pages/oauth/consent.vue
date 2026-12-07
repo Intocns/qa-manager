@@ -97,6 +97,8 @@ const hasWrite = computed(() => view.value?.scopes.includes('qa:write') ?? false
         <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
           <p class="text-xs text-emerald-800 dark:text-emerald-300">{{ $t('mcp.consent.redirectLabel') }}</p>
           <p class="mt-0.5 break-all font-mono text-base font-bold text-emerald-900 dark:text-emerald-300">{{ view.redirectHost }}</p>
+          <!-- 쿼리를 뺀 전체 주소(scheme://host:port/path) — 텍스트로만 -->
+          <p class="mt-1 break-all font-mono text-xs text-emerald-900 dark:text-emerald-300">{{ view.redirectUri }}</p>
         </div>
 
         <p class="text-xs text-gray-500 dark:text-slate-400">{{ $t('mcp.consent.clientNotice') }}</p>

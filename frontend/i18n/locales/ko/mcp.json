@@ -37,7 +37,9 @@
       "neverUsed": "사용 기록 없음",
       "revoke": "연결 해제",
       "revokeConfirm": "\"{name}\" 연결을 해제할까요? 이 앱은 더 이상 내 계정으로 QA Manager 에 접근할 수 없습니다.",
-      "revokeFailed": "연결을 해제하지 못했습니다."
+      "revokeFailed": "연결을 해제하지 못했습니다.",
+      "loadFailed": "목록을 불러오지 못했습니다.",
+      "retry": "다시 시도"
     },
     "scope": {
       "read": "읽기",
@@ -48,7 +50,7 @@
       "account": "{name} ({username}) 계정으로",
       "scopeRead": "프로젝트·QA·댓글 조회",
       "scopeWrite": "QA 등록, 댓글 작성, 멘션",
-      "redirectLabel": "승인 후 이동",
+      "redirectLabel": "승인 후 이동할 주소",
       "clientNotice": "이 앱의 이름은 앱이 스스로 밝힌 것입니다. 직접 연결을 시작한 경우에만 허용하세요.",
       "approve": "허용",
       "deny": "거부",
