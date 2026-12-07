@@ -59,4 +59,13 @@ public final class OAuthDto {
             @JsonProperty("error") String error,
             @JsonProperty("error_description") String errorDescription
     ) {}
+
+    /** 동의 화면 표시 정보. redirectHost 는 redirect_uri 의 호스트만. */
+    public record PendingView(String clientName, List<String> scopes, String redirectHost) {}
+
+    /** 동의 결정. approve 가 없으면 400. */
+    public record DecisionRequest(String requestId, Boolean approve) {}
+
+    /** 프론트가 이동할 주소(redirect_uri 에 code·state 또는 error·state 를 붙인 것). */
+    public record DecisionResponse(String redirectUrl) {}
 }
