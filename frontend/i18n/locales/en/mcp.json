@@ -42,6 +42,19 @@
     "scope": {
       "read": "Read",
       "write": "Write"
+    },
+    "consent": {
+      "heading": "\"{client}\" wants to connect to your account",
+      "account": "As {name} ({username})",
+      "scopeRead": "View projects, QAs and comments",
+      "scopeWrite": "Create QAs, write comments, mention people",
+      "redirectLabel": "You will be sent to",
+      "clientNotice": "The name of this app is self-declared by the app. Allow only if you started this connection yourself.",
+      "approve": "Allow",
+      "deny": "Deny",
+      "working": "Working...",
+      "expired": "This connection request has expired. Try again from your AI tool.",
+      "failed": "Could not process the request. Try again from your AI tool."
     }
   }
 }

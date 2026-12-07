@@ -42,6 +42,19 @@
     "scope": {
       "read": "읽기",
       "write": "쓰기"
+    },
+    "consent": {
+      "heading": "\"{client}\" 이(가) 내 계정에 연결하려고 합니다",
+      "account": "{name} ({username}) 계정으로",
+      "scopeRead": "프로젝트·QA·댓글 조회",
+      "scopeWrite": "QA 등록, 댓글 작성, 멘션",
+      "redirectLabel": "승인 후 이동",
+      "clientNotice": "이 앱의 이름은 앱이 스스로 밝힌 것입니다. 직접 연결을 시작한 경우에만 허용하세요.",
+      "approve": "허용",
+      "deny": "거부",
+      "working": "처리 중...",
+      "expired": "연결 요청이 만료되었습니다. AI 도구에서 다시 시도하세요.",
+      "failed": "요청을 처리하지 못했습니다. AI 도구에서 다시 시도하세요."
     }
   }
 }
