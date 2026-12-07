@@ -1,0 +1,371 @@
+package com.qamanager.mcp.tools;
+
+import com.qamanager.projectupdate.ProjectUpdateService;
+import com.qamanager.projectupdate.UpdateDto;
+import com.qamanager.projectupdate.UpdateStatus;
+import com.qamanager.qa.shared.QaPriority;
+import com.qamanager.testing.TestingDto;
+import com.qamanager.testing.TestingService;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.JsonNode;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static com.qamanager.mcp.tools.McpTool.SCOPE_READ;
+import static com.qamanager.mcp.tools.McpTool.SCOPE_WRITE;
+import static com.qamanager.mcp.tools.ToolSchemas.array;
+import static com.qamanager.mcp.tools.ToolSchemas.bool;
+import static com.qamanager.mcp.tools.ToolSchemas.integer;
+import static com.qamanager.mcp.tools.ToolSchemas.object;
+import static com.qamanager.mcp.tools.ToolSchemas.oneOf;
+import static com.qamanager.mcp.tools.ToolSchemas.string;
+
+/**
+ * 업데이트 생성과 테스트(스위트·케이스·플로우·런) 도구.
+ *
+ * 웹 API 와 같은 서비스를 그대로 부른다 — 웹에서 멤버 누구나 쓰는 기능이라 별도 권한 구분은 없다.
+ * 삭제 도구는 두지 않는다(되돌릴 수 없는 작업은 웹에서만).
+ */
+@Configuration
+public class TestingToolsConfig {
+
+    static final int NAME_MAX = 150;
+    static final int SUITE_NAME_MAX = 100;
+    static final int TITLE_MAX = 200;
+    static final int TEXT_MAX = 4000;
+    static final int NOTE_MAX = 2000;
+    static final int VERSION_MAX = 50;
+    static final int MAX_CASES_PER_CALL = 50;
+    static final int MAX_RUN_CASES = 500;
+    static final int PAGE_DEFAULT = 50;
+    static final int PAGE_MAX = 200;
+    static final List<String> PRIORITIES = Arrays.stream(QaPriority.values()).map(QaPriority::getCode).toList();
+    static final List<String> UPDATE_STATUSES = Arrays.stream(UpdateStatus.values()).map(UpdateStatus::getCode).toList();
+    static final List<String> PLATFORMS = List.of("PC", "ANDROID", "IOS");
+    static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP");
+
+    private final TestingService testing;
+    private final ProjectUpdateService updates;
+
+    public TestingToolsConfig(TestingService testing, ProjectUpdateService updates) {
+        this.testing = testing;
+        this.updates = updates;
+    }
+
+    /* ─────────────── 업데이트 ─────────────── */
+
+    @Bean
+    McpTool createUpdateTool() {
+        return new FunctionalTool("create_update", SCOPE_WRITE,
+                "프로젝트에 업데이트(버전)를 새로 만든다. 같은 버전이 이미 있는지 list_updates 로 먼저 확인한다. "
+                        + "projectId 는 list_projects 로 찾는다. 상태 기본값은 in_progress(진행 중).",
+                object(List.of("projectId", "version", "title"),
+                        "projectId", integer("프로젝트 id"),
+                        "version", string("버전 (예: 1.2.0)", VERSION_MAX),
+                        "title", string("제목", TITLE_MAX),
+                        "description", string("설명", TEXT_MAX),
+                        "status", oneOf("상태(기본 in_progress)", UPDATE_STATUSES)),
+                (args, memberId) -> {
+                    Long projectId = args.requireLong("projectId");
+                    String version = args.requireString("version", VERSION_MAX);
+                    String title = args.requireString("title", TITLE_MAX);
+                    String description = args.optString("description", TEXT_MAX);
+                    UpdateStatus status = args.optEnumByCode("status", UpdateStatus::from, UPDATE_STATUSES);
+                    return updates.create(projectId, new UpdateDto.CreateRequest(version, title, description,
+                            status == null ? UpdateStatus.IN_PROGRESS : status));
+                });
+    }
+
+    /* ─────────────── 스위트·케이스 ─────────────── */
+
+    @Bean
+    McpTool listTestSuitesTool() {
+        return new FunctionalTool("list_test_suites", SCOPE_READ,
+                "프로젝트의 테스트 스위트(케이스 묶음) 목록. 케이스를 스위트에 넣을 때 필요한 suiteId 를 여기서 얻는다.",
+                object(List.of("projectId"), "projectId", integer("프로젝트 id")),
+                (args, memberId) -> testing.listSuites(args.requireLong("projectId")));
+    }
+
+    @Bean
+    McpTool createTestSuiteTool() {
+        return new FunctionalTool("create_test_suite", SCOPE_WRITE,
+                "프로젝트에 테스트 스위트를 만든다. 같은 이름이 있는지 list_test_suites 로 먼저 확인한다.",
+                object(List.of("projectId", "name"),
+                        "projectId", integer("프로젝트 id"),
+                        "name", string("스위트 이름", SUITE_NAME_MAX)),
+                (args, memberId) -> testing.createSuite(args.requireLong("projectId"),
+                        new TestingDto.SuiteCreateRequest(args.requireString("name", SUITE_NAME_MAX))));
+    }
+
+    @Bean
+    McpTool listTestCasesTool() {
+        return new FunctionalTool("list_test_cases", SCOPE_READ,
+                "프로젝트의 테스트 케이스 목록(스텝 포함). suiteId 로 스위트를, text 로 제목을 걸러낼 수 있다. "
+                        + "결과의 total 이 items 수보다 크면 offset 을 늘려 다음 쪽을 가져온다.",
+                object(List.of("projectId"),
+                        "projectId", integer("프로젝트 id"),
+                        "suiteId", integer("스위트 id. 0 이면 미분류 케이스만"),
+                        "text", string("제목에 들어 있는 글자", TITLE_MAX),
+                        "limit", integer("한 번에 가져올 수 (기본 " + PAGE_DEFAULT + ", 최대 " + PAGE_MAX + ")"),
+                        "offset", integer("건너뛸 수 (기본 0)")),
+                (args, memberId) -> {
+                    Long suiteId = args.optLong("suiteId");
+                    String text = args.optString("text", TITLE_MAX);
+                    int limit = args.optInt("limit", PAGE_DEFAULT, 1, PAGE_MAX);
+                    int offset = args.optInt("offset", 0, 0, Integer.MAX_VALUE);
+                    String needle = text == null ? null : text.toLowerCase(Locale.ROOT);
+                    List<TestingDto.CaseResponse> matched = testing.listCases(args.requireLong("projectId")).stream()
+                            .filter(c -> suiteId == null
+                                    || (suiteId == 0 ? c.suiteId() == null : suiteId.equals(c.suiteId())))
+                            .filter(c -> needle == null || c.title().toLowerCase(Locale.ROOT).contains(needle))
+                            .toList();
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("total", matched.size());
+                    out.put("items", matched.stream().skip(offset).limit(limit).toList());
+                    return out;
+                });
+    }
+
+    @Bean
+    McpTool createTestCasesTool() {
+        Map<String, Object> caseSchema = object(List.of("title", "steps"),
+                "title", string("케이스 제목", TITLE_MAX),
+                "precondition", string("사전 조건", TEXT_MAX),
+                "steps", TestingToolInputs.stepsSchema("스텝 목록(1개 이상)"),
+                "priority", oneOf("우선순위(기본 medium)", PRIORITIES),
+                "suiteId", integer("이 케이스만 다른 스위트에 넣을 때"));
+        return new FunctionalTool("create_test_cases", SCOPE_WRITE,
+                "테스트 케이스를 한 번에 여러 건(최대 " + MAX_CASES_PER_CALL + "건) 등록한다. 하나라도 형식이 틀리면 아무것도 등록하지 않는다. "
+                        + "suiteId 는 list_test_suites 로 찾고, 비우면 미분류로 들어간다. "
+                        + "비슷한 케이스가 이미 있는지 list_test_cases 로 먼저 확인한다.",
+                object(List.of("projectId", "cases"),
+                        "projectId", integer("프로젝트 id"),
+                        "suiteId", integer("케이스를 넣을 스위트 id (전체 공통)"),
+                        "cases", array("등록할 케이스 목록", caseSchema)),
+                (args, memberId) -> {
+                    Long projectId = args.requireLong("projectId");
+                    Long suiteId = args.optLong("suiteId");
+                    List<McpToolArgs> raw = args.optObjectList("cases", MAX_CASES_PER_CALL);
+                    if (raw == null || raw.isEmpty()) {
+                        throw new McpToolException("cases 은(는) 필수이고 케이스가 하나 이상 있어야 합니다.");
+                    }
+                    List<TestingDto.CaseCreateRequest> cases = new ArrayList<>(raw.size());
+                    for (int i = 0; i < raw.size(); i++) {
+                        McpToolArgs c = raw.get(i);
+                        try {
+                            cases.add(new TestingDto.CaseCreateRequest(
+                                    c.optLong("suiteId"),
+                                    c.requireString("title", TITLE_MAX),
+                                    c.optString("precondition", TEXT_MAX),
+                                    TestingToolInputs.requireSteps(c, "steps"),
+                                    c.optOneOf("priority", PRIORITIES)));
+                        } catch (McpToolException e) {
+                            throw new McpToolException("cases[" + i + "]: " + e.getMessage());
+                        }
+                    }
+                    return testing.bulkCreateCases(projectId, new TestingDto.CaseBulkCreateRequest(suiteId, null, cases));
+                });
+    }
+
+    @Bean
+    McpTool updateTestCaseTool() {
+        return new FunctionalTool("update_test_case", SCOPE_WRITE,
+                "테스트 케이스 하나를 고친다. 보낸 항목만 바뀐다. steps 를 보내면 스텝 전체가 그 내용으로 바뀌고, "
+                        + "화면에서 스텝에 붙인 참고 이미지는 사라진다. caseId 는 list_test_cases 로 찾는다.",
+                object(List.of("caseId"),
+                        "caseId", integer("테스트 케이스 id"),
+                        "title", string("제목", TITLE_MAX),
+                        "precondition", string("사전 조건", TEXT_MAX),
+                        "steps", TestingToolInputs.stepsSchema("새 스텝 목록(전체 교체)"),
+                        "priority", oneOf("우선순위", PRIORITIES),
+                        "suiteId", integer("옮길 스위트 id. 0 이면 미분류로")),
+                (args, memberId) -> {
+                    Long caseId = args.requireLong("caseId");
+                    JsonNode steps = TestingToolInputs.steps(args, "steps");
+                    if (steps != null && steps.isEmpty()) {
+                        throw new McpToolException("steps 를 보낼 때는 스텝이 하나 이상 있어야 합니다.");
+                    }
+                    TestingDto.CaseUpdateRequest req = new TestingDto.CaseUpdateRequest(
+                            args.optLong("suiteId"),
+                            args.optString("title", TITLE_MAX),
+                            args.optString("precondition", TEXT_MAX),
+                            steps,
+                            args.optOneOf("priority", PRIORITIES));
+                    if (req.suiteId() == null && req.title() == null && req.precondition() == null
+                            && req.steps() == null && req.priority() == null) {
+                        throw new McpToolException("바꿀 항목이 없습니다. title, precondition, steps, priority, suiteId 중 하나 이상을 보내세요.");
+                    }
+                    return testing.updateCase(caseId, req);
+                });
+    }
+
+    /* ─────────────── 플로우 ─────────────── */
+
+    @Bean
+    McpTool listTestFlowsTool() {
+        return new FunctionalTool("list_test_flows", SCOPE_READ,
+                "프로젝트의 테스트 플로우(화면 흐름도) 목록. 그래프 내용은 get_test_flow 로 본다.",
+                object(List.of("projectId"), "projectId", integer("프로젝트 id")),
+                (args, memberId) -> testing.listFlows(args.requireLong("projectId")));
+    }
+
+    @Bean
+    McpTool getTestFlowTool() {
+        return new FunctionalTool("get_test_flow", SCOPE_READ,
+                "테스트 플로우 하나의 그래프(노드·연결선)를 가져온다. flowId 는 list_test_flows 로 찾는다.",
+                object(List.of("flowId"), "flowId", integer("플로우 id")),
+                (args, memberId) -> testing.getFlow(args.requireLong("flowId")));
+    }
+
+    @Bean
+    McpTool createTestFlowTool() {
+        return new FunctionalTool("create_test_flow", SCOPE_WRITE,
+                "테스트 플로우를 만든다. graph 를 함께 보내면 흐름도까지 채우고, 빼면 빈 플로우가 된다. "
+                        + "노드 종류: start(시작), end(종료), screen(화면), action(동작), decision(분기). "
+                        + "분기에서 나가는 연결선에는 label(예/아니오 등)을 붙인다.",
+                object(List.of("projectId", "name"),
+                        "projectId", integer("프로젝트 id"),
+                        "name", string("플로우 이름", NAME_MAX),
+                        "updateId", integer("연결할 업데이트 id (선택)"),
+                        "graph", TestingToolInputs.graphSchema()),
+                (args, memberId) -> {
+                    Long projectId = args.requireLong("projectId");
+                    String name = args.requireString("name", NAME_MAX);
+                    Long updateId = args.optLong("updateId");
+                    JsonNode graph = TestingToolInputs.graph(args, "graph", null); // 저장 전에 형식부터 확인
+                    TestingDto.FlowResponse created = testing.createFlow(projectId, new TestingDto.FlowCreateRequest(name, updateId));
+                    if (graph == null) {
+                        return created;
+                    }
+                    return testing.updateFlow(created.id(), new TestingDto.FlowUpdateRequest(null, null, graph));
+                });
+    }
+
+    @Bean
+    McpTool updateTestFlowTool() {
+        return new FunctionalTool("update_test_flow", SCOPE_WRITE,
+                "테스트 플로우의 이름·연결된 업데이트·그래프를 고친다. graph 를 보내면 그래프 전체가 그 내용으로 바뀌므로, "
+                        + "일부만 고칠 때도 get_test_flow 로 받은 전체에 수정한 부분을 반영해 보낸다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지된다. "
+                        + "그래프가 바뀌면 이 플로우에서 만든 케이스에 '원본 변경' 표시가 붙는다.",
+                object(List.of("flowId"),
+                        "flowId", integer("플로우 id"),
+                        "name", string("플로우 이름", NAME_MAX),
+                        "updateId", integer("연결할 업데이트 id. 0 이면 연결 해제"),
+                        "graph", TestingToolInputs.graphSchema()),
+                (args, memberId) -> {
+                    Long flowId = args.requireLong("flowId");
+                    String name = args.optString("name", NAME_MAX);
+                    Long updateId = args.optLong("updateId");
+                    JsonNode graph = null;
+                    if (args.has("graph")) {
+                        graph = TestingToolInputs.graph(args, "graph", testing.getFlow(flowId).graph());
+                    }
+                    if (name == null && updateId == null && graph == null) {
+                        throw new McpToolException("바꿀 항목이 없습니다. name, updateId, graph 중 하나 이상을 보내세요.");
+                    }
+                    return testing.updateFlow(flowId, new TestingDto.FlowUpdateRequest(name, updateId, graph));
+                });
+    }
+
+    /* ─────────────── 런 ─────────────── */
+
+    @Bean
+    McpTool listTestRunsTool() {
+        return new FunctionalTool("list_test_runs", SCOPE_READ,
+                "테스트 런(실행 회차) 목록과 결과 집계(통과·실패·보류 수). updateId 나 projectId 중 하나를 준다.",
+                object(List.of(),
+                        "updateId", integer("업데이트 id"),
+                        "projectId", integer("프로젝트 id (updateId 가 없을 때)")),
+                (args, memberId) -> {
+                    Long updateId = args.optLong("updateId");
+                    Long projectId = args.optLong("projectId");
+                    if (updateId != null) {
+                        return testing.listRunsByUpdate(updateId);
+                    }
+                    if (projectId != null) {
+                        return testing.listRunsByProject(projectId);
+                    }
+                    throw new McpToolException("updateId 또는 projectId 중 하나는 필수입니다.");
+                });
+    }
+
+    @Bean
+    McpTool getTestRunTool() {
+        return new FunctionalTool("get_test_run", SCOPE_READ,
+                "테스트 런 하나의 집계와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
+                        + "결과를 기록할 때 필요한 runCaseId 는 여기 cases 의 id 다. result 로 특정 결과만 볼 수 있다.",
+                object(List.of("runId"),
+                        "runId", integer("테스트 런 id"),
+                        "result", oneOf("이 결과인 항목만", RESULTS)),
+                (args, memberId) -> {
+                    TestingDto.RunDetailResponse detail = testing.getRunDetail(args.requireLong("runId"));
+                    String result = args.optOneOf("result", RESULTS);
+                    if (result == null) {
+                        return detail;
+                    }
+                    return new TestingDto.RunDetailResponse(detail.run(),
+                            detail.cases().stream().filter(c -> result.equals(c.result())).toList());
+                });
+    }
+
+    @Bean
+    McpTool createTestRunTool() {
+        return new FunctionalTool("create_test_run", SCOPE_WRITE,
+                "업데이트에 테스트 런을 만든다. 고른 케이스의 현재 내용이 런에 복사된다. "
+                        + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다.",
+                object(List.of("updateId", "name", "caseIds"),
+                        "updateId", integer("업데이트 id"),
+                        "name", string("런 이름", NAME_MAX),
+                        "caseIds", array("실행할 테스트 케이스 id 목록(최대 " + MAX_RUN_CASES + "개)", Map.of("type", "integer")),
+                        "platforms", array("실행 플랫폼. 비우면 구분 없이 1회", Map.of("type", "string", "enum", PLATFORMS))),
+                (args, memberId) -> {
+                    Long updateId = args.requireLong("updateId");
+                    String name = args.requireString("name", NAME_MAX);
+                    List<Long> caseIds = args.optLongList("caseIds", MAX_RUN_CASES);
+                    if (caseIds.isEmpty()) {
+                        throw new McpToolException("caseIds 은(는) 필수이고 케이스가 하나 이상 있어야 합니다.");
+                    }
+                    List<String> platforms = args.optStringList("platforms", PLATFORMS);
+                    return testing.createRun(updateId, new TestingDto.RunCreateRequest(name, caseIds, platforms));
+                });
+    }
+
+    @Bean
+    McpTool recordTestResultTool() {
+        return new FunctionalTool("record_test_result", SCOPE_WRITE,
+                "테스트 런의 실행 항목 하나에 결과를 기록한다. 보낸 항목만 바뀐다. runCaseId 는 get_test_run 의 cases[].id 다. "
+                        + "실패한 항목은 create_qa 로 QA 를 등록한 뒤 qaItemId 로 연결할 수 있다.",
+                object(List.of("runCaseId"),
+                        "runCaseId", integer("실행 항목 id"),
+                        "result", oneOf("결과. PENDING 은 미실행으로 되돌림", RESULTS),
+                        "note", string("메모", NOTE_MAX),
+                        "qaItemId", integer("연결할 QA id. 0 이면 연결 해제")),
+                (args, memberId) -> {
+                    Long runCaseId = args.requireLong("runCaseId");
+                    String result = args.optOneOf("result", RESULTS);
+                    String note = args.optString("note", NOTE_MAX);
+                    Long qaItemId = args.optLong("qaItemId");
+                    if (result == null && note == null && qaItemId == null) {
+                        throw new McpToolException("기록할 항목이 없습니다. result, note, qaItemId 중 하나 이상을 보내세요.");
+                    }
+                    return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId));
+                });
+    }
+
+    @Bean
+    McpTool closeTestRunTool() {
+        return new FunctionalTool("close_test_run", SCOPE_WRITE,
+                "테스트 런을 종료하거나(closed=true, 기본) 다시 연다(closed=false).",
+                object(List.of("runId"),
+                        "runId", integer("테스트 런 id"),
+                        "closed", bool("true 면 종료, false 면 다시 열기 (기본 true)")),
+                (args, memberId) -> testing.updateRun(args.requireLong("runId"),
+                        new TestingDto.RunUpdateRequest(args.optBool("closed", true))));
+    }
+}

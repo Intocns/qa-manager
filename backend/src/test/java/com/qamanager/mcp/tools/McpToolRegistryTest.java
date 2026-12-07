@@ -185,7 +185,7 @@ class McpToolRegistryTest {
     }
 
     @Test
-    void 도구_이름은_9개이고_서로_다르다() {
+    void 도구_이름은_24개이고_서로_다르다() {
         McpProperties properties = new McpProperties(true, "http://localhost:8080", "http://localhost:3000",
                 List.of("claude.ai"), 30, 90);
         QaItemService qaItemService = mock(QaItemService.class);
@@ -199,14 +199,18 @@ class McpToolRegistryTest {
                 new ListCommentsTool(mock(QaCommentService.class)),
                 new CreateQaTool(qaItemService, mock(TeamMemberRepository.class)),
                 new AddCommentTool(mock(QaCommentService.class), mock(TeamMemberRepository.class)));
+        tools = new java.util.ArrayList<>(tools);
+        tools.addAll(TestingToolsTest.tools(new TestingToolsConfig(
+                mock(com.qamanager.testing.TestingService.class), mock(ProjectUpdateService.class))));
 
         McpToolRegistry registry = new McpToolRegistry(tools, JsonMapper.builder().build());
 
         List<String> names = registry.tools().stream().map(McpTool::name).toList();
-        assertThat(names).hasSize(9);
-        assertThat(new HashSet<>(names)).containsExactlyInAnyOrder(
+        assertThat(names).hasSize(24);
+        assertThat(new HashSet<>(names)).hasSize(24).contains(
                 "list_projects", "list_updates", "list_members", "search_qa",
-                "find_qa_by_text", "get_qa", "list_comments", "create_qa", "add_comment");
+                "find_qa_by_text", "get_qa", "list_comments", "create_qa", "add_comment",
+                "create_update", "create_test_cases", "create_test_flow", "create_test_run", "record_test_result");
         assertThat(registry.tools()).allSatisfy(tool -> {
             assertThat(tool.scope()).isIn("qa:read", "qa:write");
             assertThat(tool.description()).isNotBlank();

@@ -4,7 +4,7 @@
     "disabled": "관리자가 MCP 를 비활성화했습니다. 사용하려면 관리자에게 문의하세요.",
     "server": {
       "title": "서버 주소",
-      "capabilities": "할 수 있는 일: QA 조회·등록, 댓글 조회·등록, 멘션",
+      "capabilities": "할 수 있는 일: QA·댓글 조회·등록, 멘션, 업데이트 생성, 테스트 케이스·플로우·런 관리",
       "copy": "복사",
       "copied": "복사됨",
       "publicHttpsNotice": "claude.ai 웹에서는 공개 HTTPS 주소가 필요합니다. 지금 주소(localhost 또는 http)로는 웹 커넥터를 연결할 수 없습니다."
@@ -48,8 +48,8 @@
     "consent": {
       "heading": "\"{client}\" 이(가) 내 계정에 연결하려고 합니다",
       "account": "{name} ({username}) 계정으로",
-      "scopeRead": "프로젝트·QA·댓글 조회",
-      "scopeWrite": "QA 등록, 댓글 작성, 멘션",
+      "scopeRead": "프로젝트·QA·댓글·테스트(케이스·플로우·런) 조회",
+      "scopeWrite": "QA 등록, 댓글 작성, 멘션, 업데이트 생성, 테스트 케이스·플로우·런 작성·수정",
       "redirectLabel": "승인 후 이동할 주소",
       "clientNotice": "이 앱의 이름은 앱이 스스로 밝힌 것입니다. 직접 연결을 시작한 경우에만 허용하세요.",
       "approve": "허용",
