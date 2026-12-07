@@ -69,6 +69,8 @@ QA Manager 멤버가 Claude 같은 AI 도구를 **자기 계정으로** QA Manag
 
 확인 결과: 미채택 — Spring Security 7 의 인가 서버는 RFC 7591 등록을 지원하고 `OAuth2ClientRegistrationAuthenticationProvider.setOpenRegistrationAllowed(true)` 로 사전 토큰 없는 등록도 가능하지만, 로그인 복귀(SavedRequest 세션)·동의 폼 POST 를 자체 엔드포인트에서 처리하는 구조라 무상태 JWT 쿠키 + Nuxt 로그인/동의 화면을 쓰려면 진입점·동의 처리를 코드로 대체해야 하고(설정만으로 불가), 기본 `OAuth2AuthorizationService` 구현이 토큰 원문을 저장해 "SHA-256 해시만 저장"·`qam_at_` 접두사 규칙과도 맞지 않는다.
 
+MCP 계층 확인 결과: 공식 MCP Java SDK `io.modelcontextprotocol.sdk:mcp:2.2.0`(Jackson 3)의 무상태 서블릿 전송(`HttpServletStatelessServerTransport`)을 채택 — Boot 4.0.6 에서 컴파일·기동되고, 컨텍스트 추출기로 요청의 `McpAuth` 를 도구 핸들러에 넘길 수 있으며, 서버 메모리 세션이 없다(전송 단계 오류 본문의 스택 트레이스 노출은 `McpServerConfig` 의 JSON 매퍼 래퍼로 보정).
+
 ## 5. 백엔드 설계
 
 새 패키지 `com.qamanager.mcp` (하위: `oauth`, `tools`).

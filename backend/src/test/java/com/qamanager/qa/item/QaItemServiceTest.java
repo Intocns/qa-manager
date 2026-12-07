@@ -8,6 +8,11 @@ import com.qamanager.projectupdate.ProjectUpdate;
 import com.qamanager.projectupdate.ProjectUpdateRepository;
 import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.qa.shared.QaStatus;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +23,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 import java.util.Optional;
@@ -319,6 +327,51 @@ class QaItemServiceTest {
             assertThat(ev.assignee1MemberId()).isEqualTo(3L);
             assertThat(ev.assignee2MemberId()).isEqualTo(4L);
             assertThat(ev.actorMemberId()).isEqualTo(99L);
+        }
+    }
+
+    @Nested
+    @DisplayName("pageMine — 테스터이거나 담당자인 QA")
+    class PageMine {
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void pageMine_은_테스터이거나_담당자인_조건을_다른_필터와_AND_로_건다() {
+            when(qaRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<QaItem>(List.of()));
+
+            QaDto.PageResponse res = service.pageMine(3L, null, null, null, 7L, 2, 20);
+
+            ArgumentCaptor<Specification<QaItem>> specCap = ArgumentCaptor.forClass(Specification.class);
+            ArgumentCaptor<Pageable> pageCap = ArgumentCaptor.forClass(Pageable.class);
+            verify(qaRepository).findAll(specCap.capture(), pageCap.capture());
+            assertThat(pageCap.getValue().getPageNumber()).isEqualTo(2);
+            assertThat(pageCap.getValue().getPageSize()).isEqualTo(20);
+            assertThat(pageCap.getValue().getSort().getOrderFor("createdAt").isDescending()).isTrue();
+            assertThat(res.content()).isEmpty();
+
+            // 캡처한 Specification 을 mock Criteria API 로 평가해 조건 구조를 확인한다
+            Root<QaItem> root = mock(Root.class, RETURNS_DEEP_STUBS);
+            CriteriaQuery<?> query = mock(CriteriaQuery.class);
+            CriteriaBuilder cb = mock(CriteriaBuilder.class);
+            Path<Object> projectId = root.get("projectUpdate").get("project").get("id");
+            Path<Object> testerId = root.get("tester").get("id");
+            Path<Object> assignee1Id = root.get("assignee1").get("id");
+            Path<Object> assignee2Id = root.get("assignee2").get("id");
+            Predicate byProject = mock(Predicate.class);
+            Predicate isTester = mock(Predicate.class);
+            Predicate isAssignee1 = mock(Predicate.class);
+            Predicate isAssignee2 = mock(Predicate.class);
+            Predicate mine = mock(Predicate.class);
+            Predicate combined = mock(Predicate.class);
+            when(cb.equal(projectId, (Object) 3L)).thenReturn(byProject);
+            when(cb.equal(testerId, (Object) 7L)).thenReturn(isTester);
+            when(cb.equal(assignee1Id, (Object) 7L)).thenReturn(isAssignee1);
+            when(cb.equal(assignee2Id, (Object) 7L)).thenReturn(isAssignee2);
+            when(cb.or(isTester, isAssignee1, isAssignee2)).thenReturn(mine);
+            when(cb.and(byProject, mine)).thenReturn(combined);
+
+            assertThat(specCap.getValue().toPredicate(root, query, cb)).isSameAs(combined);
         }
     }
 }
