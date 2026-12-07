@@ -108,7 +108,7 @@ purpose: `qa_image` · `comment_image` · `avatar`. 이미지 5종 + PDF(아바�
 
 ## MCP · OAuth
 
-`MCP_ENABLED=false`(기본) 이면 `/api/mcp`(정확히), `/api/oauth/**`, `/.well-known/oauth-*` 는 404. 상세: [MCP_INTEGRATION.md](MCP_INTEGRATION.md)
+`MCP_ENABLED=false`(기본) 이면 `/api/mcp`(정확히), `/api/oauth/**`, `/.well-known/oauth-*` 는 404. 로그인 쿠키로 쓰는 `/api/mcp/info`, `/api/mcp/connections` 는 꺼져 있어도 동작한다. 상세: [MCP_INTEGRATION.md](MCP_INTEGRATION.md)
 
 | 메서드 | 경로 | 인증 | 설명 |
 |---|---|---|---|
@@ -116,13 +116,13 @@ purpose: `qa_image` · `comment_image` · `avatar`. 이미지 5종 + PDF(아바�
 | GET | `/.well-known/oauth-protected-resource/api/mcp` | 없음 | RFC 9728 보호 리소스 메타데이터 |
 | GET | `/.well-known/oauth-authorization-server` | 없음 | RFC 8414 인가 서버 메타데이터 |
 | POST | `/api/oauth/register` | 없음 (IP 당 분당 10회) | RFC 7591 동적 클라이언트 등록 (공개 클라이언트만) |
-| GET | `/api/oauth/authorize` | 없음 | 요청 검증 후 프론트 동의 화면으로 302. PKCE `S256` 필수 |
-| GET | `/api/oauth/authorize/pending/{id}` | 로그인 쿠키 | 동의 화면이 표시할 정보 (클라이언트 이름, 요청 범위, 리다이렉트 호스트) |
+| GET | `/api/oauth/authorize` | 없음 (IP 당 분당 30회) | 요청 검증 후 프론트 동의 화면으로 302. PKCE `S256` 필수 |
+| GET | `/api/oauth/authorize/pending/{id}` | 로그인 쿠키 | 동의 화면이 표시할 정보 (클라이언트 이름, 요청 범위, 리다이렉트 호스트, 쿼리를 뺀 리다이렉트 주소 `redirectUri`) |
 | POST | `/api/oauth/authorize/decision` | 로그인 쿠키 | 허용/거부 → 리다이렉트할 URL 응답 |
 | POST | `/api/oauth/token` | 없음 (PKCE · 리프레시 토큰이 증명, IP 당 분당 60회) | 코드 교환 / 리프레시. 파라미터는 폼 본문으로만 (쿼리스트링은 거부) |
-| POST | `/api/oauth/revoke` | 없음 | RFC 7009 토큰 폐기 (모르는 토큰이어도 200). 폼 본문으로만 |
+| POST | `/api/oauth/revoke` | 없음 (IP 당 분당 60회) | RFC 7009 토큰 폐기 (모르는 토큰이어도 200). 폼 본문으로만 |
 | GET | `/api/mcp/info` | 로그인 쿠키 | 설정 > MCP 용 `{enabled, serverUrl}` (`MCP_ENABLED=false` 여도 응답) |
-| GET | `/api/mcp/connections` | 로그인 쿠키 | 내 연결 목록 |
+| GET | `/api/mcp/connections` | 로그인 쿠키 | 내 연결 중 아직 쓸 수 있는 것 (해제 · 만료 · 이후 비밀번호 변경으로 무효가 된 연결 제외) |
 | DELETE | `/api/mcp/connections/{id}` | 로그인 쿠키 | 내 연결 해제 (204) |
 
 ## 기타

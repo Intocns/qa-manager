@@ -2,7 +2,7 @@
 
 Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 등록하고, 댓글을 달 수 있게 하는 기능입니다. QA Manager 가 **MCP(Model Context Protocol) 서버**이자 **OAuth 2.1 인가 서버** 역할을 합니다. 도구는 기존 서비스 코드를 그대로 호출하므로 알림 · 변경 이력 · 검색 색인 · GitHub 연동이 웹에서 작업할 때와 똑같이 일어납니다.
 
-> **기본값은 꺼짐입니다.** `MCP_ENABLED=false` 인 동안 `/api/mcp`, `/api/oauth/**`, `/.well-known/oauth-*` 는 전부 404 를 돌려줍니다. 공개 노출 기능이라 운영자가 명시적으로 켜야 합니다.
+> **기본값은 꺼짐입니다.** `MCP_ENABLED=false` 인 동안 `/api/mcp`, `/api/oauth/**`, `/.well-known/oauth-*` 는 전부 404 를 돌려줍니다. 예외는 로그인 쿠키로 쓰는 설정 화면용 `/api/mcp/info`, `/api/mcp/connections` 뿐이라, 꺼져 있어도 기존 연결을 보고 해제할 수 있습니다(꺼도 연결이 폐기되지는 않고, 다시 켜면 수명이 남은 연결은 되살아납니다). 공개 노출 기능이라 운영자가 명시적으로 켜야 합니다.
 
 ## 1. 무엇을 할 수 있나
 
@@ -49,11 +49,11 @@ claude mcp add --transport http qa-manager <serverUrl>
 
 ### 그 외 AI 도구
 
-원격 MCP 서버(Streamable HTTP)와 OAuth 2.1(동적 클라이언트 등록 + PKCE)을 지원하는 도구라면 서버 주소를 MCP 서버 URL 로 등록하면 됩니다. 인증은 도구가 자동으로 시작합니다. 단 `redirect_uri` 호스트가 `MCP_ALLOWED_REDIRECT_HOSTS` 에 있어야 하므로, 다른 도구는 운영자가 호스트를 추가해야 합니다(loopback 은 항상 허용).
+원격 MCP 서버(Streamable HTTP)와 OAuth 2.1(동적 클라이언트 등록 + PKCE)을 지원하는 도구라면 서버 주소를 MCP 서버 URL 로 등록하면 됩니다. 인증은 도구가 자동으로 시작합니다. 단 `redirect_uri` 가 `MCP_ALLOWED_REDIRECT_HOSTS` 에 맞아야 하므로, 다른 도구는 운영자가 그 도구의 콜백 주소(`host/path`)를 추가해야 합니다(loopback 은 항상 허용).
 
 ### 연결 확인 · 해제
 
-**설정 > MCP** 에서 내가 연결한 앱 목록(연결일 · 마지막 사용 · 만료 예정일)을 보고, **연결 해제**로 즉시 끊을 수 있습니다. 해제하면 그 앱의 다음 호출은 인증 오류가 됩니다. 동적 등록 특성상 같은 도구도 추가할 때마다 새 연결이 되므로 같은 이름이 여러 줄 보일 수 있습니다 — 연결일 · 마지막 사용으로 구분해 안 쓰는 것을 해제하세요. 같은 클라이언트로 다시 동의하면 이전 연결은 자동으로 폐기됩니다.
+**설정 > MCP** 에서 내가 연결한 앱 목록(앱 이름 · 범위 · 연결일 · 마지막 사용)을 보고, **연결 해제**로 즉시 끊을 수 있습니다. 목록에는 아직 쓸 수 있는 연결만 나옵니다(해제 · 만료되었거나 이후 비밀번호 변경으로 무효가 된 연결은 빠짐). `MCP_ENABLED=false` 여도 목록과 해제는 동작합니다. 해제하면 그 앱의 다음 호출은 인증 오류가 됩니다. 동적 등록 특성상 같은 도구도 추가할 때마다 새 연결이 되므로 같은 이름이 여러 줄 보일 수 있습니다 — 연결일 · 마지막 사용으로 구분해 안 쓰는 것을 해제하세요. 같은 클라이언트로 다시 동의하면 이전 연결은 자동으로 폐기됩니다.
 
 ### 클라이언트 요구사항
 
@@ -67,10 +67,10 @@ claude mcp add --transport http qa-manager <serverUrl>
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `MCP_ENABLED` | `false` | `false` 면 MCP · OAuth 경로 전부 404. 설정 > MCP 는 "비활성" 안내만 표시 |
-| `APP_PUBLIC_BASE_URL` | `http://localhost:8080` | 외부(브라우저 · AI 도구)에서 보이는 백엔드 주소. OAuth issuer 이자 MCP 주소(`{값}/api/mcp`)의 기준. **실제 접속 주소와 정확히 같아야 함** |
-| `APP_FRONTEND_BASE_URL` | `http://localhost:3000` | 동의 화면(`/oauth/consent`)이 있는 프론트 주소. 같은 도메인이면 위와 같은 값 |
-| `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai,claude.com` | `redirect_uri` 로 허용할 `https` 호스트(콤마 구분). loopback 은 항상 허용 |
+| `MCP_ENABLED` | `false` | `false` 면 MCP · OAuth 경로 전부 404 (로그인 쿠키용 `/api/mcp/info`, `/api/mcp/connections` 제외). 설정 > MCP 는 서버 주소 · 연결 방법 대신 "비활성" 안내와 연결된 앱 목록(해제 가능)을 표시 |
+| `APP_PUBLIC_BASE_URL` | `http://localhost:8080` (docker compose: `http://localhost:8357`) | 외부(브라우저 · AI 도구)에서 보이는 백엔드 주소. OAuth issuer 이자 MCP 주소(`{값}/api/mcp`)의 기준. **실제 접속 주소와 정확히 같아야 함** |
+| `APP_FRONTEND_BASE_URL` | `http://localhost:3000` (docker compose: `http://localhost:3247`) | 동의 화면(`/oauth/consent`)이 있는 프론트 주소. 같은 도메인이면 위와 같은 값 |
+| `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback` | `redirect_uri` 허용 목록(콤마 구분). 항목은 `host`(그 호스트의 `https` 주소는 경로 무관) 또는 `host/path`(그 `https` 주소만 — 호스트 · 경로 완전 일치, 쿼리 없음). 기본값은 Claude 콜백 주소 두 개. loopback(`http://localhost`, `http://127.0.0.1`, 포트 무관)은 항상 허용 |
 | `MCP_REFRESH_IDLE_DAYS` | `30` | 리프레시 토큰 미사용 만료(일) |
 | `MCP_CONNECTION_MAX_DAYS` | `90` | 연결 절대 수명(일) — 계속 써도 이 기간이 지나면 다시 연결 |
 
@@ -107,8 +107,11 @@ IP 조건부 OTP 와의 관계는 [SECURITY_IP_OTP_LOGIN.md](SECURITY_IP_OTP_LOG
 - [ ] **HTTPS** — 공개 HTTPS 주소로 서비스. claude.ai 커넥터는 https 만 연결됨
 - [ ] `APP_PUBLIC_BASE_URL` 이 사용자가 실제로 접속하는 주소와 정확히 일치(스킴 · 호스트 · 포트, 끝 `/` 없음). `APP_FRONTEND_BASE_URL` 도 확인
 - [ ] nginx 에 `location /.well-known/oauth-` 와 `location = /api/mcp`(`proxy_buffering off`) 규칙 추가 — [nginx.example.conf](nginx.example.conf) 참고. 이 두 규칙이 없으면 AI 도구가 메타데이터를 못 찾거나 응답이 끊김
-- [ ] `SECURITY_TRUSTED_PROXIES` — 등록·토큰 엔드포인트의 IP 속도 제한과 OTP 신뢰 IP 판정이 실제 클라이언트 IP 를 보도록, nginx 주소만 담았는지 확인 ([DEPLOYMENT.md](DEPLOYMENT.md) 체크리스트)
-- [ ] `MCP_ALLOWED_REDIRECT_HOSTS` — 쓸 AI 도구의 호스트만 남기기(기본 `claude.ai,claude.com`). 임의 사이트가 "Claude" 를 사칭해 동의를 받아내는 것을 막는 장치
+- [ ] nginx 의 `location = /api/mcp` 안에 공통 프록시 헤더(`Host`, `X-Real-IP`, `X-Forwarded-For`, `Forwarded ""`, `X-Forwarded-Proto`, `X-Forwarded-Host`)가 모두 다시 적혀 있는지 확인 — location 에 `proxy_set_header` 가 하나라도 있으면 server 수준 헤더가 상속되지 않아, 클라이언트가 보낸 `X-Forwarded-For` 로 감사 로그 IP 를 위조할 수 있음
+- [ ] `SECURITY_TRUSTED_PROXIES` — 등록 · 인가 · 토큰 · 폐기 엔드포인트의 IP 속도 제한과 OTP 신뢰 IP 판정이 실제 클라이언트 IP 를 보도록, nginx 주소만 담았는지 확인 ([DEPLOYMENT.md](DEPLOYMENT.md) 체크리스트). **nginx 가 다른 호스트에 있는데 이 값을 비워 두면** 백엔드는 모든 요청을 nginx 주소에서 온 것으로 보므로, 모든 클라이언트가 속도 제한 버킷 하나를 같이 쓰게 됨(한 명이 한도를 채우면 전원이 429)
+- [ ] `MCP_ALLOWED_REDIRECT_HOSTS` — 쓸 AI 도구의 콜백 주소만 남기기(기본 `claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback`). 임의 사이트가 "Claude" 를 사칭해 동의를 받아내거나, 허용 호스트의 다른 경로로 인가 코드를 보내게 하는 것을 막는 장치. **Claude 가 콜백 주소를 바꾸면 연결이 "허용되지 않은 리다이렉트 주소" 로 실패하므로 운영자가 이 값을 새 주소로 고쳐야 함**
+- [ ] Redis 메모리 상한 — 인가 대기 요청 · 인가 코드 · 속도 제한 카운터가 Redis 에 쌓입니다. 배포 규모에 맞게 `maxmemory`(예: `--maxmemory 256mb --maxmemory-policy volatile-ttl`)를 두는 것을 권장합니다(compose 기본 설정에는 없음)
+- [ ] **실제 클라이언트로 한 번 연결** — 운영에서 `MCP_ENABLED=true` 로 켜기 전에, 같은 설정의 스테이징(또는 운영 주소를 잠시 열어) `claude mcp add --transport http qa-manager <serverUrl>` 로 연결 → 동의 → 도구 호출까지 확인. 동적 등록 · `redirect_uri` 허용 목록이 실제 클라이언트와 맞는지는 테스트로 보장되지 않음
 - [ ] `COOKIE_SAME_SITE` 를 `Lax`(기본) 또는 `Strict` 로 유지 — 아래 보안 메모 참고
 - [ ] `io.modelcontextprotocol` 로그 레벨이 `OFF` 인지 확인 — 아래 보안 메모 참고
 - [ ] `MCP_ENABLED=true` 로 켜고 재기동 → 설정 > MCP 에 서버 주소가 보이는지, `/.well-known/oauth-authorization-server` 가 200 인지 확인
@@ -118,7 +121,9 @@ IP 조건부 OTP 와의 관계는 [SECURITY_IP_OTP_LOGIN.md](SECURITY_IP_OTP_LOG
 - **로깅**: `application.yml` 에서 `io.modelcontextprotocol` 로거를 `OFF` 로 둡니다. MCP SDK 가 요청 본문 · 도구 인자 · 예외 메시지를 로그에 남길 수 있어(DEBUG 는 본문 전체) 의도적으로 끈 것입니다. **운영자는 이 레벨을 낮추지 마세요.** 토큰 · 인가 코드 · `code_verifier` 는 어떤 로그에도 남기지 않는 것이 원칙입니다.
 - **`COOKIE_SAME_SITE=None` 을 운영에서 쓰는 경우**: 동의 결정 엔드포인트(`POST /api/oauth/authorize/decision`)의 CSRF 방어는 JSON 콘텐츠 타입 + CORS 사전 요청(preflight)에만 의존하게 됩니다. `Lax` 또는 `Strict` 유지를 권장합니다.
 - **토큰 · 폐기 엔드포인트**: `POST /api/oauth/token`, `POST /api/oauth/revoke` 는 쿼리스트링 파라미터가 있으면 거부합니다. 비밀 값(코드, `code_verifier`, 리프레시 토큰)은 폼 본문(`application/x-www-form-urlencoded`)으로만 보내야 합니다.
-- **동적 등록 방어**: `POST /api/oauth/register` 는 IP 당 분당 10회, 토큰 엔드포인트는 IP 당 분당 60회로 제한합니다. `client_name` 100자 · `redirect_uris` 5개 이하이며, 허용 호스트 밖의 `redirect_uri` 는 등록 자체를 거부합니다. 한 번도 연결에 쓰이지 않은 채 30일 지난 클라이언트와 만료 토큰은 매일 04:30(KST)에 정리합니다.
+- **속도 제한 (클라이언트 IP 당, Redis)**: `POST /api/oauth/register` 분당 10회, `GET /api/oauth/authorize` 분당 30회, `POST /api/oauth/token` 분당 60회, `POST /api/oauth/revoke` 분당 60회. 넘으면 429. IPv6 는 주소 하나가 아니라 `/64` 단위로 셉니다. 클라이언트 IP 판정은 `SECURITY_TRUSTED_PROXIES` 에 달려 있습니다(§5).
+- **동적 등록 방어**: `client_name` 100자 · `redirect_uris` 5개 이하이며, 허용 목록 밖의 `redirect_uri`, ASCII 가 아닌 문자가 든 주소, 쿼리에 `code` · `state` · `error` · `error_description` 이 이미 있는 주소는 등록 자체를 거부합니다. 만료 토큰과, 등록된 지 30일이 지나도록 연결이 한 건도 만들어지지 않은 클라이언트는 매일 04:30(KST)에 삭제합니다.
+- **동의 화면**: 앱 이름은 앱이 스스로 밝힌 값이라 그대로 믿지 않도록 안내하고, 승인 후 이동할 호스트와 전체 주소(쿼리 제외)를 함께 보여 줍니다.
 - **CORS**: `/.well-known/oauth-*`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke`, `/api/mcp` 만 모든 Origin 을 허용하되 쿠키(자격증명)는 허용하지 않습니다. 나머지 API 의 CORS 는 그대로입니다.
 
 ## 7. 알려진 제한

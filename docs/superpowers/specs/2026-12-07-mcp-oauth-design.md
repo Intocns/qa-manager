@@ -89,6 +89,8 @@ MCP 계층 확인 결과: 공식 MCP Java SDK `io.modelcontextprotocol.sdk:mcp:2
 | `MCP_ALLOWED_REDIRECT_HOSTS` | 동적 등록·인가에서 허용할 `redirect_uri` 호스트(콤마 구분). loopback 은 항상 허용 | `claude.ai,claude.com` |
 | `MCP_REFRESH_IDLE_DAYS` / `MCP_CONNECTION_MAX_DAYS` | 리프레시 토큰 미사용 만료 / 연결 절대 수명 | `30` / `90` |
 
+> **변경(2026-12-07, 보안 리뷰 M1)**: `MCP_ALLOWED_REDIRECT_HOSTS` 항목은 `host`(그 https 호스트의 모든 경로) 또는 `host/path`(https, 호스트·경로 완전 일치) 둘 다 쓸 수 있고, 기본값은 Claude 콜백 주소 두 개 `claude.ai/api/mcp/auth_callback,claude.com/api/mcp/auth_callback` 로 바꿨다. 호스트 단위 허용은 그 호스트의 아무 경로로 인가 코드를 보낼 수 있게 하므로(보안 리뷰).
+
 운영에서 프론트와 백엔드가 같은 도메인이면 두 URL 은 같은 값이다. `.env.example`, `docker-compose.yml`, `application.yml` 에 추가한다.
 
 ### 5.2 엔드포인트
