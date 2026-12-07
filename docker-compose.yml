@@ -93,6 +93,13 @@ x-backend: &backend
     SMTP_PORT: ${SMTP_PORT:-587}
     SMTP_USERNAME: ${SMTP_USERNAME:-}
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    # MCP 서버 / OAuth (Claude 커넥터) — 기본 비활성
+    MCP_ENABLED: ${MCP_ENABLED:-false}
+    APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8080}
+    APP_FRONTEND_BASE_URL: ${APP_FRONTEND_BASE_URL:-http://localhost:3000}
+    MCP_ALLOWED_REDIRECT_HOSTS: ${MCP_ALLOWED_REDIRECT_HOSTS:-claude.ai,claude.com}
+    MCP_REFRESH_IDLE_DAYS: ${MCP_REFRESH_IDLE_DAYS:-30}
+    MCP_CONNECTION_MAX_DAYS: ${MCP_CONNECTION_MAX_DAYS:-90}
   healthcheck:
     test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8080/actuator/health"]
     interval: 10s

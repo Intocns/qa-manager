@@ -176,6 +176,18 @@ app:
     api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
     connect-timeout-seconds: ${GITHUB_CONNECT_TIMEOUT:5}
     read-timeout-seconds: ${GITHUB_READ_TIMEOUT:10}
+  mcp:
+    # MCP 서버 + OAuth 2.1 (Claude 커넥터). false 면 /api/mcp, /api/oauth/**, /.well-known/oauth-* 는 404.
+    enabled: ${MCP_ENABLED:false}
+    # 외부에서 보이는 백엔드 주소. issuer 이자 MCP 주소({값}/api/mcp)의 기준.
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
+    # 동의 화면(/oauth/consent)이 있는 프론트 주소.
+    frontend-base-url: ${APP_FRONTEND_BASE_URL:http://localhost:3000}
+    # redirect_uri 로 허용할 https 호스트 (콤마 구분). loopback 은 항상 허용.
+    allowed-redirect-hosts: ${MCP_ALLOWED_REDIRECT_HOSTS:claude.ai,claude.com}
+    # 리프레시 토큰 미사용 만료(일) / 연결 절대 수명(일).
+    refresh-idle-days: ${MCP_REFRESH_IDLE_DAYS:30}
+    connection-max-days: ${MCP_CONNECTION_MAX_DAYS:90}
 
 logging:
   level:

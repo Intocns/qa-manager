@@ -3,6 +3,7 @@ package com.qamanager.config;
 import com.qamanager.auth.JwtAuthenticationFilter;
 import com.qamanager.auth.JwtProperties;
 import com.qamanager.auth.otp.SecurityOtpProperties;
+import com.qamanager.mcp.McpProperties;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +28,7 @@ import java.util.Arrays;
 import java.util.List;
 
 @Configuration
-@EnableConfigurationProperties({ JwtProperties.class, SecurityOtpProperties.class })
+@EnableConfigurationProperties({ JwtProperties.class, SecurityOtpProperties.class, McpProperties.class })
 public class SecurityConfig {
 
     @Value("${app.cors.allowed-origins}")
