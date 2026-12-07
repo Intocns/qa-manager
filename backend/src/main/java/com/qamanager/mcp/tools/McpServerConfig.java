@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -122,8 +123,11 @@ public class McpServerConfig {
      * 전송 계층 오류 본문 보정. SDK 2.2 의 서블릿 전송은 전송 단계 오류(형식 오류·배치·Content-Type 등)에서
      * McpError 예외 객체를 그대로 직렬화해 스택 트레이스가 응답에 실린다. 여기서 JSON-RPC 오류 형식
      * {"jsonrpc":"2.0","id":null,"error":{code,message}} 으로 바꾸고, 내부 오류(-32603)의 메시지는 감춘다.
+     * 처리 단계에서 만들어진 -32603 응답(JSONRPCResponse)도 메시지를 일반 문구로 바꾸고 data 를 뺀다.
      */
     static final class SafeErrorJsonMapper implements McpJsonMapper {
+
+        static final String INTERNAL_ERROR_MESSAGE = "내부 오류가 발생했습니다.";
 
         private final McpJsonMapper delegate;
 
@@ -137,12 +141,19 @@ public class McpServerConfig {
                 McpSchema.JSONRPCResponse.JSONRPCError rpcError = error.getJsonRpcError();
                 int code = rpcError == null ? McpSchema.ErrorCodes.INTERNAL_ERROR : rpcError.code();
                 String message = rpcError == null || code == McpSchema.ErrorCodes.INTERNAL_ERROR
-                        ? "내부 오류가 발생했습니다." : rpcError.message();
+                        ? INTERNAL_ERROR_MESSAGE : rpcError.message();
                 Map<String, Object> body = new LinkedHashMap<>();
                 body.put("jsonrpc", McpSchema.JSONRPC_VERSION);
                 body.put("id", null);
                 body.put("error", Map.of("code", code, "message", message));
                 return delegate.writeValueAsString(body);
+            }
+            if (value instanceof McpSchema.JSONRPCResponse response && response.error() != null
+                    && Objects.equals(response.error().code(), McpSchema.ErrorCodes.INTERNAL_ERROR)) {
+                // 처리 단계 예외(onErrorResume)는 원본 예외 메시지를 -32603 에 담는다 — 내부 클래스·입력 조각이 실릴 수 있다
+                return delegate.writeValueAsString(new McpSchema.JSONRPCResponse(response.jsonrpc(), response.id(),
+                        null, new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INTERNAL_ERROR,
+                                INTERNAL_ERROR_MESSAGE, null)));
             }
             return delegate.writeValueAsString(value);
         }

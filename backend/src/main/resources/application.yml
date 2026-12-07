@@ -193,3 +193,5 @@ logging:
   level:
     com.qamanager: DEBUG
     org.hibernate.SQL: DEBUG
+    # MCP SDK 는 요청 본문·인자 조각·예외 메시지를 로그에 남긴다(INFO~ERROR, DEBUG 는 본문 전체) — 끈다.
+    io.modelcontextprotocol: "OFF"

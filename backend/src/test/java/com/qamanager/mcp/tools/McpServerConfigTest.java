@@ -8,6 +8,8 @@ import com.qamanager.member.AccountRole;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServlet;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -183,6 +185,38 @@ class McpServerConfigTest {
                 + "a".repeat(McpServerConfig.MAX_REQUEST_BYTES) + "\"}}";
 
         assertThat(send(post(big, true)).getStatus()).isEqualTo(413);
+    }
+
+    @Test
+    void 처리_단계_내부_오류는_원본_예외_메시지를_싣지_않는다() throws Exception {
+        MockHttpServletResponse response = send(post("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"echo\",\"arguments\":\"x\"}}", true));
+
+        JsonNode body = json(response);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(body.at("/error/code").asInt()).isEqualTo(-32603);
+        assertThat(body.at("/error/message").asString()).isEqualTo("내부 오류가 발생했습니다.");
+        assertThat(body.has("result")).isFalse();
+        assertThat(body.at("/error").has("data")).isFalse();
+        assertThat(response.getContentAsString()).doesNotContain("jackson", "Cannot", "io.modelcontextprotocol");
+    }
+
+    @Test
+    void 처리_단계에서_만든_32603_응답도_메시지를_감추고_id_는_유지한다() throws Exception {
+        var mapper = new McpServerConfig.SafeErrorJsonMapper(McpJsonDefaults.getMapper());
+        var raw = new McpSchema.JSONRPCResponse("2.0", 9, null, new McpSchema.JSONRPCResponse.JSONRPCError(
+                -32603, "Cannot deserialize value of type java.util.Map from String \"secret-arg\"", "detail"));
+        var invalidParams = new McpSchema.JSONRPCResponse("2.0", 10, null,
+                new McpSchema.JSONRPCResponse.JSONRPCError(-32602, "Unknown tool: invalid_tool_name", null));
+
+        JsonNode body = JSON.readTree(mapper.writeValueAsString(raw));
+
+        assertThat(body.at("/id").asInt()).isEqualTo(9);
+        assertThat(body.at("/error/code").asInt()).isEqualTo(-32603);
+        assertThat(body.at("/error/message").asString()).isEqualTo("내부 오류가 발생했습니다.");
+        assertThat(body.at("/error").has("data")).isFalse();
+        assertThat(JSON.readTree(mapper.writeValueAsString(invalidParams)).at("/error/message").asString())
+                .isEqualTo("Unknown tool: invalid_tool_name");
     }
 
     @Test

@@ -11,7 +11,11 @@ import com.qamanager.projectupdate.ProjectUpdateService;
 import com.qamanager.qa.comment.QaCommentService;
 import com.qamanager.qa.item.QaItemService;
 import com.qamanager.search.SearchService;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashSet;
@@ -127,6 +131,46 @@ class McpToolRegistryTest {
 
         assertThat(result.isError()).isTrue();
         assertThat(result.jsonText()).isEqualTo("{\"error\":\"내부 오류가 발생했습니다.\"}");
+    }
+
+    @Test
+    void 메시지가_null_인_예외도_오류_결과로_바꾼다() {
+        McpToolRegistry registry = registry(
+                new StubTool("nullmsg", "qa:read", (args, memberId) -> { throw new McpToolException(null); }),
+                new StubTool("nullapi", "qa:read", (args, memberId) -> {
+                    throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "BAD_REQUEST", null);
+                }));
+
+        ToolResult tool = registry.call("nullmsg", Map.of(), auth("qa:read"));
+        ToolResult api = registry.call("nullapi", Map.of(), auth("qa:read"));
+
+        assertThat(tool.isError()).isTrue();
+        assertThat(tool.jsonText()).isEqualTo("{\"error\":\"요청을 처리하지 못했습니다.\"}");
+        assertThat(api.isError()).isTrue();
+        assertThat(api.jsonText()).isEqualTo("{\"error\":\"요청을 처리하지 못했습니다.\"}");
+    }
+
+    @Test
+    void 예상_못한_예외의_로그에는_도구_이름과_예외_종류만_남고_인자는_남지_않는다() {
+        Logger logger = (Logger) LoggerFactory.getLogger(McpToolRegistry.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            McpToolRegistry registry = registry(new StubTool("boom", "qa:read", (args, memberId) -> {
+                throw new IllegalStateException("bad value " + args.requireString("secret", 50));
+            }));
+
+            registry.call("boom", Map.of("secret", "arg-secret-123"), auth("qa:read"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(1);
+        ILoggingEvent event = appender.list.getFirst();
+        assertThat(event.getFormattedMessage()).contains("tool=boom").contains("IllegalStateException")
+                .doesNotContain("arg-secret-123");
+        assertThat(event.getThrowableProxy()).isNull();
     }
 
     @Test
