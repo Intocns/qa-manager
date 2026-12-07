@@ -29,11 +29,18 @@ public class McpEnabledFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        if (!properties.enabled() && isMcpPath(request.getRequestURI())) {
+        if (!properties.enabled() && isMcpPath(decodedPath(request))) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /** 컨테이너가 디코드·정규화한 경로(servletPath + pathInfo). 원본 URI 는 %6f 같은 인코딩으로 우회될 수 있다. */
+    private static String decodedPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        String pathInfo = request.getPathInfo();
+        return (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
     }
 
     private static boolean isMcpPath(String path) {
