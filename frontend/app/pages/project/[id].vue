@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown } from '@lucide/vue'
+import { Plus, ArrowUpDown, Layers, List } from '@lucide/vue'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateAccordion from '~/components/feature/UpdateAccordion.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
@@ -11,7 +11,23 @@ import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
 import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
 import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
-import type { Member, Project, ProjectUpdate, QaItem, QaStatusUpper, TestRun, TestRunDetail } from '~/types/api'
+import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
+import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
+import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
+import { applyQaFilter, saveQaFilter } from '~/utils/qaFilter'
+import { mergeQuery } from '~/utils/queryState'
+import {
+  defaultSortDir,
+  emptyProjectQaFilter,
+  isProjectQaFiltering,
+  parseProjectQaQuery,
+  projectQaQueryPatch,
+  sortProjectQa,
+  toQaFilterState,
+  type ProjectQaFilter,
+  type ProjectQaSortKey,
+} from '~/utils/projectQaFilter'
+import type { Member, Project, ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, TestRunDetail } from '~/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -137,13 +153,29 @@ if (import.meta.client) {
   onBeforeUnmount(() => { void sidebar.markSeen(projectId.value) })
 }
 
-// '내 작업만' 체크 시 내가 테스터/담당자로 지정된 QA 만 수치에 반영한다.
-const myOnly = ref(false)
+/* ─────────────── QA 보기·필터 (URL 쿼리가 원본) ───────────────
+ * 새로고침·뒤로 가기·링크 공유에서 유지되도록 상태를 쿼리에 둔다. 바꿀 때는 자기 키만 patch 한다(tab, view 등은 그대로). */
+const qaFilter = computed(() => parseProjectQaQuery(route.query))
+const qaFiltering = computed(() => isProjectQaFiltering(qaFilter.value))
+function patchQaFilter(patch: Partial<ProjectQaFilter>) {
+  void router.replace({ query: mergeQuery(route.query, projectQaQueryPatch({ ...qaFilter.value, ...patch })) })
+}
+/** 조건만 지운다 — 보기와 정렬은 유지 */
+function resetQaFilter() {
+  const { view, sort, dir } = qaFilter.value
+  patchQaFilter({ ...emptyProjectQaFilter(), view, sort, dir })
+}
+function onQaSort(key: ProjectQaSortKey) {
+  const f = qaFilter.value
+  patchQaFilter(f.sort === key ? { dir: f.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: defaultSortDir(key) })
+}
+
+// '내 작업만' 은 상단 수치와 아래 목록에 함께 적용한다. 수치는 다른 조건의 영향을 받지 않는다(프로젝트 현황).
 function isMine(q: QaItem) {
   const uid = auth.user?.id
   return uid != null && [q.tester?.id, q.assignee1?.id, q.assignee2?.id].includes(uid)
 }
-const statsItems = computed(() => (myOnly.value ? items.value.filter(isMine) : items.value))
+const statsItems = computed(() => (qaFilter.value.mineOnly ? items.value.filter(isMine) : items.value))
 
 const stats = computed(() => {
   const list = statsItems.value
@@ -181,15 +213,62 @@ const visibleUpdates = computed(() =>
 )
 const hiddenReleasedCount = computed(() => updates.value.length - visibleUpdates.value.length)
 
-const itemsByUpdate = computed(() => {
+function groupByUpdate(list: QaItem[]) {
   const map = new Map<number, QaItem[]>()
-  for (const q of items.value) {
+  for (const q of list) {
     const arr = map.get(q.updateId) ?? []
     arr.push(q)
     map.set(q.updateId, arr)
   }
   return map
+}
+const itemsByUpdate = computed(() => groupByUpdate(items.value))
+
+const releasedUpdateIds = computed(() => new Set(updates.value.filter((u) => u.status === 'released').map((u) => u.id)))
+// 숨긴 업데이트를 업데이트 필터로 고른 채 두면 결과가 영원히 0건이라 선택을 푼다.
+watch([hideReleased, releasedUpdateIds], ([hide, released]) => {
+  const id = qaFilter.value.updateId
+  if (hide && id !== 'all' && released.has(Number(id))) patchQaFilter({ updateId: 'all' })
 })
+
+function filterItems(f: ProjectQaFilter) {
+  return applyQaFilter(
+    items.value,
+    toQaFilterState(f),
+    auth.user?.id,
+    undefined,
+    hideReleased.value ? releasedUpdateIds.value : undefined,
+  )
+}
+const filteredItems = computed(() => filterItems(qaFilter.value))
+const filteredByUpdate = computed(() => groupByUpdate(filteredItems.value))
+/** 상태 칩 건수 — 상태를 뺀 나머지 조건 기준이라, 칩을 눌렀을 때 몇 건이 나올지 미리 보인다 */
+const statusCounts = computed(() => {
+  const counts = Object.fromEntries(QA_STATUS_KEYS.map((s) => [s, 0])) as Record<QaStatus, number>
+  for (const q of filterItems({ ...qaFilter.value, statuses: [] })) counts[q.status]++
+  return counts
+})
+
+/** 업데이트별 보기: 조건이 걸리면 일치 QA 가 없는 업데이트는 접어 숨긴다 */
+const shownUpdates = computed(() =>
+  qaFiltering.value
+    ? visibleUpdates.value.filter((u) => (filteredByUpdate.value.get(u.id)?.length ?? 0) > 0)
+    : visibleUpdates.value,
+)
+const noMatchHiddenCount = computed(() => visibleUpdates.value.length - shownUpdates.value.length)
+
+/** 목록 보기 */
+const listItems = computed(() => sortProjectQa(filteredItems.value, updates.value, qaFilter.value.sort, qaFilter.value.dir))
+/** 상세 사이드바가 같은 조건의 목록을 보이도록 필터를 넘긴다. 사이드바는 상태를 하나만 고를 수 있어, 여러 개면 '전체'로 넘긴다. */
+function openQaFromList(item: QaItem) {
+  const f = qaFilter.value
+  saveQaFilter({
+    ...toQaFilterState(f, projectId.value),
+    statuses: undefined,
+    status: f.statuses.length === 1 ? f.statuses[0]! : 'all',
+  })
+  router.push(`/qa/${item.id}`)
+}
 
 // 사이드바 우클릭 메뉴로 고정을 바꾸면 헤더의 핀 상태도 따라간다
 watch(() => sidebar.projects.find((p) => p.id === projectId.value)?.pinned, (pinned) => {
@@ -381,30 +460,35 @@ async function confirmUpdateDelete() {
       <section class="mt-6">
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.stats.title') }}</h2>
-          <label class="flex cursor-pointer select-none items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <input
-              v-model="myOnly"
-              type="checkbox"
-              class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
-            />
-            {{ $t('project.stats.myOnly') }}
-          </label>
+          <span v-if="qaFilter.mineOnly" class="text-xs font-medium text-blue-500 dark:text-blue-400">{{ $t('project.stats.myOnly') }}</span>
         </div>
         <QaStatusSummary :stats="stats" />
       </section>
 
       <section class="mt-6">
         <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.updates.title') }}</h2>
+          <div class="flex items-center gap-3">
+            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.updates.title') }}</h2>
+            <div class="inline-flex rounded-md border border-slate-200 p-0.5 text-xs dark:border-slate-800" role="group" :aria-label="$t('project.filter.viewLabel')">
+              <button
+                v-for="v in (['grouped', 'list'] as const)"
+                :key="v"
+                type="button"
+                :aria-pressed="qaFilter.view === v"
+                :class="[
+                  'inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium transition',
+                  qaFilter.view === v
+                    ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+                ]"
+                @click="patchQaFilter({ view: v })"
+              >
+                <component :is="v === 'grouped' ? Layers : List" class="h-3.5 w-3.5" />
+                {{ $t(v === 'grouped' ? 'project.filter.viewGrouped' : 'project.filter.viewList') }}
+              </button>
+            </div>
+          </div>
           <div class="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-            <label class="flex cursor-pointer select-none items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
-              <input
-                v-model="hideReleased"
-                type="checkbox"
-                class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
-              />
-              {{ $t('project.updates.hideReleased') }}
-            </label>
             <span>{{ $t('project.updates.updateCount', updates.length) }}{{ hiddenReleasedCount > 0 ? ` (${$t('project.updates.hiddenCount', { n: hiddenReleasedCount })})` : '' }} · {{ $t('project.updates.qaCount', items.length) }}</span>
             <button
               v-if="updates.length > 1"
@@ -431,21 +515,56 @@ async function confirmUpdateDelete() {
           </div>
         </div>
 
+        <ProjectQaFilterBar
+          v-if="updates.length > 0"
+          v-model:hide-released="hideReleased"
+          :filter="qaFilter"
+          :updates="visibleUpdates"
+          :members="members"
+          :status-counts="statusCounts"
+          :result-count="filteredItems.length"
+          :show-mine-only="auth.user != null"
+          @patch="patchQaFilter"
+          @reset="resetQaFilter"
+        />
+
         <div v-if="updates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.empty') }}
         </div>
+        <ProjectQaTable
+          v-else-if="qaFilter.view === 'list'"
+          :items="listItems"
+          :updates="updates"
+          :sort="qaFilter.sort"
+          :dir="qaFilter.dir"
+          :filtering="qaFiltering"
+          @sort="onQaSort"
+          @open="openQaFromList"
+          @change-qa-status="onQaStatusChange"
+          @reset="resetQaFilter"
+        />
         <div v-else-if="visibleUpdates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.hiddenNotice', hiddenReleasedCount) }}
         </div>
+        <div v-else-if="shownUpdates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
+          <p>{{ $t('qa.filter.noMatch') }}</p>
+          <button
+            type="button"
+            class="mt-3 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            @click="resetQaFilter"
+          >{{ $t('project.filter.reset') }}</button>
+        </div>
         <div v-else class="flex flex-col gap-3">
           <UpdateAccordion
-            v-for="u in visibleUpdates"
+            v-for="u in shownUpdates"
             :id="`update-${u.id}`"
             :key="u.id"
             :update="u"
-            :items="itemsByUpdate.get(u.id) ?? []"
+            :items="(qaFiltering ? filteredByUpdate : itemsByUpdate).get(u.id) ?? []"
+            :total-count="qaFiltering ? (itemsByUpdate.get(u.id)?.length ?? 0) : undefined"
+            :force-open="qaFiltering"
             :runs="runsByUpdate.get(u.id) ?? []"
-            :default-open="focusUpdateId != null ? u.id === focusUpdateId : u === visibleUpdates[0]"
+            :default-open="focusUpdateId != null ? u.id === focusUpdateId : u === shownUpdates[0]"
             @change-status="onUpdateStatus"
             @add-qa="onAddInlineQa"
             @new-run="onNewRun"
@@ -453,6 +572,9 @@ async function confirmUpdateDelete() {
             @remove="openUpdateDelete"
             @change-qa-status="onQaStatusChange"
           />
+          <p v-if="noMatchHiddenCount > 0" class="px-1 text-center text-xs text-slate-400 dark:text-slate-500">
+            {{ $t('project.filter.hiddenNoMatch', noMatchHiddenCount) }}
+          </p>
         </div>
       </section>
       </div>
