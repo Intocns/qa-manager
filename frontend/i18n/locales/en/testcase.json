@@ -39,6 +39,15 @@
       "saveFailed": "Failed to save.",
       "stepImage": "Reference image",
       "imageUploadFailed": "Failed to upload the image."
+    },
+    "filter": {
+      "searchPlaceholder": "Search title, precondition, steps",
+      "allOrigins": "All origins",
+      "originManual": "Written manually",
+      "originFlow": "Generated from flow",
+      "staleOnly": "Flow changed only",
+      "reset": "Clear filters",
+      "noMatch": "No test cases match the current filters."
     }
   }
 }

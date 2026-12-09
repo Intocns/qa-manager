@@ -38,7 +38,8 @@
       "addQa": "Add QA",
       "editUpdate": "Edit update",
       "deleteUpdate": "Delete update",
-      "emptyQa": "No QA items yet."
+      "emptyQa": "No QA items yet.",
+      "matchCount": "{n} of {total} match"
     },
     "deleteProject": {
       "title": "Delete project '{name}'?",
@@ -94,6 +95,14 @@
       "closed": "Closed",
       "open": "In progress",
       "empty": "No test runs yet. Create one from an update on the overview."
+    },
+    "filter": {
+      "viewLabel": "View",
+      "viewGrouped": "By update",
+      "viewList": "List",
+      "searchPlaceholder": "Search title, description, people",
+      "reset": "Clear filters",
+      "hiddenNoMatch": "1 update with no matching QA items is hidden. | {n} updates with no matching QA items are hidden."
     }
   }
 }

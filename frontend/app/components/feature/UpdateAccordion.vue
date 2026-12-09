@@ -14,6 +14,10 @@ const props = defineProps<{
   items: QaItem[]
   runs?: TestRun[]
   defaultOpen?: boolean
+  /** 필터가 걸렸을 때: 이 업데이트의 전체 QA 수. items(일치 항목)와 다르면 '일치 n / 전체 m' 으로 보인다. */
+  totalCount?: number
+  /** true 가 되면 펼친다 (필터 결과가 닫힌 패널 안에 숨지 않게). 이후 사용자가 접는 것은 막지 않는다. */
+  forceOpen?: boolean
 }>()
 const emit = defineEmits<{
   changeStatus: [updateId: number, status: 'IN_PROGRESS' | 'TESTING' | 'RELEASED']
@@ -24,7 +28,9 @@ const emit = defineEmits<{
   changeQaStatus: [qaId: number, status: QaStatusUpper]
 }>()
 
-const open = ref(!!props.defaultOpen)
+const open = ref(!!props.defaultOpen || !!props.forceOpen)
+watch(() => props.forceOpen, (v) => { if (v) open.value = true })
+const partial = computed(() => props.totalCount != null && props.totalCount !== props.items.length)
 
 /** 헤더에 표시할 상태별 QA 개수 (0건인 상태는 생략). 색상은 StatusBadge 와 동일. */
 const STATUS_META: { key: QaStatus; cls: string }[] = [
@@ -92,7 +98,8 @@ function rememberFilter() {
         <StatusBadge :status="update.status" />
       </div>
       <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-        <span>{{ $t('project.accordion.qaCount', items.length) }}</span>
+        <span v-if="partial">{{ $t('project.accordion.matchCount', { n: items.length, total: totalCount }) }}</span>
+        <span v-else>{{ $t('project.accordion.qaCount', items.length) }}</span>
         <span
           v-for="sc in statusCounts"
           :key="sc.key"
@@ -169,7 +176,7 @@ function rememberFilter() {
         </li>
       </ul>
       <div v-else class="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
-        {{ $t('project.accordion.emptyQa') }}
+        {{ partial ? $t('qa.filter.noMatch') : $t('project.accordion.emptyQa') }}
       </div>
     </div>
   </div>

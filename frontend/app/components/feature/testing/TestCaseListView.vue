@@ -1,10 +1,25 @@
 <script setup lang="ts">
-import { ClipboardList, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ClipboardList, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseEditModal from '~/components/feature/testing/TestCaseEditModal.vue'
 import { formatDate } from '~/utils/format'
-import type { TestCase, TestSuite } from '~/types/api'
+import AppSelect from '~/components/base/AppSelect.vue'
+import SortableTh from '~/components/base/SortableTh.vue'
+import { useSelectOptions } from '~/composables/useSelectOptions'
+import { mergeQuery } from '~/utils/queryState'
+import {
+  applyTestCaseFilter,
+  defaultTestCaseSortDir,
+  inSuite,
+  isTestCaseFiltering,
+  parseTestCaseQuery,
+  sortTestCases,
+  testCaseQueryPatch,
+  type TestCaseFilter,
+  type TestCaseSortKey,
+} from '~/utils/testCaseFilter'
+import type { QaPriority, TestCase, TestCaseOrigin, TestSuite } from '~/types/api'
 
 const props = defineProps<{ projectId: number }>()
 
@@ -15,8 +30,48 @@ const cases = ref<TestCase[]>([])
 const loading = ref(false)
 const loadError = ref(false)
 
-/* 사이드바 선택 — 'all' 전체 / 'none' 미분류 / number 스위트 id */
-const selected = ref<'all' | 'none' | number>('all')
+/* ── 스위트 선택·필터·정렬 (URL 쿼리가 원본 — 새로고침·링크 공유에서 유지) ── */
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const filter = computed(() => parseTestCaseQuery(route.query))
+const filtering = computed(() => isTestCaseFiltering(filter.value))
+function patchFilter(patch: Partial<TestCaseFilter>) {
+  void router.replace({ query: mergeQuery(route.query, testCaseQueryPatch({ ...filter.value, ...patch })) })
+}
+function resetFilter() {
+  patchFilter({ search: '', priority: 'all', origin: 'all', staleOnly: false })
+}
+function onSort(key: TestCaseSortKey) {
+  const f = filter.value
+  patchFilter(f.sort === key ? { dir: f.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: defaultTestCaseSortDir(key) })
+}
+
+/** 사이드바 선택 — 'all' 전체 / 'none' 미분류 / number 스위트 id */
+const selected = computed(() => filter.value.suite)
+function selectSuite(suite: TestCaseFilter['suite']) {
+  patchFilter({ suite })
+}
+
+/* 검색어는 잠깐 모았다가 URL 에 올린다. 밖에서 바뀌면(초기화 등) 입력칸도 따라간다. */
+const searchText = ref(filter.value.search)
+watch(() => filter.value.search, (v) => { if (v !== searchText.value) searchText.value = v })
+const pushSearch = useDebounceFn(() => {
+  if (searchText.value !== filter.value.search) patchFilter({ search: searchText.value })
+}, 200)
+watch(searchText, pushSearch)
+
+const { priority } = useSelectOptions()
+/** 긴급 → 낮음 순 */
+const priorityOptions = computed<{ value: QaPriority | 'all'; label: string }[]>(() => [
+  { value: 'all', label: t('qa.filter.allPriorities') },
+  ...[...priority.value].reverse(),
+])
+const originOptions = computed<{ value: TestCaseOrigin | 'all'; label: string }[]>(() => [
+  { value: 'all', label: t('testcase.filter.allOrigins') },
+  { value: 'MANUAL', label: t('testcase.filter.originManual') },
+  { value: 'FLOW', label: t('testcase.filter.originFlow') },
+])
 
 async function load() {
   loading.value = true
@@ -39,28 +94,30 @@ async function load() {
 onMounted(load)
 
 /** 검색 결과에서 ?case=<id> 로 들어온 경우 해당 케이스의 스위트를 고르고 편집 창을 연다 */
-const route = useRoute()
 function openFromQuery() {
   const raw = route.query.case
   if (typeof raw !== 'string') return
   const target = cases.value.find((c) => c.id === Number(raw))
   if (!target) return
-  selected.value = target.suiteId ?? 'none'
+  selectSuite(target.suiteId ?? 'none')
   openEdit(target)
 }
 
 const sortedSuites = computed(() => [...suites.value].sort((a, b) => a.sortOrder - b.sortOrder))
-const unsortedCount = computed(() => cases.value.filter((c) => c.suiteId == null).length)
+
+/** 스위트 선택을 뺀 조건에 맞는 케이스 — 사이드바 건수의 기준 (어느 스위트에 결과가 있는지 보이도록) */
+const matched = computed(() => applyTestCaseFilter(cases.value, filter.value))
+const unsortedCount = computed(() => matched.value.filter((c) => c.suiteId == null).length)
 
 function suiteCount(id: number) {
-  return cases.value.filter((c) => c.suiteId === id).length
+  return matched.value.filter((c) => c.suiteId === id).length
 }
 
-const filtered = computed(() => {
-  if (selected.value === 'all') return cases.value
-  if (selected.value === 'none') return cases.value.filter((c) => c.suiteId == null)
-  return cases.value.filter((c) => c.suiteId === selected.value)
-})
+const filtered = computed(() => sortTestCases(
+  matched.value.filter((c) => inSuite(c, selected.value)),
+  filter.value.sort,
+  filter.value.dir,
+))
 
 /** 동적 인라인 입력 자동 포커스용 함수 ref */
 function focusOnMount(el: unknown) {
@@ -126,7 +183,7 @@ async function confirmDeleteSuite() {
     suites.value = suites.value.filter((s) => s.id !== target.id)
     // 소속 케이스는 미분류로 이동
     cases.value = cases.value.map((c) => (c.suiteId === target.id ? { ...c, suiteId: null } : c))
-    if (selected.value === target.id) selected.value = 'none'
+    if (selected.value === target.id) selectSuite('none')
   } catch (e) {
     console.error('removeSuite failed', e)
   } finally {
@@ -190,10 +247,10 @@ function onSaved(saved: TestCase) {
               ? 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
               : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60',
           ]"
-          @click="selected = 'all'"
+          @click="selectSuite('all')"
         >
           <span class="truncate">{{ $t('common.state.all') }}</span>
-          <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ cases.length }}</span>
+          <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ matched.length }}</span>
         </button>
         <button
           type="button"
@@ -203,7 +260,7 @@ function onSaved(saved: TestCase) {
               ? 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
               : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60',
           ]"
-          @click="selected = 'none'"
+          @click="selectSuite('none')"
         >
           <span class="truncate">{{ $t('testcase.suite.unsorted') }}</span>
           <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ unsortedCount }}</span>
@@ -230,7 +287,7 @@ function onSaved(saved: TestCase) {
                 ? 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
                 : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60',
             ]"
-            @click="selected = s.id"
+            @click="selectSuite(s.id)"
           >
             <span class="min-w-0 flex-1 truncate">{{ s.name }}</span>
             <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 group-hover:hidden dark:bg-slate-800 dark:text-slate-400">{{ suiteCount(s.id) }}</span>
@@ -283,10 +340,50 @@ function onSaved(saved: TestCase) {
 
     <!-- 케이스 테이블 -->
     <div class="flex min-w-0 flex-1 flex-col">
-      <div class="flex items-center justify-end border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 text-xs dark:border-slate-800">
+        <div class="relative min-w-[180px] flex-1 sm:max-w-xs">
+          <Search class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <input
+            v-model="searchText"
+            type="search"
+            :placeholder="$t('testcase.filter.searchPlaceholder')"
+            :aria-label="$t('testcase.filter.searchPlaceholder')"
+            class="w-full rounded-md border border-slate-200 py-1.5 pl-8 pr-2.5 text-sm focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-emerald-500/20"
+          />
+        </div>
+        <AppSelect
+          class="min-w-[7.5rem]"
+          :model-value="filter.priority"
+          :options="priorityOptions"
+          @update:model-value="(v) => patchFilter({ priority: v })"
+        />
+        <AppSelect
+          class="min-w-[8rem]"
+          :model-value="filter.origin"
+          :options="originOptions"
+          @update:model-value="(v) => patchFilter({ origin: v })"
+        />
+        <label class="flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap font-medium text-slate-500 dark:text-slate-400">
+          <input
+            type="checkbox"
+            :checked="filter.staleOnly"
+            class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
+            @change="patchFilter({ staleOnly: ($event.target as HTMLInputElement).checked })"
+          />
+          {{ $t('testcase.filter.staleOnly') }}
+        </label>
+        <span class="ml-auto whitespace-nowrap tabular-nums text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', filtered.length) }}</span>
+        <button
+          v-if="filtering"
+          type="button"
+          class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          @click="resetFilter"
+        >
+          <X class="h-3.5 w-3.5" /> {{ $t('testcase.filter.reset') }}
+        </button>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+          class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
           @click="openCreate"
         >
           <Plus class="h-3.5 w-3.5" /> {{ $t('testcase.list.newCase') }}
@@ -308,10 +405,10 @@ function onSaved(saved: TestCase) {
         <table class="w-full text-left">
           <thead>
             <tr class="border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50">
-              <th class="w-full px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colTitle') }}</th>
-              <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colSteps') }}</th>
-              <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colPriority') }}</th>
-              <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400 hidden lg:table-cell">{{ $t('testcase.list.colUpdatedAt') }}</th>
+              <SortableTh class="w-full" :label="$t('testcase.list.colTitle')" :active="filter.sort === 'title'" :dir="filter.dir" @sort="onSort('title')" />
+              <SortableTh :label="$t('testcase.list.colSteps')" :active="filter.sort === 'steps'" :dir="filter.dir" @sort="onSort('steps')" />
+              <SortableTh :label="$t('testcase.list.colPriority')" :active="filter.sort === 'priority'" :dir="filter.dir" @sort="onSort('priority')" />
+              <SortableTh class="hidden lg:table-cell" :label="$t('testcase.list.colUpdatedAt')" :active="filter.sort === 'updatedAt'" :dir="filter.dir" @sort="onSort('updatedAt')" />
               <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colActions') }}</th>
             </tr>
           </thead>
@@ -362,6 +459,15 @@ function onSaved(saved: TestCase) {
             <tr v-if="filtered.length === 0">
               <td colspan="5" class="px-5 py-14 text-center">
                 <ClipboardList class="mx-auto mb-2 h-7 w-7 text-slate-300 dark:text-slate-600" />
+                <template v-if="filtering">
+                  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.filter.noMatch') }}</p>
+                  <button
+                    type="button"
+                    class="mt-4 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                    @click="resetFilter"
+                  >{{ $t('testcase.filter.reset') }}</button>
+                </template>
+                <template v-else>
                 <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.empty') }}</p>
                 <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">{{ $t('testcase.list.emptyHint') }}</p>
                 <button
@@ -371,6 +477,7 @@ function onSaved(saved: TestCase) {
                 >
                   <Plus class="h-3.5 w-3.5" /> {{ $t('testcase.list.newCase') }}
                 </button>
+                </template>
               </td>
             </tr>
           </tbody>
