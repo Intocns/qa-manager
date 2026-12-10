@@ -132,6 +132,15 @@
         "cases": "Cases",
         "report": "Report"
       }
+    },
+    "duplicate": {
+      "button": "Duplicate",
+      "title": "Duplicate test run",
+      "description": "Creates a new run in the same update with every result, note, tester, linked QA and scenario detail copied as they are now. The new run starts open.",
+      "defaultName": "{name} (copy)",
+      "submit": "Duplicate",
+      "submitting": "Duplicating...",
+      "failed": "Could not duplicate the test run."
     }
   }
 }

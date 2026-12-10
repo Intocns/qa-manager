@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
@@ -247,6 +248,32 @@ async function toggleClosed() {
   }
 }
 
+/* ─── 런 복제 (결과까지 그대로) ─── */
+const duplicateOpen = ref(false)
+const duplicateName = ref('')
+const duplicating = ref(false)
+const duplicateError = ref<string | null>(null)
+function openDuplicate() {
+  if (!detail.value) return
+  duplicateName.value = t('testrun.duplicate.defaultName', { name: detail.value.run.name })
+  duplicateError.value = null
+  duplicateOpen.value = true
+}
+async function submitDuplicate() {
+  if (!detail.value || duplicating.value) return
+  duplicating.value = true
+  duplicateError.value = null
+  try {
+    const copy = await testingApi.duplicateRun(detail.value.run.id, duplicateName.value.trim())
+    duplicateOpen.value = false
+    await router.push(`/run/${copy.run.id}`)
+  } catch (e: any) {
+    duplicateError.value = e?.data?.message ?? t('testrun.duplicate.failed')
+  } finally {
+    duplicating.value = false
+  }
+}
+
 /* ─── FAIL 케이스 → QA 항목 생성 ─── */
 const qaOpen = ref(false)
 const qaOpening = ref(false)
@@ -376,6 +403,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               :title="$t(`testrun.metric.${k}Hint`)"
               class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
             >{{ $t(`testrun.metric.${k}`) }} <b class="tabular-nums text-slate-700 dark:text-slate-200">{{ metrics[k] }}%</b></span>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+              @click="openDuplicate"
+            >
+              <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
+            </button>
             <button
               type="button"
               :disabled="closing"
@@ -668,6 +702,37 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         @close="qaOpen = false"
         @created="onQaCreated"
       />
+
+      <!-- 런 복제 -->
+      <AppDialog :open="duplicateOpen" :title="$t('testrun.duplicate.title')" max-width="max-w-md" @close="duplicateOpen = false">
+        <form id="duplicate-run-form" class="space-y-3" @submit.prevent="submitDuplicate">
+          <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('testrun.duplicate.description') }}</p>
+          <label class="block">
+            <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
+            <input
+              v-model="duplicateName"
+              type="text"
+              required
+              maxlength="150"
+              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </label>
+          <p v-if="duplicateError" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ duplicateError }}</p>
+        </form>
+        <template #footer>
+          <button
+            type="button"
+            class="rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            @click="duplicateOpen = false"
+          >{{ $t('common.actions.cancel') }}</button>
+          <button
+            type="submit"
+            form="duplicate-run-form"
+            :disabled="duplicating || duplicateName.trim() === ''"
+            class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >{{ duplicating ? $t('testrun.duplicate.submitting') : $t('testrun.duplicate.submit') }}</button>
+        </template>
+      </AppDialog>
 
       <!-- 스텝 참고 이미지 확대 보기 -->
       <ImageLightbox :src="stepLightboxSrc" @close="stepLightboxSrc = null" />

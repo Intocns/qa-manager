@@ -59,6 +59,9 @@ export function useTesting() {
     createRun: (updateId: number, body: { name: string; caseIds: number[]; platforms?: TestPlatform[] }) =>
       api<TestRunDetail>(`/api/updates/${updateId}/test-runs`, { method: 'POST', body }),
     getRun: (id: number) => api<TestRunDetail>(`/api/test-runs/${id}`),
+    /** 결과까지 그대로 복제한 새 런 (같은 업데이트, 열린 상태). 이름을 비우면 「원본 이름 (복제)」 */
+    duplicateRun: (id: number, name?: string) =>
+      api<TestRunDetail>(`/api/test-runs/${id}/duplicate`, { method: 'POST', body: { name } }),
     updateRun: (id: number, body: { closed: boolean }) =>
       api<TestRun>(`/api/test-runs/${id}`, { method: 'PATCH', body }),
     removeRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),

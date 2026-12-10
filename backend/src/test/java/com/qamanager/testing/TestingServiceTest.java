@@ -130,6 +130,38 @@ class TestingServiceTest {
     }
 
     @Test
+    void 런_복제는_결과와_시나리오_정보까지_그대로_새_런에_옮긴다() {
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
+        TestRunCase item = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 11L);
+        item.recordResult("FAIL", "버튼 안 보임", 55L, 8L);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(rs));
+        when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
+        when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(item));
+        when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차 (복제)"), 200L)));
+
+        service.duplicateRun(100L, " ");
+
+        org.mockito.ArgumentCaptor<TestRun> runCaptor = org.mockito.ArgumentCaptor.forClass(TestRun.class);
+        org.mockito.Mockito.verify(runRepository).save(runCaptor.capture());
+        assertThat(runCaptor.getValue().getName()).isEqualTo("1차 (복제)");
+        assertThat(runCaptor.getValue().getUpdateId()).isEqualTo(5L);
+        assertThat(runCaptor.getValue().getClosedAt()).isNull();
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        TestRunCase copy = runCasesCaptor.getValue().get(0);
+        assertThat(copy.getRunId()).isEqualTo(200L);
+        assertThat(copy.getRunSuiteId()).isEqualTo(70L);
+        assertThat(copy.getResult()).isEqualTo("FAIL");
+        assertThat(copy.getNote()).isEqualTo("버튼 안 보임");
+        assertThat(copy.getQaItemId()).isEqualTo(55L);
+        assertThat(copy.getExecutedBy()).isEqualTo(8L);
+
+        when(runRepository.findById(999L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.duplicateRun(999L, null)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
     void 런_시나리오_수정은_상태와_결과_값을_검증한다() {
         TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));

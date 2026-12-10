@@ -5,17 +5,14 @@ import com.qamanager.qa.item.QaItem;
 import com.qamanager.qa.item.QaItemImage;
 import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.testing.TestRun;
-import com.qamanager.testing.TestRunCase;
+import com.qamanager.testing.TestRunCopier;
 import com.qamanager.testing.TestRunCaseRepository;
 import com.qamanager.testing.TestRunRepository;
-import com.qamanager.testing.TestRunSuite;
 import com.qamanager.testing.TestRunSuiteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -78,18 +75,8 @@ public class UpdateDuplicateService {
     private void copyRuns(Long sourceId, Long targetId, boolean keepResults, Map<Long, Long> qaIdMap) {
         for (TestRun src : runRepository.findByUpdateIdOrderByIdAsc(sourceId)) {
             TestRun run = runRepository.save(TestRun.copyOf(src, targetId, keepResults));
-            Map<Long, Long> runSuiteIdMap = new HashMap<>();
-            for (TestRunSuite s : runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(src.getId())) {
-                runSuiteIdMap.put(s.getId(), runSuiteRepository.save(TestRunSuite.copyOf(s, run.getId(), keepResults)).getId());
-            }
-            List<TestRunCase> items = new ArrayList<>();
-            for (TestRunCase c : runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(src.getId())) {
-                // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
-                Long qaItemId = c.getQaItemId() == null ? null : qaIdMap.getOrDefault(c.getQaItemId(), c.getQaItemId());
-                Long runSuiteId = c.getRunSuiteId() == null ? null : runSuiteIdMap.get(c.getRunSuiteId());
-                items.add(TestRunCase.copyOf(c, run.getId(), runSuiteId, keepResults, qaItemId));
-            }
-            runCaseRepository.saveAll(items);
+            // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
+            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap);
         }
     }
 }

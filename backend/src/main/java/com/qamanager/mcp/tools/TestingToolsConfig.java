@@ -466,6 +466,17 @@ public class TestingToolsConfig {
     }
 
     @Bean
+    McpTool duplicateTestRunTool() {
+        return new FunctionalTool("duplicate_test_run", SCOPE_WRITE,
+                "테스트 런을 같은 업데이트에 그대로 복제한다. 실행 항목의 결과·메모·테스터·연결 QA 와 회차별 시나리오 정보까지 "
+                        + "지금 상태 그대로 복사되고, 복제본은 진행 중(열림) 상태로 시작한다. name 을 비우면 「원본 이름 (복제)」.",
+                object(List.of("runId"),
+                        "runId", integer("복제할 테스트 런 id"),
+                        "name", string("복제본 이름", NAME_MAX)),
+                (args, memberId) -> testing.duplicateRun(args.requireLong("runId"), args.optString("name", NAME_MAX)));
+    }
+
+    @Bean
     McpTool deleteTestRunTool() {
         return new FunctionalTool("delete_test_run", SCOPE_WRITE,
                 "테스트 런 하나를 지운다. 되돌릴 수 없다. 런의 실행 항목·결과·회차별 시나리오 정보가 모두 함께 지워진다"

@@ -302,6 +302,20 @@ public class TestingService {
         return toRunResponse(run, statsOf(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)));
     }
 
+    /**
+     * 런을 같은 업데이트에 그대로 복제한다 — 실행 항목·결과·메모·테스터·연결 QA, 회차별 시나리오 정보까지.
+     * 복제본은 진행 중(열림) 상태로 시작한다.
+     */
+    @Transactional
+    public TestingDto.RunDetailResponse duplicateRun(Long runId, String name) {
+        TestRun src = findRun(runId);
+        String copyName = name == null || name.isBlank() ? src.getName() + " (복제)" : name.trim();
+        if (copyName.length() > 150) copyName = copyName.substring(0, 150);
+        TestRun run = runRepository.save(new TestRun(src.getUpdateId(), copyName));
+        TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), true, Map.of());
+        return getRunDetail(run.getId());
+    }
+
     @Transactional
     public void deleteRun(Long runId) {
         runRepository.delete(findRun(runId)); // 없으면 404. 실행 항목·런 시나리오는 DB CASCADE 로 함께 삭제
