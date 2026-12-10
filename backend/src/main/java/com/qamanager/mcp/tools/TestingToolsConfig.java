@@ -9,6 +9,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -53,6 +55,9 @@ public class TestingToolsConfig {
     static final List<String> PLATFORMS = List.of("PC", "ANDROID", "IOS");
     /** NT: 테스트 불가(환경 미비·Spec Out), NA: 미구현·플랫폼 미지원 */
     static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP", "NT", "NA");
+    /** 회차별 시나리오 상태 · 결과 */
+    static final List<String> RUN_SUITE_STATUSES = List.of("NOT_STARTED", "IN_PROGRESS", "RETEST", "DONE");
+    static final List<String> RUN_SUITE_RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "NT");
 
     private final TestingService testing;
     private final ProjectUpdateService updates;
@@ -120,6 +125,54 @@ public class TestingToolsConfig {
                                 args.optString("requirementId", FIELD_MAX),
                                 args.optString("expectedResult", TEXT_MAX),
                                 args.optStringList("platforms", PLATFORMS))));
+    }
+
+    @Bean
+    McpTool updateTestSuiteTool() {
+        return new FunctionalTool("update_test_suite", SCOPE_WRITE,
+                "테스트 스위트(시나리오) 하나를 고친다. 보낸 항목만 바뀐다. 이름을 뺀 항목은 빈 문자열(\"\")을 보내면 지운다. "
+                        + "platforms 는 보낸 목록으로 통째로 바뀌고, 빈 배열이면 지운다. suiteId 는 list_test_suites 로 찾는다.",
+                object(List.of("suiteId"),
+                        "suiteId", integer("스위트 id"),
+                        "name", string("스위트 이름(시나리오 제목)", SUITE_NAME_MAX),
+                        "code", string("시나리오 ID", CODE_MAX),
+                        "category", string("대분류", FIELD_MAX),
+                        "categoryMid", string("중분류", FIELD_MAX),
+                        "screenId", string("화면 ID", FIELD_MAX),
+                        "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "expectedResult", string("시나리오 예상결과", TEXT_MAX),
+                        "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
+                (args, memberId) -> {
+                    TestingDto.SuiteUpdateRequest req = new TestingDto.SuiteUpdateRequest(
+                            args.optString("name", SUITE_NAME_MAX), null,
+                            clearable(args, "code", CODE_MAX),
+                            clearable(args, "category", FIELD_MAX),
+                            clearable(args, "categoryMid", FIELD_MAX),
+                            clearable(args, "screenId", FIELD_MAX),
+                            clearable(args, "requirementId", FIELD_MAX),
+                            clearable(args, "expectedResult", TEXT_MAX),
+                            args.has("platforms") ? args.optStringList("platforms", PLATFORMS) : null);
+                    if (req.name() == null && req.code() == null && req.category() == null && req.categoryMid() == null
+                            && req.screenId() == null && req.requirementId() == null && req.expectedResult() == null
+                            && req.platforms() == null) {
+                        throw new McpToolException("바꿀 항목이 없습니다. name, code, category, categoryMid, screenId, "
+                                + "requirementId, expectedResult, platforms 중 하나 이상을 보내세요.");
+                    }
+                    return testing.updateSuite(args.requireLong("suiteId"), req);
+                });
+    }
+
+    @Bean
+    McpTool deleteTestSuiteTool() {
+        return new FunctionalTool("delete_test_suite", SCOPE_WRITE,
+                "테스트 스위트를 지운다. 되돌릴 수 없다. 소속 케이스는 지워지지 않고 미분류로 옮겨진다. "
+                        + "이미 만든 테스트 런의 기록은 그대로 남는다. 사용자가 지우라고 한 스위트에만 쓴다.",
+                object(List.of("suiteId"), "suiteId", integer("스위트 id")),
+                (args, memberId) -> {
+                    Long suiteId = args.requireLong("suiteId");
+                    testing.deleteSuite(suiteId);
+                    return Map.of("deleted", true, "suiteId", suiteId);
+                });
     }
 
     @Bean
@@ -208,7 +261,8 @@ public class TestingToolsConfig {
     @Bean
     McpTool updateTestCaseTool() {
         return new FunctionalTool("update_test_case", SCOPE_WRITE,
-                "테스트 케이스 하나를 고친다. 보낸 항목만 바뀐다. steps 를 보내면 스텝 전체가 그 내용으로 바뀌고, "
+                "테스트 케이스 하나를 고친다. 보낸 항목만 바뀐다. code·categoryMid·categorySub·screenId·requirementId·testData 는 "
+                        + "빈 문자열(\"\")을 보내면 지운다. steps 를 보내면 스텝 전체가 그 내용으로 바뀌고, "
                         + "화면에서 스텝에 붙인 참고 이미지는 사라진다. caseId 는 list_test_cases 로 찾는다.",
                 object(List.of("caseId"),
                         "caseId", integer("테스트 케이스 id"),
@@ -235,12 +289,12 @@ public class TestingToolsConfig {
                             args.optString("precondition", TEXT_MAX),
                             steps,
                             args.optOneOf("priority", PRIORITIES),
-                            args.optString("code", CODE_MAX),
-                            args.optString("categoryMid", FIELD_MAX),
-                            args.optString("categorySub", FIELD_MAX),
-                            args.optString("screenId", FIELD_MAX),
-                            args.optString("requirementId", FIELD_MAX),
-                            args.optString("testData", TEXT_MAX));
+                            clearable(args, "code", CODE_MAX),
+                            clearable(args, "categoryMid", FIELD_MAX),
+                            clearable(args, "categorySub", FIELD_MAX),
+                            clearable(args, "screenId", FIELD_MAX),
+                            clearable(args, "requirementId", FIELD_MAX),
+                            clearable(args, "testData", TEXT_MAX));
                     if (req.suiteId() == null && req.title() == null && req.precondition() == null
                             && req.steps() == null && req.priority() == null && req.code() == null
                             && req.categoryMid() == null && req.categorySub() == null && req.screenId() == null
@@ -250,6 +304,25 @@ public class TestingToolsConfig {
                     }
                     return testing.updateCase(caseId, req);
                 });
+    }
+
+    @Bean
+    McpTool deleteTestCaseTool() {
+        return new FunctionalTool("delete_test_case", SCOPE_WRITE,
+                "테스트 케이스 하나를 지운다. 되돌릴 수 없다. 이미 만든 테스트 런의 실행 항목은 당시 내용 그대로 남는다. "
+                        + "사용자가 지우라고 한 케이스에만 쓴다. caseId 는 list_test_cases 로 찾는다.",
+                object(List.of("caseId"), "caseId", integer("테스트 케이스 id")),
+                (args, memberId) -> {
+                    Long caseId = args.requireLong("caseId");
+                    testing.deleteCase(caseId);
+                    return Map.of("deleted", true, "caseId", caseId);
+                });
+    }
+
+    /** 보내지 않았으면 null(유지), 빈 문자열이면 ""(지움), 그 밖엔 다듬은 값 */
+    private static String clearable(McpToolArgs args, String key, int maxLen) {
+        String value = args.optString(key, maxLen);
+        return value == null && args.has(key) ? "" : value;
     }
 
     /* ─────────────── 플로우 ─────────────── */
@@ -403,6 +476,66 @@ public class TestingToolsConfig {
                     }
                     return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId), memberId);
                 });
+    }
+
+    @Bean
+    McpTool updateTestRunSuiteTool() {
+        return new FunctionalTool("update_test_run_suite", SCOPE_WRITE,
+                "테스트 런의 회차별 시나리오 정보(담당자·확인자·상태·결과·날짜·비고)를 고친다. 보낸 항목만 바뀐다. "
+                        + "runSuiteId 는 get_test_run 의 suites[].id, 멤버 id 는 list_members 로 찾는다. "
+                        + "멤버 id 에 0 을 보내면 지정을 풀고, note·날짜에 빈 문자열(\"\")을 보내면 지운다.",
+                object(List.of("runSuiteId"),
+                        "runSuiteId", integer("런 시나리오 id"),
+                        "ownerMainId", integer("담당자(정) 멤버 id"),
+                        "ownerSubId", integer("담당자(부) 멤버 id"),
+                        "reviewerId", integer("확인자 멤버 id"),
+                        "status", oneOf("상태", RUN_SUITE_STATUSES),
+                        "result", oneOf("시나리오 결과 — 연결 TC가 모두 끝난 뒤 확인자가 정한다", RUN_SUITE_RESULTS),
+                        "note", string("비고(결함별 요약)", NOTE_MAX),
+                        "startedAt", string("테스트 수행일 YYYY-MM-DD", 10),
+                        "completedAt", string("테스트 완료일 YYYY-MM-DD", 10),
+                        "reviewedAt", string("확인일 YYYY-MM-DD", 10)),
+                (args, memberId) -> {
+                    Long id = args.requireLong("runSuiteId");
+                    List<String> keys = List.of("ownerMainId", "ownerSubId", "reviewerId", "status", "result", "note",
+                            "startedAt", "completedAt", "reviewedAt");
+                    if (keys.stream().noneMatch(args::has)) {
+                        throw new McpToolException("바꿀 항목이 없습니다. " + String.join(", ", keys) + " 중 하나 이상을 보내세요.");
+                    }
+                    TestingDto.RunSuiteResponse cur = testing.getRunSuite(id);
+                    String status = args.optOneOf("status", RUN_SUITE_STATUSES);
+                    String result = args.optOneOf("result", RUN_SUITE_RESULTS);
+                    String note = clearable(args, "note", NOTE_MAX);
+                    return testing.updateRunSuite(id, new TestingDto.RunSuiteUpdateRequest(
+                            member(args, "ownerMainId", cur.ownerMainId()),
+                            member(args, "ownerSubId", cur.ownerSubId()),
+                            member(args, "reviewerId", cur.reviewerId()),
+                            status != null ? status : cur.status(),
+                            result != null ? result : cur.result(),
+                            note == null ? cur.note() : note.isEmpty() ? null : note,
+                            date(args, "startedAt", cur.startedAt()),
+                            date(args, "completedAt", cur.completedAt()),
+                            date(args, "reviewedAt", cur.reviewedAt())));
+                });
+    }
+
+    /** 보내지 않았으면 지금 값, 0 이면 지정 해제 */
+    private static Long member(McpToolArgs args, String key, Long current) {
+        if (!args.has(key)) return current;
+        Long id = args.optLong(key);
+        return id == null || id == 0 ? null : id;
+    }
+
+    /** 보내지 않았으면 지금 값, 빈 문자열이면 지움, 그 밖엔 YYYY-MM-DD */
+    private static LocalDate date(McpToolArgs args, String key, LocalDate current) {
+        if (!args.has(key)) return current;
+        String value = args.optString(key, 10);
+        if (value == null) return null;
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new McpToolException(key + " 은(는) YYYY-MM-DD 형식이어야 합니다.");
+        }
     }
 
     @Bean

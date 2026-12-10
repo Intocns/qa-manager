@@ -147,6 +147,52 @@ class TestingToolsTest {
     }
 
     @Test
+    void update_test_suite_는_보낸_항목만_넘기고_빈_문자열은_지움으로_보낸다() {
+        config.updateTestSuiteTool().call(args("suiteId", 3, "code", "스캔-진입-009", "category", ""), ME);
+        ArgumentCaptor<TestingDto.SuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.SuiteUpdateRequest.class);
+        verify(testing).updateSuite(eq(3L), captor.capture());
+        assertThat(captor.getValue().code()).isEqualTo("스캔-진입-009");
+        assertThat(captor.getValue().category()).isEmpty();
+        assertThat(captor.getValue().name()).isNull();
+        assertThat(captor.getValue().platforms()).isNull(); // 안 보냈으면 유지
+
+        assertThatThrownBy(() -> config.updateTestSuiteTool().call(args("suiteId", 3), ME))
+                .isInstanceOf(McpToolException.class).hasMessageContaining("바꿀 항목이 없습니다");
+    }
+
+    @Test
+    void delete_도구는_서비스_삭제를_부른다() {
+        assertThat(config.deleteTestSuiteTool().call(args("suiteId", 3), ME)).isEqualTo(Map.of("deleted", true, "suiteId", 3L));
+        verify(testing).deleteSuite(3L);
+        config.deleteTestCaseTool().call(args("caseId", 9), ME);
+        verify(testing).deleteCase(9L);
+    }
+
+    @Test
+    void update_test_run_suite_는_안_보낸_항목을_지금_값으로_채운다() {
+        when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null,
+                11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null));
+
+        config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "status", "DONE", "ownerSubId", 0,
+                "note", "", "completedAt", "2027-01-05"), ME);
+
+        ArgumentCaptor<TestingDto.RunSuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunSuiteUpdateRequest.class);
+        verify(testing).updateRunSuite(eq(4L), captor.capture());
+        TestingDto.RunSuiteUpdateRequest r = captor.getValue();
+        assertThat(r.ownerMainId()).isEqualTo(11L);
+        assertThat(r.ownerSubId()).isNull();
+        assertThat(r.reviewerId()).isEqualTo(13L);
+        assertThat(r.status()).isEqualTo("DONE");
+        assertThat(r.result()).isEqualTo("PENDING");
+        assertThat(r.note()).isNull();
+        assertThat(r.startedAt()).isEqualTo(java.time.LocalDate.of(2027, 1, 2));
+        assertThat(r.completedAt()).isEqualTo(java.time.LocalDate.of(2027, 1, 5));
+
+        assertThatThrownBy(() -> config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "startedAt", "1월 2일"), ME))
+                .isInstanceOf(McpToolException.class).hasMessageContaining("YYYY-MM-DD");
+    }
+
+    @Test
     void create_test_cases_는_하나라도_틀리면_어느_케이스인지_알리고_등록하지_않는다() {
         assertThatThrownBy(() -> config.createTestCasesTool().call(args("projectId", 1, "cases", List.of(
                 Map.of("title", "정상", "steps", List.of(step("a", "b"))),

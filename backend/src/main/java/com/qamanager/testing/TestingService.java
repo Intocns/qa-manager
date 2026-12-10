@@ -83,7 +83,8 @@ public class TestingService {
     @Transactional
     public void deleteSuite(Long id) {
         // 소속 케이스는 DB FK(ON DELETE SET NULL)로 미분류 처리된다.
-        suiteRepository.deleteById(id);
+        suiteRepository.delete(suiteRepository.findById(id)
+            .orElseThrow(() -> ApiException.notFound("테스트 스위트를 찾을 수 없습니다.")));
     }
 
     /* ─────────────── Case ─────────────── */
@@ -127,7 +128,9 @@ public class TestingService {
 
     @Transactional
     public void deleteCase(Long id) {
-        caseRepository.deleteById(id);
+        // 이미 만든 런의 실행 항목은 스냅샷이라 남는다.
+        caseRepository.delete(caseRepository.findById(id)
+            .orElseThrow(() -> ApiException.notFound("테스트 케이스를 찾을 수 없습니다.")));
     }
 
     /* ─────────────── Flow ─────────────── */
@@ -245,6 +248,11 @@ public class TestingService {
         if (req.result() != null) validateEnum(TestRunCase.Result.class, req.result(), "결과 값");
         c.recordResult(req.result(), req.note(), req.qaItemId(), memberId);
         return toRunCaseResponse(c);
+    }
+
+    public TestingDto.RunSuiteResponse getRunSuite(Long id) {
+        return TestingDto.RunSuiteResponse.from(runSuiteRepository.findById(id)
+            .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다.")));
     }
 
     @Transactional
