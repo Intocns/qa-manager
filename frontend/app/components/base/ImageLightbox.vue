@@ -220,7 +220,7 @@ function onBackdrop(e: MouseEvent) {
         @click.stop
       />
 
-      <p class="absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] text-white/60">
+      <p class="absolute bottom-3 left-1/2 -translate-x-1/2 text-2xs text-white/60">
         {{ $t('qa.lightbox.help') }}
       </p>
     </div>

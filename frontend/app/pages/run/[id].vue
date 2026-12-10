@@ -327,7 +327,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <button
                   type="button"
                   :class="[
-                    'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+                    'rounded-full px-2 py-0.5 text-2xs font-medium transition-colors',
                     platformFilter === 'all'
                       ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
@@ -339,7 +339,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   :key="p"
                   type="button"
                   :class="[
-                    'rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+                    'rounded-full px-2 py-0.5 text-2xs font-medium transition-colors',
                     platformFilter === p
                       ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
@@ -367,7 +367,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   >{{ c.title }}</span>
                   <span
                     v-if="c.platform"
-                    class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                    class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-3xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                   >{{ PLATFORM_LABELS[c.platform] ?? c.platform }}</span>
                 </button>
               </li>

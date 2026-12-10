@@ -81,6 +81,12 @@ public class QaItemController {
 
     @GetMapping("/{id}/history")
     public List<QaDto.HistoryResponse> history(@PathVariable Long id) {
-        return qaService.history(id);
+        return qaService.history(id, CurrentUser.getIdOrThrow());
+    }
+
+    /** 본인이 한 변경 이력 한 건을 되돌린다. 원래 이력은 지우지 않고 '되돌림'으로 표시된다. */
+    @PostMapping("/{id}/history/{historyId}/revert")
+    public QaDto.Response revertHistory(@PathVariable Long id, @PathVariable Long historyId) {
+        return qaService.revert(id, historyId, CurrentUser.getIdOrThrow());
     }
 }

@@ -7,7 +7,11 @@ export interface QaFilterState {
   statuses?: string[]
   priority: string
   projectId: string
+  /** 여러 프로젝트 동시 선택 (상세 사이드바). 비어 있거나 없으면 무시한다. projectId 와 함께 쓰면 둘 다 만족해야 한다. */
+  projectIds?: string[]
   updateId: string
+  /** 여러 업데이트 동시 선택 (상세 사이드바). 비어 있거나 없으면 무시한다. updateId 와 함께 쓰면 둘 다 만족해야 한다. */
+  updateIds?: string[]
   testerId: number | null
   assigneeId: number | null
   mineOnly: boolean
@@ -48,7 +52,11 @@ export function applyQaFilter(
     if (f.projectId !== 'all' && updateToProject) {
       if (String(updateToProject.get(item.updateId) ?? '') !== f.projectId) return false
     }
+    if (f.projectIds?.length && updateToProject) {
+      if (!f.projectIds.includes(String(updateToProject.get(item.updateId) ?? ''))) return false
+    }
     if (f.updateId !== 'all' && String(item.updateId) !== f.updateId) return false
+    if (f.updateIds?.length && !f.updateIds.includes(String(item.updateId))) return false
 
     if (f.testerId != null && item.tester?.id !== f.testerId) return false
     if (f.assigneeId != null

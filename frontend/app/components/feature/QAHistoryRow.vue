@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { History } from '@lucide/vue'
+import { History, Undo2 } from '@lucide/vue'
 import type { QaHistoryEntry } from '~/types/api'
 import { timeAgo } from '~/utils/format'
 
 /** 코멘트 타임라인 사이에 끼는 변경 이력 한 줄. 코멘트보다 눈에 덜 띄게 작게 그린다. */
-defineProps<{ entry: QaHistoryEntry }>()
+defineProps<{
+  entry: QaHistoryEntry
+  /** 되돌리기 요청 중인 이력 id. 그동안 버튼을 막는다. */
+  revertingId?: number | null
+}>()
+defineEmits<{ revert: [entry: QaHistoryEntry] }>()
 
 const { t } = useI18n()
 
@@ -38,7 +43,8 @@ function displayValue(field: string, value: string | null | undefined): string {
 </script>
 
 <template>
-  <div class="flex items-start gap-3 text-xs text-slate-500 dark:text-slate-400">
+  <!-- 되돌린 이력은 지우지 않고 흐리게 남긴다 -->
+  <div class="flex items-start gap-3 text-xs text-slate-500 dark:text-slate-400" :class="{ 'opacity-50': entry.revertedAt }">
     <!-- 코멘트 아바타(w-8) 열에 맞춘 아이콘 -->
     <div class="flex w-8 shrink-0 justify-center pt-0.5">
       <span class="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
@@ -72,6 +78,21 @@ function displayValue(field: string, value: string | null | undefined): string {
         {{ $t('qa.history.changedTo') }}
       </template>
       <span class="ml-1.5 whitespace-nowrap text-slate-400 dark:text-slate-500">{{ timeAgo(entry.changedAt) }}</span>
+      <span
+        v-if="entry.revertedAt"
+        class="ml-1.5 whitespace-nowrap rounded bg-slate-100 px-1 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+        :title="timeAgo(entry.revertedAt)"
+      >{{ $t('qa.history.reverted') }}</span>
+      <button
+        v-else-if="entry.canRevert"
+        type="button"
+        :disabled="revertingId != null"
+        class="ml-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 py-0.5 align-bottom font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        @click="$emit('revert', entry)"
+      >
+        <Undo2 class="h-3 w-3" :class="{ 'animate-pulse': revertingId === entry.id }" />
+        {{ $t('qa.history.revert') }}
+      </button>
     </div>
   </div>
 </template>

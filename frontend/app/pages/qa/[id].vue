@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
 import QAInfoPanel from '~/components/feature/QAInfoPanel.vue'
 import QACommentSection from '~/components/feature/QACommentSection.vue'
 import QANavSidebar from '~/components/feature/QANavSidebar.vue'
@@ -10,7 +10,7 @@ import type { Member, Project, ProjectUpdate, QaComment, QaHistoryEntry, QaItem 
 // 고정 key: 항목 간 이동(/qa/1 → /qa/2)에서 페이지를 리마운트하지 않고 재사용한다.
 // (Nuxt 기본 key 는 파라미터 치환 경로라 이동마다 리마운트 → 사이드바 스크롤/목록이 초기화됨.
 //  아래 watch(qaId) + '최초 1회만 로드' 가드가 재사용 전제의 갱신 로직.)
-definePageMeta({ key: 'qa-detail' })
+definePageMeta({ key: 'qa-detail', wide: true })
 
 const route = useRoute()
 const router = useRouter()
@@ -34,6 +34,8 @@ onBeforeUnmount(() => {
   sidebar.activeProjectId = null
 })
 const history = ref<QaHistoryEntry[]>([])
+/** 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않은 상태 — 본문 대신 안내를 보인다 */
+const noneSelected = ref<'project' | 'update' | null>(null)
 const comments = ref<QaComment[]>([])
 const members = ref<Member[]>([])
 const loading = ref(true)
@@ -232,6 +234,21 @@ async function onUpdated(next: QaItem) {
   allItems.value = allItems.value.map((q) => (q.id === next.id ? next : q))
 }
 
+/* ─── 변경 이력 되돌리기: 되돌릴 수 있는지는 서버가 이력마다 canRevert 로 알려준다 ─── */
+const { alertDialog } = useAppDialog()
+const revertingId = ref<number | null>(null)
+async function onRevert(h: QaHistoryEntry) {
+  if (!h.canRevert || revertingId.value != null) return
+  revertingId.value = h.id
+  try {
+    await onUpdated(await qaApi.revertHistory(qaId.value, h.id))
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('qa.history.revertFailed') })
+  } finally {
+    revertingId.value = null
+  }
+}
+
 function onRemoved() {
   allItems.value = allItems.value.filter((q) => q.id !== qaId.value)
   router.push('/')
@@ -258,7 +275,7 @@ function goNext() {
 </script>
 
 <template>
-  <section>
+  <section class="text-bump">
     <div class="mb-3 flex items-center justify-between">
       <button class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100" type="button" @click="router.back()">
         <ArrowLeft class="h-3.5 w-3.5" /> {{ $t('qa.detail.back') }}
@@ -308,6 +325,7 @@ function goNext() {
               :refreshing="sideRefreshing"
               @update:order="navIds = $event"
               @update:scope="onSideScope"
+              @update:none-selected="noneSelected = $event"
               @refresh="refreshSidebar"
             />
           </div>
@@ -322,7 +340,7 @@ function goNext() {
         @click="leftOpen = true"
       >
         <ChevronRight class="h-3.5 w-3.5" />
-        <span class="text-[10px] [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
+        <span class="text-3xs [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
       </button>
 
       <div class="min-w-0 flex-1">
@@ -373,8 +391,17 @@ function goNext() {
     </div>
     <div v-else-if="error" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</div>
     <template v-else-if="item">
+      <!-- 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않았을 때 -->
+      <div
+        v-if="noneSelected"
+        class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-900"
+      >
+        <ListFilter class="mb-3 h-6 w-6 text-slate-300 dark:text-slate-600" />
+        <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedTitle' : 'qa.detail.noUpdateSelectedTitle') }}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedDesc' : 'qa.detail.noUpdateSelectedDesc') }}</p>
+      </div>
       <!-- 변경 이력은 코멘트 타임라인에 섞여 있어 별도 패널이 없다 — 본문이 남는 폭을 모두 쓴다. -->
-      <div class="space-y-6">
+      <div v-else class="space-y-6">
           <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="newQaOpen = true" />
           <QACommentSection
             :qa-item-id="item.id"
@@ -382,7 +409,9 @@ function goNext() {
             :members="members"
             :qa-items="allItems"
             :history="history"
+            :reverting-id="revertingId"
             @refreshed="comments = $event"
+            @revert="onRevert"
           />
       </div>
 

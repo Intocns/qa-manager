@@ -56,12 +56,12 @@ function chips(s: TestRunStats) {
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">{{ r.name }}</span>
           <span
             v-if="r.closedAt"
-            class="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+            class="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-0.5 text-3xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
           >{{ $t('testrun.summary.closedBadge') }}</span>
           <span
             v-for="c in chips(r.stats)"
             :key="c.key"
-            :class="['shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium', c.cls]"
+            :class="['shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-3xs font-medium', c.cls]"
           >{{ $t('testrun.result.' + c.key) }} {{ c.count }}</span>
           <span
             class="flex shrink-0 items-center gap-1.5"
@@ -70,7 +70,7 @@ function chips(s: TestRunStats) {
             <span class="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <span class="block h-full rounded-full bg-emerald-500 dark:bg-emerald-400" :style="{ width: percent(r.stats) + '%' }" />
             </span>
-            <span class="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">{{ executed(r.stats) }}/{{ r.stats.total }}</span>
+            <span class="text-3xs tabular-nums text-slate-400 dark:text-slate-500">{{ executed(r.stats) }}/{{ r.stats.total }}</span>
           </span>
         </NuxtLink>
       </li>

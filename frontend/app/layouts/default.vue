@@ -76,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <div class="flex min-w-0 flex-1 flex-col">
       <!-- 모바일 상단 바 -->
-      <header class="sticky top-0 z-30 flex h-[53px] items-center gap-2 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900 md:hidden">
+      <header class="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900 md:hidden">
         <button
           type="button"
           class="flex h-9 w-9 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -97,12 +97,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <Bell class="h-4 w-4" />
           <span
             v-if="notifs.unreadCount > 0"
-            class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-medium text-white"
+            class="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
           >{{ notifs.unreadCount }}</span>
         </NuxtLink>
       </header>
 
-      <main :class="route.meta.fullBleed ? 'flex min-h-0 flex-1 flex-col' : 'mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-6'">
+      <main :class="route.meta.fullBleed ? 'flex min-h-0 flex-1 flex-col' : (route.meta.wide ? 'w-full flex-1 px-4 py-6 md:px-6 xl:px-20' : 'mx-auto w-full max-w-content flex-1 px-4 py-6 md:px-6')">
         <slot />
       </main>
     </div>

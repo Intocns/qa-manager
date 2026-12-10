@@ -161,7 +161,7 @@ const primaryCls = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-l
                     <span v-if="check.byType[tp].orphan">{{ $t('shell.settings.searchIndex.orphan', { n: check.byType[tp].orphan }) }}</span>
                     <span v-if="check.byType[tp].stale">{{ $t('shell.settings.searchIndex.stale', { n: check.byType[tp].stale }) }}</span>
                   </span>
-                  <p v-if="check.byType[tp].sampleMissing.length + check.byType[tp].sampleOrphan.length + check.byType[tp].sampleStale.length > 0" class="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                  <p v-if="check.byType[tp].sampleMissing.length + check.byType[tp].sampleOrphan.length + check.byType[tp].sampleStale.length > 0" class="mt-0.5 text-2xs text-slate-400 dark:text-slate-500">
                     id: {{ [...check.byType[tp].sampleMissing, ...check.byType[tp].sampleStale, ...check.byType[tp].sampleOrphan].slice(0, 10).join(', ') }}
                   </p>
                 </template>

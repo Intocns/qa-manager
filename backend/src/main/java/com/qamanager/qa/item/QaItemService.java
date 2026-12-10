@@ -17,6 +17,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -194,13 +195,21 @@ public class QaItemService {
     public QaDto.Response update(Long id, QaDto.UpdateRequest req, Long currentMemberId) {
         QaItem q = findOrThrow(id);
         TeamMember changedBy = memberRepository.findByIdAndDeletedAtIsNull(currentMemberId).orElse(null);
+        List<QaHistory> diffs = applyChanges(q, req, changedBy, currentMemberId);
+        if (!diffs.isEmpty()) historyRepository.saveAll(diffs);
+        return QaDto.Response.from(q, githubIssueOf(id));
+    }
+
+    /** req 의 변경을 q 에 적용하고(알림 이벤트 포함) 이력 목록을 돌려준다. 이력 저장은 호출자가 정한다. */
+    private List<QaHistory> applyChanges(QaItem q, QaDto.UpdateRequest req, TeamMember changedBy, Long currentMemberId) {
         List<QaHistory> diffs = new ArrayList<>();
 
         // 다른 업데이트(버전)로 이동. 이력엔 버전 문자열을 남긴다.
         if (req.updateId() != null && !req.updateId().equals(q.getProjectUpdate().getId())) {
             ProjectUpdate target = updateRepository.findById(req.updateId())
                 .orElseThrow(() -> ApiException.notFound("업데이트를 찾을 수 없습니다. id=" + req.updateId()));
-            diffs.add(new QaHistory(q, "update", q.getProjectUpdate().getVersion(), target.getVersion(), changedBy));
+            diffs.add(new QaHistory(q, "update", q.getProjectUpdate().getVersion(), target.getVersion(), changedBy,
+                q.getProjectUpdate().getId(), target.getId()));
             q.setProjectUpdate(target);
         }
 
@@ -256,8 +265,7 @@ public class QaItemService {
             }
             q.replaceImages(req.images());
         }
-        if (!diffs.isEmpty()) historyRepository.saveAll(diffs);
-        return QaDto.Response.from(q, githubIssueOf(id));
+        return diffs;
     }
 
     private interface MemberSetter { void set(TeamMember m); }
@@ -268,7 +276,7 @@ public class QaItemService {
                                   MemberSetter setter, Long actorMemberId, boolean notify) {
         if (Boolean.TRUE.equals(clear)) {
             if (current != null) {
-                diffs.add(new QaHistory(q, fieldName, current.getName(), null, changedBy));
+                diffs.add(new QaHistory(q, fieldName, current.getName(), null, changedBy, current.getId(), null));
                 setter.set(null);
             }
             return;
@@ -280,7 +288,7 @@ public class QaItemService {
         TeamMember next = resolveMemberOrThrow(newId);
         diffs.add(new QaHistory(q, fieldName,
             current == null ? null : current.getName(),
-            next.getName(), changedBy));
+            next.getName(), changedBy, currentId, next.getId()));
         setter.set(next);
         if (notify) {
             events.publishEvent(new QaAssigneeChangedEvent(
@@ -299,13 +307,120 @@ public class QaItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<QaDto.HistoryResponse> history(Long qaItemId) {
-        if (!qaRepository.existsById(qaItemId)) {
-            throw ApiException.notFound("QA 항목을 찾을 수 없습니다. id=" + qaItemId);
-        }
+    public List<QaDto.HistoryResponse> history(Long qaItemId, Long currentMemberId) {
+        QaItem q = findOrThrow(qaItemId);
         return historyRepository.findAllByQaItemIdOrderByChangedAtDesc(qaItemId).stream()
-            .map(QaDto.HistoryResponse::from).toList();
+            .map(h -> QaDto.HistoryResponse.from(h, isOwnPending(h, currentMemberId) && revertRequest(h, q) != null))
+            .toList();
     }
+
+    /**
+     * 변경 이력 한 건을 되돌린다. 값을 이전으로 돌리고 원래 이력에 reverted_at 만 기록한다
+     * (반대 방향의 새 이력은 남기지 않는다). 알림 이벤트는 일반 수정과 같이 발행된다.
+     */
+    @Transactional
+    public QaDto.Response revert(Long qaItemId, Long historyId, Long currentMemberId) {
+        QaHistory h = historyRepository.findById(historyId)
+            .filter(x -> x.getQaItem().getId().equals(qaItemId))
+            .orElseThrow(() -> ApiException.notFound("변경 이력을 찾을 수 없습니다. id=" + historyId));
+        if (h.getChangedBy() == null || !h.getChangedBy().getId().equals(currentMemberId)) {
+            throw ApiException.forbidden("본인이 한 변경만 되돌릴 수 있습니다.");
+        }
+        if (h.getRevertedAt() != null) throw ApiException.conflict("이미 되돌린 변경입니다.");
+        QaItem q = h.getQaItem();
+        QaDto.UpdateRequest req = revertRequest(h, q);
+        if (req == null) throw ApiException.conflict("이후에 값이 바뀌었거나 되돌릴 수 없는 변경입니다.");
+
+        TeamMember changedBy = memberRepository.findByIdAndDeletedAtIsNull(currentMemberId).orElse(null);
+        applyChanges(q, req, changedBy, currentMemberId);
+        h.markReverted(LocalDateTime.now());
+        return QaDto.Response.from(q, githubIssueOf(qaItemId));
+    }
+
+    private static boolean isOwnPending(QaHistory h, Long memberId) {
+        return h.getRevertedAt() == null && h.getChangedBy() != null && h.getChangedBy().getId().equals(memberId);
+    }
+
+    /**
+     * 이력 한 건을 되돌리는 수정 요청. 되돌릴 수 없으면 null.
+     * - 그 뒤 값이 다시 바뀌었으면(현재 값 ≠ 이력의 새 값) 되돌리지 않는다.
+     * - 이력 값은 500자에서 잘려 저장되므로(truncate) 잘렸을 수 있는 값은 되돌리지 않는다.
+     * - 담당자·업데이트는 V25 이후 이력이면 id 로, 그 전 이력이면 이름·버전이 하나로 특정될 때만 되돌린다.
+     * - 이미지 추가/삭제는 대상이 아니다.
+     */
+    private QaDto.UpdateRequest revertRequest(QaHistory h, QaItem q) {
+        String before = h.getOldValue();
+        String after = h.getNewValue();
+        if (length(before) >= HISTORY_VALUE_MAX || length(after) >= HISTORY_VALUE_MAX) return null;
+        return switch (h.getField()) {
+            case "status" -> before != null && q.getStatus().getCode().equals(after)
+                ? fields(null, null, null, null, QaStatus.from(before), null) : null;
+            case "priority" -> before != null && q.getPriority().getCode().equals(after)
+                ? fields(null, null, null, null, null, QaPriority.from(before)) : null;
+            case "title" -> before != null && q.getTitle().equals(after)
+                ? fields(null, before, null, null, null, null) : null;
+            case "description" -> Objects.equals(orEmpty(q.getDescription()), orEmpty(after))
+                ? fields(null, null, orEmpty(before), null, null, null) : null;
+            case "category" -> Objects.equals(orEmpty(q.getCategory()), orEmpty(after))
+                ? fields(null, null, null, orEmpty(before), null, null) : null;
+            case "update" -> revertUpdate(h, q);
+            case "tester" -> revertMember(h, "tester", q.getTester());
+            case "assignee1" -> revertMember(h, "assignee1", q.getAssignee1());
+            case "assignee2" -> revertMember(h, "assignee2", q.getAssignee2());
+            default -> null;
+        };
+    }
+
+    private QaDto.UpdateRequest revertUpdate(QaHistory h, QaItem q) {
+        ProjectUpdate current = q.getProjectUpdate();
+        if (h.getNewRefId() != null) {
+            if (!current.getId().equals(h.getNewRefId()) || h.getOldRefId() == null
+                || !updateRepository.existsById(h.getOldRefId())) return null;
+            return fields(h.getOldRefId(), null, null, null, null, null);
+        }
+        if (!current.getVersion().equals(h.getNewValue())) return null;
+        List<ProjectUpdate> match = updateRepository
+            .findAllByProjectIdOrderBySortOrderAscCreatedAtDesc(current.getProject().getId()).stream()
+            .filter(u -> u.getVersion().equals(h.getOldValue())).toList();
+        return match.size() == 1 ? fields(match.get(0).getId(), null, null, null, null, null) : null;
+    }
+
+    private QaDto.UpdateRequest revertMember(QaHistory h, String slot, TeamMember current) {
+        Long targetId;
+        if (h.getOldRefId() != null || h.getNewRefId() != null) {
+            if (!Objects.equals(current == null ? null : current.getId(), h.getNewRefId())) return null;
+            targetId = h.getOldRefId();
+            if (targetId != null && memberRepository.findByIdAndDeletedAtIsNull(targetId).isEmpty()) return null;
+        } else {
+            if (!Objects.equals(current == null ? null : current.getName(), h.getNewValue())) return null;
+            if (h.getOldValue() == null) {
+                targetId = null;
+            } else {
+                List<TeamMember> match = memberRepository.findAllByNameAndDeletedAtIsNull(h.getOldValue());
+                if (match.size() != 1) return null;
+                targetId = match.get(0).getId();
+            }
+        }
+        boolean clear = targetId == null;
+        return new QaDto.UpdateRequest(null, null, null, null, null,
+            slot.equals("tester") ? targetId : null,
+            slot.equals("assignee1") ? targetId : null,
+            slot.equals("assignee2") ? targetId : null,
+            null, null,
+            clear && slot.equals("tester") ? Boolean.TRUE : null,
+            clear && slot.equals("assignee1") ? Boolean.TRUE : null,
+            clear && slot.equals("assignee2") ? Boolean.TRUE : null);
+    }
+
+    /** 담당자·이미지를 건드리지 않는 수정 요청. */
+    private static QaDto.UpdateRequest fields(Long updateId, String title, String description, String category,
+                                              QaStatus status, QaPriority priority) {
+        return new QaDto.UpdateRequest(updateId, title, description, category, status,
+            null, null, null, priority, null, null, null, null);
+    }
+
+    private static int length(String s) { return s == null ? 0 : s.length(); }
+    private static String orEmpty(String s) { return s == null ? "" : s; }
 
     private QaItem findOrThrow(Long id) {
         return qaRepository.findById(id)
@@ -328,9 +443,12 @@ public class QaItemService {
             .orElseThrow(() -> ApiException.notFound("멤버를 찾을 수 없습니다. id=" + id));
     }
 
+    /** 이력 old_value/new_value 컬럼 길이. 넘는 값은 잘려 저장된다. */
+    private static final int HISTORY_VALUE_MAX = 500;
+
     private String truncate(String s) {
         if (s == null) return null;
-        return s.length() <= 500 ? s : s.substring(0, 500);
+        return s.length() <= HISTORY_VALUE_MAX ? s : s.substring(0, HISTORY_VALUE_MAX);
     }
 
     /* ─────── 이벤트 (Notification / GitHub 연동 도메인에서 구독) ─────── */

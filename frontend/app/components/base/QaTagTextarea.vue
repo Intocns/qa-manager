@@ -152,7 +152,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocMousedown))
           @mousedown.prevent
           @click="insert(qi)"
         >
-          <span class="shrink-0 font-mono text-[11px] font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
+          <span class="shrink-0 font-mono text-2xs font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
           <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ qi.title }}</span>
           <Check v-if="i === idx" class="h-3 w-3 text-blue-500 dark:text-blue-400" />
         </button>

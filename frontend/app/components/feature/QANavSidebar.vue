@@ -30,6 +30,8 @@ const emit = defineEmits<{
   (e: 'refresh'): void
   /** 프로젝트/업데이트 필터가 바뀌었다 — 상위가 그 범위의 목록을 받아 items 를 갱신한다. */
   (e: 'update:scope', scope: { projectId: string; updateId: string }): void
+  /** 프로젝트·업데이트를 하나도 고르지 않은 상태 — 상위가 본문에 선택 안내를 띄운다. 둘 다 골랐으면 null. */
+  (e: 'update:noneSelected', none: 'project' | 'update' | null): void
 }>()
 
 const auth = useAuthStore()
@@ -43,15 +45,38 @@ const updateToProject = computed(() => {
 })
 
 // 사이드바에서 직접 조정 가능한 필터.
-const projectId = ref(props.initialFilter.projectId)
-const updateId = ref(props.initialFilter.updateId)
+// 프로젝트·업데이트는 여러 개 선택 가능. ['all'] = 전체, [] = 선택 없음(목록 대신 선택 안내).
+// 목록 화면에서 넘어온 단일 projectId/updateId 도 받아준다.
+const ALL = 'all'
+function initialPick(many: string[] | undefined, one: string): string[] {
+  if (many?.length) return [...many]
+  return one !== ALL ? [one] : [ALL]
+}
+const projectIds = ref<string[]>(initialPick(props.initialFilter.projectIds, props.initialFilter.projectId))
+const updateIds = ref<string[]>(initialPick(props.initialFilter.updateIds, props.initialFilter.updateId))
+const allProjects = computed(() => projectIds.value.includes(ALL))
+const allUpdates = computed(() => updateIds.value.includes(ALL))
+/** 실제로 고른 id ('전체'·'없음'이면 빈 배열) */
+const pickedProjectIds = computed(() => projectIds.value.filter((id) => id !== ALL))
+const pickedUpdateIds = computed(() => updateIds.value.filter((id) => id !== ALL))
+const noneSelected = computed<'project' | 'update' | null>(() =>
+  projectIds.value.length === 0 ? 'project' : updateIds.value.length === 0 ? 'update' : null,
+)
+watch(noneSelected, (v) => emit('update:noneSelected', v), { immediate: true })
+/** 프로젝트 변경·배포완료 숨기기로 고른 업데이트 중 해당 없는 것만 체크 해제한다.
+ *  다 빠지면 '선택 없음'(안내 화면)이 된다 — '전체'로 자동 전환하지 않는다. '전체'를 고른 상태는 그대로 둔다. */
+function keepUpdates(pred: (id: string) => boolean) {
+  if (allUpdates.value || updateIds.value.length === 0) return
+  updateIds.value = updateIds.value.filter(pred)
+}
 const status = ref(props.initialFilter.status)
 const priority = ref(props.initialFilter.priority)
 
 const { t } = useI18n()
 const { qaStatus: qaStatusOpts, priority: priorityOpts } = useSelectOptions()
+// '모든 프로젝트'(all)를 누르면 전부 체크 ↔ 전부 해제 (AppSelect allValue).
 const projectFilterOptions = computed(() => [
-  { value: 'all', label: t('qa.filter.allProjects') },
+  { value: ALL, label: t('qa.filter.allProjects') },
   ...props.projects.map((p) => ({ value: String(p.id), label: p.name })),
 ])
 const statusFilterOptions = computed(() => [{ value: 'all', label: t('qa.filter.allStatuses') }, ...qaStatusOpts.value])
@@ -75,8 +100,8 @@ const filtersOpen = ref(true)
 const activeCount = computed(() => {
   let n = 0
   if (search.value.trim()) n++
-  if (projectId.value !== 'all') n++
-  if (updateId.value !== 'all') n++
+  if (!allProjects.value) n++
+  if (!allUpdates.value) n++
   if (status.value !== 'all') n++
   if (priority.value !== 'all') n++
   if (extra.testerId != null) n++
@@ -104,43 +129,48 @@ const releasedUpdateIds = computed(
 watch(hideReleased, (v) => {
   localStorage.setItem(HIDE_RELEASED_KEY, v ? '1' : '0')
   // 숨김을 켤 때 배포완료 업데이트가 선택돼 있으면 해제한다.
-  if (v && updateId.value !== 'all' && releasedUpdateIds.value.has(Number(updateId.value))) {
-    updateId.value = 'all'
-  }
+  if (v) keepUpdates((id) => !releasedUpdateIds.value.has(Number(id)))
 })
 
 // 업데이트 옵션은 선택된 프로젝트로 캐스케이드 (+ 배포완료 숨기기 반영).
 const updateOptions = computed(() => {
-  const base = projectId.value === 'all'
+  const base = allProjects.value
     ? props.updates
-    : props.updates.filter((u) => String(u.projectId) === projectId.value)
+    : props.updates.filter((u) => pickedProjectIds.value.includes(String(u.projectId)))
   return hideReleased.value ? base.filter((u) => u.status !== 'released') : base
 })
+// '모든 업데이트'(all)는 아무것도 고르지 않은 상태로 체크되고, 누르면 선택을 모두 푼다 (AppSelect allValue).
 const updateFilterOptions = computed(() => [
   { value: 'all', label: t('qa.filter.allUpdates') },
   ...updateOptions.value.map((u) => ({ value: String(u.id), label: `${u.version} - ${u.title}` })),
 ])
-// 프로젝트를 바꾸면 그 프로젝트에 속하지 않는 업데이트 선택은 해제.
-watch(projectId, (pid) => {
-  if (pid === 'all' || updateId.value === 'all') return
-  const u = props.updates.find((x) => String(x.id) === updateId.value)
-  if (!u || String(u.projectId) !== pid) updateId.value = 'all'
+// 프로젝트를 바꾸면 고른 프로젝트들에 속하지 않는 업데이트 선택은 해제.
+watch(projectIds, () => {
+  if (allProjects.value || projectIds.value.length === 0) return
+  keepUpdates((id) => pickedProjectIds.value.includes(String(updateToProject.value.get(Number(id)) ?? '')))
 })
-// 범위(프로젝트/업데이트)가 바뀌면 상위가 그 범위의 목록을 다시 받는다. 위 watch 가 updateId 를 되돌리는 경우도 한 번에 반영되게 flush 'post'.
-watch([projectId, updateId], ([p, u]) => emit('update:scope', { projectId: p, updateId: u }), { flush: 'post' })
+// 범위(프로젝트/업데이트)가 바뀌면 상위가 그 범위의 목록을 다시 받는다. 위 watch 가 updateIds 를 거르는 경우도 한 번에 반영되게 flush 'post'.
+// 서버 조회는 프로젝트·업데이트를 하나씩만 지원하므로, 2개 이상이면 더 넓은 범위를 받아 클라이언트에서 거른다.
+// 선택 없음이면 받을 범위가 없으니 요청하지 않는다.
+watch([pickedProjectIds, pickedUpdateIds, noneSelected], ([p, u, none]) => {
+  if (!none) emit('update:scope', { projectId: p.length === 1 ? p[0]! : ALL, updateId: u.length === 1 ? u[0]! : ALL })
+}, { flush: 'post' })
 
 const filterState = computed<QaFilterState>(() => ({
   status: status.value,
   priority: priority.value,
-  projectId: projectId.value,
-  updateId: updateId.value,
+  // 하나면 기존 단일 필드로 남겨 목록 화면·저장된 필터와 호환한다.
+  projectId: pickedProjectIds.value.length === 1 ? pickedProjectIds.value[0]! : ALL,
+  projectIds: pickedProjectIds.value.length > 1 ? pickedProjectIds.value : undefined,
+  updateId: pickedUpdateIds.value.length === 1 ? pickedUpdateIds.value[0]! : 'all',
+  updateIds: pickedUpdateIds.value.length > 1 ? pickedUpdateIds.value : undefined,
   search: search.value,
   testerId: extra.testerId,
   assigneeId: extra.assigneeId,
   mineOnly: extra.mineOnly,
 }))
 
-const filtered = computed(() =>
+const filtered = computed(() => noneSelected.value ? [] :
   applyQaFilter(
     props.items,
     filterState.value,
@@ -203,7 +233,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           {{ $t('qa.sidebar.filters') }}
           <span
             v-if="activeCount > 0"
-            class="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-100 px-1 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+            class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-100 px-1 text-3xs font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
           >
             {{ activeCount }}
           </span>
@@ -217,7 +247,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
         >
           <RefreshCw :class="['h-3.5 w-3.5', refreshing ? 'animate-spin' : '']" />
         </button>
-        <span class="ml-auto pl-2 text-[11px] text-slate-400 dark:text-slate-500">{{ $t('qa.sidebar.count', filtered.length) }}</span>
+        <span class="ml-auto pl-2 text-2xs text-slate-400 dark:text-slate-500">{{ $t('qa.sidebar.count', filtered.length) }}</span>
       </div>
 
       <!-- 컨트롤(접힘 가능) -->
@@ -231,9 +261,9 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           class="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-2 text-xs focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-emerald-500/20"
         />
       </div>
-      <AppSelect v-model="projectId" size="sm" rounded="lg" :options="projectFilterOptions" />
-      <AppSelect v-model="updateId" size="sm" rounded="lg" :options="updateFilterOptions" />
-      <label class="flex cursor-pointer select-none items-center gap-1.5 px-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+      <AppSelect v-model:values="projectIds" all-value="all" size="sm" rounded="lg" :placeholder="$t('qa.filter.selectProject')" :options="projectFilterOptions" />
+      <AppSelect v-model:values="updateIds" all-value="all" size="sm" rounded="lg" :placeholder="$t('qa.filter.selectUpdate')" :options="updateFilterOptions" />
+      <label class="flex cursor-pointer select-none items-center gap-1.5 px-0.5 text-2xs font-medium text-slate-500 dark:text-slate-400">
         <input
           v-model="hideReleased"
           type="checkbox"
@@ -248,7 +278,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
         <div v-if="hasExtra" class="px-0.5">
           <button
             type="button"
-            class="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+            class="inline-flex items-center gap-1 text-2xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
             @click="clearExtra"
           >
             <X class="h-3 w-3" /> {{ $t('qa.sidebar.clearExtraFilters') }}
@@ -291,7 +321,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
             <PriorityBadge :priority="item.priority" />
             <span
               v-if="item.updatedAt"
-              class="ml-auto whitespace-nowrap text-[11px] tabular-nums text-slate-400 dark:text-slate-500"
+              class="ml-auto whitespace-nowrap text-2xs tabular-nums text-slate-400 dark:text-slate-500"
               :title="$t('qa.list.colUpdatedAt')"
             >{{ formatDate(item.updatedAt) }}</span>
           </div>
@@ -299,7 +329,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
       </li>
       <li v-if="filtered.length === 0" class="px-3 py-10 text-center text-xs text-slate-400 dark:text-slate-500">
         <Inbox class="mx-auto mb-2 h-5 w-5 text-slate-300 dark:text-slate-600" />
-        {{ $t('qa.filter.noMatch') }}
+        {{ noneSelected === 'project' ? $t('qa.sidebar.noProjectSelected') : noneSelected === 'update' ? $t('qa.sidebar.noUpdateSelected') : $t('qa.filter.noMatch') }}
       </li>
     </ul>
     <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" :updates="updates" placement="right" />

@@ -162,7 +162,7 @@ async function onSubmit() {
             <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200" :title="pathTitle(p, i)">
               {{ pathTitle(p, i) }}
             </span>
-            <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-3xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
               {{ stepCountLabel(p.steps.length) }}
             </span>
           </label>
