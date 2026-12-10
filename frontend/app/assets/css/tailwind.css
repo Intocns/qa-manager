@@ -151,4 +151,8 @@ html.dark .dark\:bg-blue-500\/10 {
   .text-bump {
     --font-bump: 0.0625rem;
   }
+  /* text-bump 영역 안에서 이 요소만 원래 크기로 (QA 상세의 설명 본문·코멘트 이름·본문) */
+  .text-unbump {
+    --font-bump: 0rem;
+  }
 }

@@ -533,7 +533,7 @@ function memberInitial(name: string) {
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ root.author.name }}</span>
+                <span class="text-unbump text-sm font-medium text-slate-700 dark:text-slate-200">{{ root.author.name }}</span>
                 <span class="text-xs text-slate-400 dark:text-slate-500">{{ timeAgo(root.createdAt) }}</span>
                 <span v-if="editingId === root.id" class="text-xs font-medium text-emerald-500 dark:text-emerald-400">{{ $t('qa.comments.editing') }}</span>
               </div>
@@ -599,7 +599,7 @@ function memberInitial(name: string) {
 
               <!-- 표시 모드 -->
               <div v-else>
-                <p class="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p class="text-unbump mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   <QaRefText :text="root.content" :members="members" />
                 </p>
                 <div v-if="root.images.length > 0" class="mt-2 flex flex-wrap gap-2">
@@ -674,10 +674,10 @@ function memberInitial(name: string) {
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <CornerDownRight class="h-3 w-3 text-slate-300 dark:text-slate-600" />
-                  <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ child.author.name }}</span>
+                  <span class="text-unbump text-sm font-medium text-slate-700 dark:text-slate-200">{{ child.author.name }}</span>
                   <span class="text-xs text-slate-400 dark:text-slate-500">{{ timeAgo(child.createdAt) }}</span>
                 </div>
-                <p class="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p class="text-unbump mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   <QaRefText :text="child.content" :members="members" />
                 </p>
                 <div v-if="child.images.length > 0" class="mt-2 flex flex-wrap gap-2">

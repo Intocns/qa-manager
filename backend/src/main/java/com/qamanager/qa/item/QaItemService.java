@@ -8,6 +8,8 @@ import com.qamanager.projectupdate.ProjectUpdate;
 import com.qamanager.projectupdate.ProjectUpdateRepository;
 import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.qa.shared.QaStatus;
+import com.qamanager.projectupdate.UpdateStatus;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -65,8 +67,24 @@ public class QaItemService {
     @Transactional(readOnly = true)
     public QaDto.PageResponse page(Long projectId, Long updateId, String status, String priority,
                                    Long assigneeId, Long testerId, int page, int size) {
-        Page<QaItem> result = qaRepository.findAll(
-            filterSpec(projectId, updateId, status, priority, assigneeId, testerId),
+        return page(projectId, updateId, status, priority, assigneeId, testerId, null, null, false, page, size);
+    }
+
+    /**
+     * 페이징 목록 — 검색·필터를 모두 서버에서 건 뒤 자른다 (화면에서 거르면 다른 페이지의 결과가 안 보인다).
+     * text: 제목·설명·테스터·담당자 이름 부분 일치 / mineOf: 이 멤버가 테스터·담당자인 QA / hideReleased: 배포완료 업데이트 제외
+     */
+    @Transactional(readOnly = true)
+    public QaDto.PageResponse page(Long projectId, Long updateId, String status, String priority,
+                                   Long assigneeId, Long testerId, String text, Long mineOf, boolean hideReleased,
+                                   int page, int size) {
+        Specification<QaItem> spec = filterSpec(projectId, updateId, status, priority, assigneeId, testerId);
+        if (text != null && !text.isBlank()) spec = spec.and(textSpec(text.trim()));
+        if (mineOf != null) spec = spec.and(mineSpec(mineOf));
+        if (hideReleased) {
+            spec = spec.and((root, q, cb) -> cb.notEqual(root.get("projectUpdate").get("status"), UpdateStatus.RELEASED.getCode()));
+        }
+        Page<QaItem> result = qaRepository.findAll(spec,
             PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return new QaDto.PageResponse(
             result.getContent().stream().map(QaDto.Response::from).toList(),
@@ -78,13 +96,8 @@ public class QaItemService {
     @Transactional(readOnly = true)
     public QaDto.PageResponse pageMine(Long projectId, Long updateId, String status, String priority,
                                        Long memberId, int page, int size) {
-        Specification<QaItem> mine = (root, q, cb) -> cb.or(
-            cb.equal(root.get("tester").get("id"), memberId),
-            cb.equal(root.get("assignee1").get("id"), memberId),
-            cb.equal(root.get("assignee2").get("id"), memberId)
-        );
         Page<QaItem> result = qaRepository.findAll(
-            filterSpec(projectId, updateId, status, priority, null, null).and(mine),
+            filterSpec(projectId, updateId, status, priority, null, null).and(mineSpec(memberId)),
             PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return new QaDto.PageResponse(
             result.getContent().stream().map(QaDto.Response::from).toList(),
@@ -128,6 +141,27 @@ public class QaItemService {
             byProject.entrySet().stream()
                 .map(e -> new QaDto.ProjectSummary(e.getKey(), e.getValue()[0], e.getValue()[1], e.getValue()[2]))
                 .toList());
+    }
+
+    private static Specification<QaItem> mineSpec(Long memberId) {
+        return (root, q, cb) -> cb.or(
+            cb.equal(root.get("tester").get("id"), memberId),
+            cb.equal(root.get("assignee1").get("id"), memberId),
+            cb.equal(root.get("assignee2").get("id"), memberId)
+        );
+    }
+
+    /** 제목·설명·테스터·담당자1·2 이름 부분 일치 (대소문자 무시). 사람이 비어 있는 QA 도 빠지지 않게 LEFT JOIN. */
+    private static Specification<QaItem> textSpec(String text) {
+        String pattern = "%" + text.toLowerCase()
+            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return (root, q, cb) -> cb.or(
+            cb.like(cb.lower(root.get("title")), pattern, '\\'),
+            cb.like(cb.lower(root.get("description")), pattern, '\\'),
+            cb.like(cb.lower(root.join("tester", JoinType.LEFT).get("name")), pattern, '\\'),
+            cb.like(cb.lower(root.join("assignee1", JoinType.LEFT).get("name")), pattern, '\\'),
+            cb.like(cb.lower(root.join("assignee2", JoinType.LEFT).get("name")), pattern, '\\')
+        );
     }
 
     private Specification<QaItem> filterSpec(Long projectId, Long updateId, String status, String priority,

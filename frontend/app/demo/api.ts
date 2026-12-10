@@ -158,6 +158,25 @@ function requireAdmin(db: DemoDb) {
 }
 
 /* ─────────────── 연쇄 삭제 ─────────────── */
+/** QA 목록 공통 필터 (/api/qa · /api/qa/page) */
+function filterDemoQa(query: Record<string, unknown>, db: DemoDb) {
+  let list = db.state.qa
+  if (query.projectId != null && query.projectId !== '') {
+    const pid = Number(query.projectId)
+    const updateIds = new Set(db.state.updates.filter((u) => u.projectId === pid).map((u) => u.id))
+    list = list.filter((q) => updateIds.has(q.updateId))
+  }
+  if (query.updateId != null && query.updateId !== '') list = list.filter((q) => q.updateId === Number(query.updateId))
+  if (query.status) list = list.filter((q) => q.status === lower(String(query.status)))
+  if (query.priority) list = list.filter((q) => q.priority === lower(String(query.priority)))
+  if (query.assigneeId != null && query.assigneeId !== '') {
+    const aid = Number(query.assigneeId)
+    list = list.filter((q) => q.assignee1Id === aid || q.assignee2Id === aid)
+  }
+  if (query.testerId != null && query.testerId !== '') list = list.filter((q) => q.testerId === Number(query.testerId))
+  return list
+}
+
 function cascadeDeleteUpdates(db: DemoDb, updateIds: number[]) {
   const s = db.state
   const qaIds = s.qa.filter((q) => updateIds.includes(q.updateId)).map((q) => q.id)
@@ -562,23 +581,7 @@ const ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/qa$/,
-    handler: ({ query, db }) => {
-      let list = db.state.qa
-      if (query.projectId != null && query.projectId !== '') {
-        const pid = Number(query.projectId)
-        const updateIds = new Set(db.state.updates.filter((u) => u.projectId === pid).map((u) => u.id))
-        list = list.filter((q) => updateIds.has(q.updateId))
-      }
-      if (query.updateId != null && query.updateId !== '') list = list.filter((q) => q.updateId === Number(query.updateId))
-      if (query.status) list = list.filter((q) => q.status === lower(String(query.status)))
-      if (query.priority) list = list.filter((q) => q.priority === lower(String(query.priority)))
-      if (query.assigneeId != null && query.assigneeId !== '') {
-        const aid = Number(query.assigneeId)
-        list = list.filter((q) => q.assignee1Id === aid || q.assignee2Id === aid)
-      }
-      if (query.testerId != null && query.testerId !== '') list = list.filter((q) => q.testerId === Number(query.testerId))
-      return list.map((q) => db.qaDto(q))
-    },
+    handler: ({ query, db }) => filterDemoQa(query, db).map((q) => db.qaDto(q)),
   },
   {
     method: 'GET',
@@ -586,7 +589,23 @@ const ROUTES: Route[] = [
     handler: ({ query, db }) => {
       const size = [10, 50, 100].includes(Number(query.size)) ? Number(query.size) : 10
       const page = Math.max(0, Number(query.page) || 0)
-      const list = db.state.qa
+      let list = filterDemoQa(query, db)
+      const text = String(query.q ?? '').trim().toLowerCase()
+      if (text) {
+        list = list.filter((q) => {
+          const d = db.qaDto(q)
+          return [d.title, d.description, d.tester?.name, d.assignee1?.name, d.assignee2?.name]
+            .some((v) => (v ?? '').toLowerCase().includes(text))
+        })
+      }
+      if (String(query.mine) === 'true') {
+        const uid = db.state.currentUserId
+        list = list.filter((q) => q.testerId === uid || q.assignee1Id === uid || q.assignee2Id === uid)
+      }
+      if (String(query.hideReleased) === 'true') {
+        const released = new Set(db.state.updates.filter((u) => u.status === 'released').map((u) => u.id))
+        list = list.filter((q) => !released.has(q.updateId))
+      }
       return {
         content: list.slice(page * size, page * size + size).map((q) => db.qaDto(q)),
         page,

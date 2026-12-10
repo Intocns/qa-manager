@@ -32,6 +32,12 @@ export function useQa() {
       priority?: string
       assigneeId?: number
       testerId?: number
+      /** 제목·설명·테스터·담당자 이름 검색 */
+      q?: string
+      /** 내가 테스터·담당자인 QA 만 */
+      mine?: boolean
+      /** 배포완료 업데이트 제외 */
+      hideReleased?: boolean
     }) =>
       api<QaPage>('/api/qa/page', { query: params }),
     /** 대시보드 수치 집계. mine=true 면 내가 테스터/담당자인 QA 만. */

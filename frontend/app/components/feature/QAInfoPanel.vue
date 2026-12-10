@@ -449,7 +449,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
         class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
         @paste="onPaste"
       />
-      <p v-else class="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
+      <p v-else class="text-unbump whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
         <QaRefText v-if="item.description" :text="item.description" />
         <template v-else>—</template>
       </p>

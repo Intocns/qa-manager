@@ -5,7 +5,7 @@ import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
-import { applyQaFilter, saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
+import { saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaItem } from '~/types/api'
 
 const props = defineProps<{
@@ -14,7 +14,22 @@ const props = defineProps<{
   members?: Member[]
   /** 주면 업데이트 열에 프로젝트 이름을 함께 보여준다 (대시보드처럼 여러 프로젝트가 섞인 목록) */
   projects?: Project[]
+  /** 서버가 필터를 건 전체 건수 (페이지가 아니라 결과 전체) */
+  total?: number
 }>()
+
+/** 서버 페이징 조회 조건 — 필터는 화면이 아니라 서버에서 건다 (다른 페이지의 결과도 잡히도록) */
+export interface QaListQuery {
+  status?: string
+  priority?: string
+  updateId?: number
+  testerId?: number
+  assigneeId?: number
+  mine?: boolean
+  hideReleased?: boolean
+  q?: string
+}
+const emit = defineEmits<{ query: [query: QaListQuery] }>()
 
 const auth = useAuthStore()
 const preview = useHoverPreview<QaItem>()
@@ -60,13 +75,23 @@ const filterState = computed<QaFilterState>(() => ({
   search: search.value,
 }))
 
-const filtered = computed(() => applyQaFilter(
-  props.items,
-  filterState.value,
-  auth.user?.id,
-  undefined,
-  hideReleased.value ? releasedUpdateIds.value : undefined,
-))
+const filtered = computed(() => props.items)
+
+// 검색어는 입력이 멈춘 뒤 보낸다
+const debouncedSearch = refDebounced(search, 300)
+const query = computed<QaListQuery>(() => ({
+  status: statusFilter.value === 'all' ? undefined : statusFilter.value,
+  priority: priorityFilter.value === 'all' ? undefined : priorityFilter.value,
+  updateId: updateFilter.value === 'all' ? undefined : Number(updateFilter.value),
+  testerId: testerFilter.value ?? undefined,
+  assigneeId: assigneeFilter.value ?? undefined,
+  mine: mineOnly.value || undefined,
+  hideReleased: hideReleased.value || undefined,
+  q: debouncedSearch.value.trim() || undefined,
+}))
+watch(query, (q, old) => {
+  if (JSON.stringify(q) !== JSON.stringify(old)) emit('query', q)
+})
 
 const memberOptions = computed<Member[]>(() => props.members ?? [])
 
@@ -160,7 +185,7 @@ function rememberFilter() {
           <input v-model="mineOnly" type="checkbox" class="accent-emerald-500" />
           <span class="text-slate-600 dark:text-slate-300">{{ $t('qa.list.mineOnly') }}</span>
         </label>
-        <span class="ml-auto whitespace-nowrap text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', filtered.length) }}</span>
+        <span class="ml-auto whitespace-nowrap text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', total ?? filtered.length) }}</span>
       </div>
     </div>
 
