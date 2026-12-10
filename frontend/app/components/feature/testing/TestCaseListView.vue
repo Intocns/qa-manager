@@ -95,7 +95,10 @@ async function load() {
 onMounted(load)
 
 // 열린 화면에서 다른 케이스 링크(검색 등)로 ?case 가 바뀌면 그 케이스를 연다
+// 다른 페이지로 나갈 때(수행 이력 → 런 화면 ?case=<실행 항목 id>)는 무시한다 — id 가 같은 케이스가 열리거나 URL 이 덮이지 않게
+const listPath = route.path
 watch(() => route.query.case, (raw) => {
+  if (route.path !== listPath) return
   if (typeof raw === 'string' && Number(raw) !== panelCase.value?.id) openFromQuery()
 })
 

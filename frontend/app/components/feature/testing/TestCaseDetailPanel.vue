@@ -70,11 +70,6 @@ function fill() {
     : [{ action: '', expected: '' }]
   savedSnapshot.value = snapshot()
 }
-watch(() => [props.mode, props.testCase?.id] as const, () => {
-  fill()
-  tab.value = 'content'
-  loadHistory()
-}, { immediate: true })
 
 /** 고친 내용이 있으면 버릴지 묻는다. 부모가 다른 케이스로 바꾸거나 닫기 전에 부른다. */
 async function confirmLeave(): Promise<boolean> {
@@ -222,6 +217,14 @@ async function loadHistory() {
     historyLoading.value = false
   }
 }
+
+// 케이스가 바뀌면 폼과 이력을 다시 채운다. immediate 라서 history 등 위의 ref 가 모두 만들어진 뒤에 둬야 한다
+// (앞에 두면 처음 열 때 loadHistory 가 아직 없는 ref 를 건드려 조용히 실패하고 이력이 비어 보인다)
+watch(() => [props.mode, props.testCase?.id] as const, () => {
+  fill()
+  tab.value = 'content'
+  loadHistory()
+}, { immediate: true })
 
 const latest = computed(() => history.value[0] ?? null)
 const latestDate = computed(() => {

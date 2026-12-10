@@ -143,6 +143,16 @@ async function load() {
 }
 if (import.meta.client) onMounted(load)
 watch(runId, () => { if (import.meta.client) load() })
+// 같은 런 안에서 ?case 만 바뀌어도(수행 이력 링크 등) 그 항목을 고른다
+watch(() => route.query.case, (raw) => {
+  const id = Number(raw)
+  if (detail.value?.cases.some((c) => c.id === id)) selectedId.value = id
+})
+// 고른 항목이 목록 밖(스크롤 아래)에 있으면 보이게 한다 — 링크로 들어오거나 키보드로 옮길 때
+watch(selectedId, (id) => {
+  if (id == null || !import.meta.client) return
+  nextTick(() => document.querySelector(`[data-run-case="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
+})
 
 function goBack() {
   if (update.value) router.push(`/project/${update.value.projectId}`)
@@ -432,6 +442,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <li v-for="c in g.cases" :key="c.id">
                 <button
                   type="button"
+                  :data-run-case="c.id"
                   :class="[
                     'flex w-full items-center gap-2 px-4 py-2.5 text-left transition',
                     c.id === selectedId ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
