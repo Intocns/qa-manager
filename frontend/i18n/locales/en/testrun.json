@@ -36,7 +36,8 @@
       "searchPlaceholder": "Search case title or suite name",
       "noSearchMatch": "No test cases match your search.",
       "expandSuite": "Expand {name}",
-      "collapseSuite": "Collapse {name}"
+      "collapseSuite": "Collapse {name}",
+      "updateLabel": "Update"
     },
     "detail": {
       "back": "Back to project",

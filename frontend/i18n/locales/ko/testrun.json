@@ -36,7 +36,8 @@
       "searchPlaceholder": "케이스 제목, 스위트 이름 검색",
       "noSearchMatch": "검색 결과가 없습니다.",
       "expandSuite": "{name} 펼치기",
-      "collapseSuite": "{name} 접기"
+      "collapseSuite": "{name} 접기",
+      "updateLabel": "업데이트"
     },
     "detail": {
       "back": "프로젝트로",

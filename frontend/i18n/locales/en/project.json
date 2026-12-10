@@ -95,7 +95,8 @@
       "colCreated": "Created",
       "closed": "Closed",
       "open": "In progress",
-      "empty": "No test runs yet. Create one from an update on the overview."
+      "empty": "No test runs yet. Create one with [New test run].",
+      "needUpdate": "Create an update (version) first."
     },
     "filter": {
       "viewLabel": "View",

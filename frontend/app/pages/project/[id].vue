@@ -112,6 +112,11 @@ function onNewRun(updateId: number) {
   runModalUpdate.value = updates.value.find((u) => u.id === updateId) ?? null
   if (runModalUpdate.value) runModalOpen.value = true
 }
+/** 테스트 런 화면의 [새 테스트 런] — 업데이트는 모달 안에서 고른다 */
+function onNewRunFromList() {
+  runModalUpdate.value = null
+  runModalOpen.value = true
+}
 function onRunCreated(detail: TestRunDetail) {
   runModalOpen.value = false
   runModalUpdate.value = null
@@ -428,7 +433,18 @@ async function confirmUpdateDelete() {
       <section v-else-if="activeTab === 'runs'" class="mt-6">
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.runs.title') }}</h2>
-          <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+            <button
+              type="button"
+              :disabled="updates.length === 0"
+              :title="updates.length === 0 ? $t('project.runs.needUpdate') : undefined"
+              class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="onNewRunFromList"
+            >
+              <Plus class="h-3.5 w-3.5" /> {{ $t('testrun.modal.title') }}
+            </button>
+          </div>
         </div>
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <table class="w-full text-left text-sm">
@@ -596,11 +612,11 @@ async function confirmUpdateDelete() {
       </div>
 
       <NewTestRunModal
-        v-if="runModalUpdate"
+        v-if="runModalOpen"
         :open="runModalOpen"
-        :update-id="runModalUpdate.id"
+        :update-id="runModalUpdate?.id"
+        :updates="updates"
         :project-id="project.id"
-        :default-name="$t('project.runs.defaultRunName', { version: runModalUpdate.version })"
         @close="runModalOpen = false; runModalUpdate = null"
         @created="onRunCreated"
       />
