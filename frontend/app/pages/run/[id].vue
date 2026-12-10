@@ -16,6 +16,9 @@ import type {
   TestRunSuite,
 } from '~/types/api'
 
+// QA 상세와 같은 넓은 화면 — 최대폭 없이 좌우 여백만 둔다 (default 레이아웃 meta.wide)
+definePageMeta({ wide: true })
+
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -308,7 +311,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <div class="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
       <div class="h-7 w-64 rounded bg-slate-200 dark:bg-slate-800" />
       <div class="flex flex-col gap-4 lg:flex-row">
-        <div class="h-96 w-full rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:w-80" />
+        <div class="h-96 w-full rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:w-96" />
         <div class="h-96 flex-1 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
       </div>
     </div>
@@ -367,7 +370,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <div class="flex flex-col gap-4 lg:flex-row">
         <!-- 좌측: 케이스 목록 -->
-        <aside class="w-full shrink-0 lg:w-80">
+        <aside class="w-full shrink-0 lg:w-96">
           <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <div class="flex items-center justify-between text-xs">
@@ -405,23 +408,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
             <ul v-if="visibleCases.length > 0" class="max-h-[calc(100vh-16rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
               <template v-for="g in caseGroups" :key="g.suite?.id ?? 'none'">
-              <!-- 시나리오 헤더: 누르면 회차별 시나리오 정보 -->
-              <li v-if="g.suite">
+              <!-- 시나리오 헤더: 누르면 회차별 시나리오 정보. 스크롤해도 위에 붙어 있어 지금 어느 시나리오인지 보인다 -->
+              <li v-if="g.suite" class="sticky top-0 z-10">
                 <button
                   type="button"
                   :class="[
-                    'flex w-full items-center gap-2 bg-slate-50 px-4 py-2 text-left text-xs dark:bg-slate-800/50',
-                    g.suite.id === selectedSuiteId ? 'ring-1 ring-inset ring-emerald-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800',
+                    'flex w-full items-center gap-2 border-l-4 border-emerald-500 px-4 py-2.5 text-left text-xs dark:border-emerald-400',
+                    g.suite.id === selectedSuiteId
+                      ? 'bg-emerald-50 dark:bg-emerald-950'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700',
                   ]"
                   @click="selectSuite(g.suite.id)"
                 >
-                  <span class="min-w-0 flex-1 truncate font-semibold text-slate-600 dark:text-slate-300">
+                  <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
                     <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
                   </span>
-                  <span class="shrink-0 text-2xs text-slate-400 dark:text-slate-500">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
+                  <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
                 </button>
               </li>
-              <li v-else-if="runSuites.length > 0" class="bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-400 dark:bg-slate-800/50 dark:text-slate-500">
+              <li v-else-if="runSuites.length > 0" class="sticky top-0 z-10 border-l-4 border-slate-300 bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400">
                 {{ $t('testcase.suite.unsorted') }}
               </li>
               <li v-for="c in g.cases" :key="c.id">
