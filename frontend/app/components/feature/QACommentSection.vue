@@ -15,7 +15,8 @@ import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import QaRefText from '~/components/base/QaRefText.vue'
 import { attachmentFileName, isPdfUrl, openPdfInNewTab } from '~/utils/attachments'
 import { timeAgo } from '~/utils/format'
-import type { Member, QaComment, QaItem } from '~/types/api'
+import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
+import type { Member, QaComment, QaHistoryEntry, QaItem } from '~/types/api'
 
 const props = defineProps<{
   qaItemId: number
@@ -23,6 +24,8 @@ const props = defineProps<{
   members: Member[]
   /** # 태그 자동완성용 전체 QA 목록 (미전달 시 드롭다운 비활성). */
   qaItems?: QaItem[]
+  /** 변경 이력 — 코멘트와 시간순으로 한 타임라인에 섞어 보여 준다. */
+  history?: QaHistoryEntry[]
 }>()
 const emit = defineEmits<{ refreshed: [comments: QaComment[]] }>()
 
@@ -46,6 +49,30 @@ const tree = computed(() => {
     }
   }
   return { top, childrenMap }
+})
+
+/* ─── 타임라인: 루트 코멘트 + 변경 이력을 오래된 것부터 ───
+ * 답글은 부모 코멘트 아래에 붙어 있으므로 루트 코멘트의 작성 시각만 순서에 쓴다. */
+const SHOW_HISTORY_KEY = 'qa-detail-show-history'
+const showHistory = ref(true)
+onMounted(() => {
+  const v = localStorage.getItem(SHOW_HISTORY_KEY)
+  if (v !== null) showHistory.value = v === '1'
+})
+watch(showHistory, (v) => localStorage.setItem(SHOW_HISTORY_KEY, v ? '1' : '0'))
+
+interface TimelineNode { key: string; at: number; root?: QaComment; history?: QaHistoryEntry }
+function timeOf(iso: string | null | undefined) {
+  const t = iso ? new Date(iso).getTime() : 0
+  return Number.isNaN(t) ? 0 : t
+}
+const timeline = computed<TimelineNode[]>(() => {
+  const nodes: TimelineNode[] = tree.value.top.map((c) => ({ key: `c-${c.id}`, at: timeOf(c.createdAt), root: c }))
+  if (showHistory.value) {
+    for (const h of props.history ?? []) nodes.push({ key: `h-${h.id}`, at: timeOf(h.changedAt), history: h })
+  }
+  // 같은 시각이면 이력 id 순(한 번의 저장에서 나온 여러 변경이 기록된 순서대로)
+  return nodes.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key, undefined, { numeric: true }))
 })
 
 /* ─── 새 댓글 ─── */
@@ -474,22 +501,28 @@ function memberInitial(name: string) {
 
 <template>
   <section class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-    <header class="border-b border-slate-100 p-4 md:p-5 dark:border-slate-800">
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 md:p-5 dark:border-slate-800">
       <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
         <MessageSquare class="h-4 w-4" /> {{ $t('qa.comments.title') }}
         <span class="ml-1 text-xs font-normal text-slate-400 dark:text-slate-500">{{ $t('qa.comments.count', comments.length) }}</span>
       </h3>
+      <label v-if="history" class="flex cursor-pointer select-none items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <input v-model="showHistory" type="checkbox" class="h-3.5 w-3.5 accent-emerald-600" />
+        {{ $t('qa.comments.showHistory', history.length) }}
+      </label>
     </header>
 
     <!-- 목록 -->
     <div class="max-h-[600px] overflow-y-auto">
-      <div v-if="tree.top.length === 0" class="py-10 text-center">
+      <div v-if="timeline.length === 0" class="py-10 text-center">
         <MessageSquare class="mx-auto mb-2 h-6 w-6 text-slate-300 dark:text-slate-600" />
         <p class="text-sm text-slate-400 dark:text-slate-500">{{ $t('qa.comments.empty') }}</p>
       </div>
 
       <div v-else class="space-y-5 p-4 md:p-5">
-        <div v-for="root in tree.top" :id="`comment-${root.id}`" :key="root.id" class="scroll-mt-6 rounded-lg transition-shadow">
+        <template v-for="{ key, root, history: entry } in timeline" :key="key">
+        <QAHistoryRow v-if="entry" :entry="entry" />
+        <div v-else-if="root" :id="`comment-${root.id}`" class="scroll-mt-6 rounded-lg transition-shadow">
           <!-- 루트 댓글 -->
           <div class="flex gap-3">
             <div class="shrink-0">
@@ -740,6 +773,7 @@ function memberInitial(name: string) {
             </div>
           </div>
         </div>
+        </template>
       </div>
     </div>
 

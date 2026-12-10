@@ -79,6 +79,29 @@ public class TestRunCase extends BaseEntity {
         this.priority = source.getPriority();
     }
 
+    /**
+     * 다른 런으로 복제 (케이스 스냅샷은 그대로).
+     * keepResult 면 결과·메모·실행 시각을 가져가고 QA 링크는 qaItemId 로 잇는다. 아니면 대기 상태로 시작한다.
+     */
+    public static TestRunCase copyOf(TestRunCase src, Long runId, boolean keepResult, Long qaItemId) {
+        TestRunCase copy = new TestRunCase();
+        copy.runId = runId;
+        copy.caseId = src.caseId;
+        copy.sortOrder = src.sortOrder;
+        copy.platform = src.platform;
+        copy.title = src.title;
+        copy.precondition = src.precondition;
+        copy.stepsJson = src.stepsJson;
+        copy.priority = src.priority;
+        if (keepResult) {
+            copy.result = src.result;
+            copy.note = src.note;
+            copy.executedAt = src.executedAt;
+            copy.qaItemId = qaItemId;
+        }
+        return copy;
+    }
+
     public void recordResult(String result, String note, Long qaItemId) {
         if (result != null) {
             this.result = result;

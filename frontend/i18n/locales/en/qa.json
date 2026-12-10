@@ -37,9 +37,6 @@
       "collapseList": "Collapse list",
       "expandList": "Expand list",
       "listLabel": "List",
-      "collapseHistory": "Collapse history",
-      "expandHistory": "Expand history",
-      "historyLabel": "History",
       "loadError": "Could not load the QA item."
     },
     "list": {
@@ -77,7 +74,6 @@
       "dates": "Created {created} · Updated {updated}"
     },
     "history": {
-      "title": "History",
       "system": "System",
       "addedImage": "added an image",
       "removedImage": "removed an image",
@@ -85,8 +81,7 @@
       "removedImageAlt": "Removed image",
       "changedBy": "changed",
       "fieldObjectParticle": "",
-      "changedTo": "",
-      "empty": "No changes yet."
+      "changedTo": ""
     },
     "comments": {
       "title": "Comments",
@@ -104,7 +99,8 @@
       "addReaction": "Add reaction",
       "newPlaceholder": "Write a comment... ({'@'} to mention, # to tag a QA item, paste images, Ctrl+Enter to post)",
       "submitting": "Posting…",
-      "submit": "Post comment"
+      "submit": "Post comment",
+      "showHistory": "Show change history ({n})"
     },
     "modal": {
       "title": "New QA Item",
@@ -133,6 +129,10 @@
     },
     "attachments": {
       "pdfDocument": "PDF document"
+    },
+    "preview": {
+      "noDescription": "No description",
+      "attachments": "1 attachment | {n} attachments"
     }
   }
 }

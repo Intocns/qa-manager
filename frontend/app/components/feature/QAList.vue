@@ -3,6 +3,7 @@ import { Search, Inbox } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
 import { applyQaFilter, saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaItem } from '~/types/api'
@@ -16,6 +17,7 @@ const props = defineProps<{
 }>()
 
 const auth = useAuthStore()
+const preview = useHoverPreview<QaItem>()
 
 /* '배포완료 숨기기' — 상세 사이드바와 공유하는 localStorage 영속 설정 */
 const HIDE_RELEASED_KEY = 'qa-filter-hide-released'
@@ -184,6 +186,8 @@ function rememberFilter() {
             :key="item.id"
             class="cursor-pointer border-b border-slate-50 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
             @click="rememberFilter(); $router.push(`/qa/${item.id}`)"
+            @mouseenter="preview.show(item, $event)"
+            @mouseleave="preview.hide()"
           >
             <td class="px-5 py-4">
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>{{ item.title }}</p>
@@ -226,5 +230,6 @@ function rememberFilter() {
         </tbody>
       </table>
     </div>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>
 </template>

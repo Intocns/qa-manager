@@ -193,6 +193,18 @@ export interface UpdateCreateRequest {
 
 export type UpdatePatchRequest = Partial<UpdateCreateRequest>
 
+/** POST /api/updates/{id}/duplicate — 테스트 런은 항상 복제된다. */
+export interface UpdateDuplicateRequest {
+  version: string
+  title: string
+  /** 생략하면 원본 설명을 쓴다. */
+  description?: string
+  /** QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결 제외). */
+  copyQaItems: boolean
+  /** 실행 결과·메모·종료 여부까지 복제. false 면 모두 대기 상태. */
+  copyTestResults: boolean
+}
+
 /* ─────────────── QA Item ─────────────── */
 export type QaStatus =
   | 'needs_fix'      // 수정필요

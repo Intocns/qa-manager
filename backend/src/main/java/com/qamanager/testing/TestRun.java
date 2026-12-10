@@ -37,6 +37,13 @@ public class TestRun extends BaseEntity {
         this.name = name;
     }
 
+    /** 다른 업데이트로 복제. keepClosed 면 종료 시각도 그대로 가져간다. */
+    public static TestRun copyOf(TestRun src, Long updateId, boolean keepClosed) {
+        TestRun copy = new TestRun(updateId, src.name);
+        if (keepClosed) copy.closedAt = src.closedAt;
+        return copy;
+    }
+
     public void setClosed(boolean closed) {
         this.closedAt = closed ? LocalDateTime.now() : null;
     }

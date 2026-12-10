@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Loader2 } from '@lucide/vue'
+import { ChevronDown, Loader2, Search } from '@lucide/vue'
 import AppDialog from '~/components/base/AppDialog.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import type { TestCase, TestPlatform, TestRunDetail, TestSuite } from '~/types/api'
@@ -19,6 +19,9 @@ const name = ref('')
 const suites = ref<TestSuite[]>([])
 const cases = ref<TestCase[]>([])
 const selected = ref(new Set<number>())
+/** 케이스 검색어 / 접은 스위트 — 아래 open watch(immediate)가 초기화하므로 그보다 먼저 선언한다 */
+const search = ref('')
+const collapsed = ref(new Set<string>())
 const loading = ref(false)
 const submitting = ref(false)
 const error = ref<string | null>(null)
@@ -45,6 +48,8 @@ watch(() => props.open, async (v) => {
   name.value = props.defaultName
   selected.value = new Set()
   selectedPlatforms.value = new Set()
+  search.value = ''
+  collapsed.value = new Set()
   error.value = null
   loading.value = true
   try {
@@ -91,7 +96,30 @@ const groups = computed<CaseGroup[]>(() => {
   return list
 })
 
-const allSelected = computed(() => cases.value.length > 0 && selected.value.size === cases.value.length)
+/* ─── 검색: 케이스 제목 또는 스위트 이름. 스위트 이름이 맞으면 그 스위트의 케이스를 모두 보인다. ─── */
+const searching = computed(() => search.value.trim() !== '')
+const visibleGroups = computed<CaseGroup[]>(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return groups.value
+  return groups.value
+    .map((g) => (g.name.toLowerCase().includes(q) ? g : { ...g, cases: g.cases.filter((c) => c.title.toLowerCase().includes(q)) }))
+    .filter((g) => g.cases.length > 0)
+})
+const visibleCases = computed(() => visibleGroups.value.flatMap((g) => g.cases))
+
+/** 스위트 접기 — 검색 중에는 결과가 숨지 않도록 모두 펼친다 */
+function toggleCollapsed(key: string) {
+  const next = new Set(collapsed.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  collapsed.value = next
+}
+function isCollapsed(g: CaseGroup) {
+  return !searching.value && collapsed.value.has(g.key)
+}
+
+/** '전체 선택'은 지금 보이는 케이스(검색 결과)에만 적용한다 */
+const allSelected = computed(() => visibleCases.value.length > 0 && visibleCases.value.every((c) => selected.value.has(c.id)))
 
 function toggleCase(id: number) {
   const next = new Set(selected.value)
@@ -115,7 +143,13 @@ function toggleGroup(g: CaseGroup) {
   selected.value = next
 }
 function toggleAll() {
-  selected.value = allSelected.value ? new Set() : new Set(cases.value.map((c) => c.id))
+  const next = new Set(selected.value)
+  const all = allSelected.value
+  for (const c of visibleCases.value) {
+    if (all) next.delete(c.id)
+    else next.add(c.id)
+  }
+  selected.value = next
 }
 
 const canSubmit = computed(() => name.value.trim() !== '' && selected.value.size > 0)
@@ -202,23 +236,56 @@ async function onSubmit() {
           {{ $t('testrun.modal.emptyCases') }}
         </div>
 
+        <template v-else>
+        <div class="relative mt-2">
+          <Search class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <input
+            v-model="search"
+            type="search"
+            :placeholder="$t('testrun.modal.searchPlaceholder')"
+            :aria-label="$t('testrun.modal.searchPlaceholder')"
+            class="w-full rounded-md border border-slate-300 py-1.5 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+            @keydown.enter.prevent
+          />
+        </div>
+        <div
+          v-if="visibleGroups.length === 0"
+          class="mt-2 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
+        >
+          {{ $t('testrun.modal.noSearchMatch') }}
+        </div>
         <div v-else class="mt-2 max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
-          <div v-for="g in groups" :key="g.key">
-            <label class="flex cursor-pointer items-center gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800/50">
-              <input
-                type="checkbox"
-                :checked="groupChecked(g)"
-                :indeterminate="groupIndeterminate(g)"
-                class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
-                @change="toggleGroup(g)"
-              />
-              <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
-              <span class="tabular-nums text-[10px] text-slate-400 dark:text-slate-500">{{ g.cases.length }}</span>
-            </label>
+          <div v-for="g in visibleGroups" :key="g.key">
+            <!-- 스위트(1단계) -->
+            <div class="sticky top-0 z-10 flex items-center gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800">
+              <button
+                type="button"
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
+                :aria-expanded="!isCollapsed(g)"
+                :aria-label="isCollapsed(g) ? $t('testrun.modal.expandSuite', { name: g.name }) : $t('testrun.modal.collapseSuite', { name: g.name })"
+                :disabled="searching"
+                @click="toggleCollapsed(g.key)"
+              >
+                <ChevronDown :class="['h-3.5 w-3.5 transition-transform', isCollapsed(g) && '-rotate-90']" />
+              </button>
+              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  :checked="groupChecked(g)"
+                  :indeterminate="groupIndeterminate(g)"
+                  class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
+                  @change="toggleGroup(g)"
+                />
+                <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
+                <span class="tabular-nums text-[10px] text-slate-400 dark:text-slate-500">{{ g.cases.filter((c) => selected.has(c.id)).length }} / {{ g.cases.length }}</span>
+              </label>
+            </div>
+            <!-- 케이스(2단계): 스위트 체크박스 아래로 들여 쓰고 세로선으로 소속을 보인다 -->
+            <div v-show="!isCollapsed(g)" class="ml-[1.4rem] border-l border-slate-200 dark:border-slate-700">
             <label
               v-for="c in g.cases"
               :key="c.id"
-              class="flex cursor-pointer items-center gap-2 px-3 py-1.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+              class="flex cursor-pointer items-center gap-2 py-1.5 pl-5 pr-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
             >
               <input
                 type="checkbox"
@@ -229,8 +296,10 @@ async function onSubmit() {
               <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ c.title }}</span>
               <PriorityBadge :priority="c.priority" />
             </label>
+            </div>
           </div>
         </div>
+        </template>
       </div>
 
       <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</p>

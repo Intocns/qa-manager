@@ -30,7 +30,11 @@
       "createFailed": "테스트 런 생성에 실패했습니다.",
       "platformLabel": "실행 플랫폼",
       "platformHint": "선택하지 않으면 플랫폼 구분 없이 1회 실행됩니다",
-      "itemCount": "실행 항목 {n}개"
+      "itemCount": "실행 항목 {n}개",
+      "searchPlaceholder": "케이스 제목, 스위트 이름 검색",
+      "noSearchMatch": "검색 결과가 없습니다.",
+      "expandSuite": "{name} 펼치기",
+      "collapseSuite": "{name} 접기"
     },
     "detail": {
       "back": "프로젝트로",
