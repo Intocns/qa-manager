@@ -15,29 +15,29 @@ html.dark {
  * 다크 텍스트 사다리 전체를 중앙에서 오버라이드한다 (html.dark 셀렉터가 Tailwind 의
  * :is(.dark *) variant 보다 우선). 여기 5개 값만 바꾸면 전체 톤이 조정된다.
  *
- * 현재 목표: 제목급 대비 ≈ 12.0:1 (기존 7:1 이 너무 어둡다는 피드백으로 상향. 400·500 은 본문과 구분되도록 Tailwind 원값 근처에서 멈춤).
+ * 현재 목표: 제목급 대비 ≈ 13.2:1 (기존 7:1 이 너무 어둡다는 피드백으로 단계적 상향. 본문↔보조 간격 ≈ 3 유지).
  *
  * (카드 #0f172a 기준 대비율)
- * - dark:text-slate-100: #f1f5f9 → #d0d4df (제목/강조  ≈ 12.0:1)
- * - dark:text-slate-200: #e2e8f0 → #c6cbd6 (본문 강조  ≈ 11.0:1)
- * - dark:text-slate-300: #cbd5e1 → #bdc3d0 (본문       ≈ 10.1:1)
- * - dark:text-slate-400: #94a3b8 → #99a1b3 (보조       ≈ 6.9:1)
- * - dark:text-slate-500: #64748b → #858fa2 (희미       ≈ 5.5:1)
+ * - dark:text-slate-100: #f1f5f9 → #dadee6 (제목/강조  ≈ 13.2:1)
+ * - dark:text-slate-200: #e2e8f0 → #d0d5de (본문 강조  ≈ 12.1:1)
+ * - dark:text-slate-300: #cbd5e1 → #c7ccd7 (본문       ≈ 11.1:1)
+ * - dark:text-slate-400: #94a3b8 → #a6adbc (보조       ≈ 7.9:1)
+ * - dark:text-slate-500: #64748b → #939bac (희미       ≈ 6.4:1)
  * - dark:bg-slate-950:   #020617 → #0b1120 (페이지 배경 — 완전 흑색 회피)   */
 html.dark .dark\:text-slate-100 {
-  color: #d0d4df;
+  color: #dadee6;
 }
 html.dark .dark\:text-slate-200 {
-  color: #c6cbd6;
+  color: #d0d5de;
 }
 html.dark .dark\:text-slate-300 {
-  color: #bdc3d0;
+  color: #c7ccd7;
 }
 html.dark .dark\:text-slate-400 {
-  color: #99a1b3;
+  color: #a6adbc;
 }
 html.dark .dark\:text-slate-500 {
-  color: #858fa2;
+  color: #939bac;
 }
 html.dark .dark\:bg-slate-950 {
   background-color: #0b1120;
