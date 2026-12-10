@@ -90,7 +90,7 @@ const itemActive = 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-5
       <nav class="flex w-full max-w-[218px] flex-col gap-0.5">
         <template v-for="(g, gi) in groups" :key="g.label">
           <div v-if="gi > 0" class="mx-2.5 my-2 h-px bg-slate-200 dark:bg-slate-800" />
-          <p class="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t(g.label) }}</p>
+          <p class="px-2.5 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t(g.label) }}</p>
           <NuxtLink v-for="it in g.items" :key="it.to" :to="it.to" :class="[itemBase, isActive(it.to) ? itemActive : itemIdle]">
             <component :is="it.icon" :class="['h-4 w-4 shrink-0', isActive(it.to) ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
             <span class="truncate">{{ $t(it.label) }}</span>
@@ -101,7 +101,7 @@ const itemActive = 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-5
           <LogOut class="h-4 w-4 shrink-0" />
           <span>{{ $t('common.actions.logout') }}</span>
         </button>
-        <p class="mt-auto px-2.5 pt-4 text-[11px] text-slate-400 dark:text-slate-500">
+        <p class="mt-auto px-2.5 pt-4 text-2xs text-slate-400 dark:text-slate-500">
           {{ $t('common.appName') }}<template v-if="version"> v{{ version }} · {{ $t('shell.settings.items.desktop') }}</template>
         </p>
       </nav>
@@ -144,7 +144,7 @@ const itemActive = 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-5
           >
             <X class="h-[18px] w-[18px]" />
           </button>
-          <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ESC</span>
+          <span class="text-2xs font-semibold text-slate-500 dark:text-slate-400">ESC</span>
         </div>
       </div>
     </div>

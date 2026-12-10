@@ -240,7 +240,7 @@ function loginAs(acc: DemoAccount) {
               @click="loginAs(acc)"
             >
               <span class="text-xs font-medium text-gray-700 dark:text-slate-200">{{ acc.label }}</span>
-              <span class="font-mono text-[11px] text-gray-500 dark:text-slate-400">{{ acc.username }} / {{ acc.password }}</span>
+              <span class="font-mono text-2xs text-gray-500 dark:text-slate-400">{{ acc.username }} / {{ acc.password }}</span>
             </button>
           </li>
         </ul>

@@ -133,7 +133,7 @@ function typeLabel(n: Notification) {
           <span class="text-base font-semibold text-slate-800 dark:text-slate-100">{{ $t('shell.notifications.title') }}</span>
           <span
             v-if="notifs.unreadCount > 0"
-            class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-medium text-white"
+            class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
           >{{ notifs.unreadCount }}</span>
         </span>
         <button
@@ -173,10 +173,10 @@ function typeLabel(n: Notification) {
           <span class="flex w-full items-center gap-2">
             <span :class="['h-1.5 w-1.5 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-emerald-500']" />
             <span :class="['min-w-0 flex-1 truncate text-sm text-slate-800 dark:text-slate-100', n.read ? 'font-medium' : 'font-semibold']">{{ n.title ?? $t('common.appName') }}</span>
-            <span class="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{{ timeAgo(n.createdAt) }}</span>
+            <span class="shrink-0 text-2xs text-slate-400 dark:text-slate-500">{{ timeAgo(n.createdAt) }}</span>
           </span>
           <span :class="['line-clamp-2 pl-3.5 text-xs', n.read ? 'text-slate-500 dark:text-slate-400' : 'text-slate-700 dark:text-slate-200']">{{ n.message }}</span>
-          <span class="pl-3.5 text-[11px] text-slate-400 dark:text-slate-500">{{ typeLabel(n) }}</span>
+          <span class="pl-3.5 text-2xs text-slate-400 dark:text-slate-500">{{ typeLabel(n) }}</span>
         </button>
         <p v-if="list.length === 0" class="px-4 py-12 text-center text-xs text-slate-400 dark:text-slate-500">
           <Inbox class="mx-auto mb-2 h-6 w-6 text-slate-300 dark:text-slate-600" />

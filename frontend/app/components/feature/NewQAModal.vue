@@ -392,12 +392,12 @@ async function onSubmit() {
               class="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-slate-50 px-1 dark:bg-slate-800/50"
             >
               <FileText class="h-5 w-5 shrink-0 text-rose-500 dark:text-rose-400" />
-              <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+              <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
             </div>
             <img v-else :src="img" :alt="`image-${i}`" class="h-full w-full object-cover" />
             <button
               type="button"
-              class="absolute right-0 top-0 m-0.5 rounded bg-black/60 px-1 text-[10px] text-white"
+              class="absolute right-0 top-0 m-0.5 rounded bg-black/60 px-1 text-3xs text-white"
               @click="removeImage(i)"
             >×</button>
           </div>

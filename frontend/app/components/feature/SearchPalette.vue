@@ -115,7 +115,7 @@ function indexOf(item: SearchItem) {
             class="h-12 w-full bg-transparent text-base text-slate-800 placeholder-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder-slate-500"
             @keydown="onKeydown"
           />
-          <kbd class="hidden rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-slate-700 dark:text-slate-500 sm:block">ESC</kbd>
+          <kbd class="hidden rounded border border-slate-200 px-1.5 py-0.5 text-3xs font-medium text-slate-400 dark:border-slate-700 dark:text-slate-500 sm:block">ESC</kbd>
         </div>
 
         <div class="max-h-[60vh] overflow-y-auto">
@@ -123,7 +123,7 @@ function indexOf(item: SearchItem) {
           <p v-else-if="!loading && flat.length === 0" class="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('shell.search.empty') }}</p>
           <template v-else>
             <div v-for="g in groups" :key="g.type" class="py-1">
-              <p class="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t(`shell.search.types.${g.type}`) }}</p>
+              <p class="px-4 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t(`shell.search.types.${g.type}`) }}</p>
               <button
                 v-for="item in g.items"
                 :key="`${item.type}-${item.id}`"
@@ -143,7 +143,7 @@ function indexOf(item: SearchItem) {
                   </span>
                   <span v-if="item.snippet" class="line-clamp-1 block text-xs text-slate-500 dark:text-slate-400" v-html="highlight(item.snippet, query)" />
                 </span>
-                <span v-if="item.projectName" class="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{{ item.projectName }}</span>
+                <span v-if="item.projectName" class="shrink-0 text-2xs text-slate-400 dark:text-slate-500">{{ item.projectName }}</span>
               </button>
             </div>
           </template>

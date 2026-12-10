@@ -172,7 +172,7 @@ async function onSubmit() {
           >
             {{ p.label }}
           </button>
-          <span class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</span>
+          <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</span>
         </div>
       </div>
 
@@ -213,7 +213,7 @@ async function onSubmit() {
                 @change="toggleGroup(g)"
               />
               <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
-              <span class="tabular-nums text-[10px] text-slate-400 dark:text-slate-500">{{ g.cases.length }}</span>
+              <span class="tabular-nums text-3xs text-slate-400 dark:text-slate-500">{{ g.cases.length }}</span>
             </label>
             <label
               v-for="c in g.cases"

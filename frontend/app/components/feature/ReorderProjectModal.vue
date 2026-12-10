@@ -58,7 +58,7 @@ const rowCls = 'flex items-center gap-3 rounded-lg border border-slate-200 bg-wh
     <p class="mb-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('shell.sidebar.reorderModal.hint') }}</p>
 
     <template v-if="pinnedList.length > 0">
-      <p class="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+      <p class="mb-1.5 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
         <Pin class="h-3 w-3" /> {{ $t('shell.sidebar.reorderModal.pinnedSection') }}
       </p>
       <draggable v-model="pinnedList" item-key="id" tag="ul" class="mb-4 flex flex-col gap-2" v-bind="sortableOptions">
@@ -74,7 +74,7 @@ const rowCls = 'flex items-center gap-3 rounded-lg border border-slate-200 bg-wh
       </draggable>
     </template>
 
-    <p v-if="pinnedList.length > 0 && otherList.length > 0" class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+    <p v-if="pinnedList.length > 0 && otherList.length > 0" class="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
       {{ $t('shell.sidebar.reorderModal.othersSection') }}
     </p>
     <draggable v-model="otherList" item-key="id" tag="ul" class="flex flex-col gap-2" v-bind="sortableOptions">

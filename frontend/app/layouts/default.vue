@@ -97,7 +97,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <Bell class="h-4 w-4" />
           <span
             v-if="notifs.unreadCount > 0"
-            class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-medium text-white"
+            class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
           >{{ notifs.unreadCount }}</span>
         </NuxtLink>
       </header>

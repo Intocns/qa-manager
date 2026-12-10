@@ -200,7 +200,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           {{ $t('qa.sidebar.filters') }}
           <span
             v-if="activeCount > 0"
-            class="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-100 px-1 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+            class="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-100 px-1 text-3xs font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
           >
             {{ activeCount }}
           </span>
@@ -214,7 +214,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
         >
           <RefreshCw :class="['h-3.5 w-3.5', refreshing ? 'animate-spin' : '']" />
         </button>
-        <span class="ml-auto pl-2 text-[11px] text-slate-400 dark:text-slate-500">{{ $t('qa.sidebar.count', filtered.length) }}</span>
+        <span class="ml-auto pl-2 text-2xs text-slate-400 dark:text-slate-500">{{ $t('qa.sidebar.count', filtered.length) }}</span>
       </div>
 
       <!-- 컨트롤(접힘 가능) -->
@@ -230,7 +230,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
       </div>
       <AppSelect v-model="projectId" size="sm" rounded="lg" :options="projectFilterOptions" />
       <AppSelect v-model="updateId" size="sm" rounded="lg" :options="updateFilterOptions" />
-      <label class="flex cursor-pointer select-none items-center gap-1.5 px-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+      <label class="flex cursor-pointer select-none items-center gap-1.5 px-0.5 text-2xs font-medium text-slate-500 dark:text-slate-400">
         <input
           v-model="hideReleased"
           type="checkbox"
@@ -245,7 +245,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
         <div v-if="hasExtra" class="px-0.5">
           <button
             type="button"
-            class="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+            class="inline-flex items-center gap-1 text-2xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
             @click="clearExtra"
           >
             <X class="h-3 w-3" /> {{ $t('qa.sidebar.clearExtraFilters') }}

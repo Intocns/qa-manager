@@ -201,7 +201,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         <Bell class="h-[18px] w-[18px]" />
         <span
           v-if="notifs.unreadCount > 0"
-          class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-medium text-white"
+          class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
         >{{ notifs.unreadCount }}</span>
       </NuxtLink>
       <NuxtLink to="/search" :class="[stripBase, route.path.startsWith('/search') ? stripActive : stripIdle]" :title="$t('shell.nav.search')">
@@ -224,7 +224,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
           v-if="popoverOpen"
           class="absolute left-full top-0 z-40 ml-2 w-64 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-800 dark:bg-slate-900"
         >
-          <p class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.sidebar.projects') }}</p>
+          <p class="px-3 py-1.5 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.sidebar.projects') }}</p>
           <div class="max-h-80 overflow-y-auto">
             <template v-for="(group, gi) in groups" :key="gi">
               <div v-if="gi === 1 && groups[0]!.length > 0 && group.length > 0" class="mx-3 my-1 h-px bg-slate-100 dark:bg-slate-800" />
@@ -241,7 +241,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
                 <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
                 <span
                   v-if="badge(p) > 0"
-                  class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-[11px] font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                  class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
                 >{{ badge(p) }}</span>
               </NuxtLink>
             </template>
@@ -296,13 +296,13 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         <span class="flex-1 truncate">{{ $t('shell.nav.notifications') }}</span>
         <span
           v-if="notifs.unreadCount > 0"
-          class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-medium text-white"
+          class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
         >{{ notifs.unreadCount }}</span>
       </NuxtLink>
       <NuxtLink to="/search" :class="[menuBase, route.path.startsWith('/search') ? menuActive : menuIdle]">
         <Search :class="['h-4 w-4 shrink-0', route.path.startsWith('/search') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
         <span class="flex-1 truncate">{{ $t('shell.nav.search') }}</span>
-        <kbd class="rounded border border-slate-200 px-1 py-px text-[10px] text-slate-400 dark:border-slate-700 dark:text-slate-500">⌘K</kbd>
+        <kbd class="rounded border border-slate-200 px-1 py-px text-3xs text-slate-400 dark:border-slate-700 dark:text-slate-500">⌘K</kbd>
       </NuxtLink>
       <NuxtLink v-if="isAdmin" to="/admin" :class="[menuBase, route.path.startsWith('/admin') ? menuActive : menuIdle]">
         <Users :class="['h-4 w-4 shrink-0', route.path.startsWith('/admin') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
@@ -310,7 +310,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
       </NuxtLink>
 
       <div class="mb-1 mt-3 flex items-center justify-between px-2.5">
-        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.sidebar.projects') }}</span>
+        <span class="text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.sidebar.projects') }}</span>
         <span class="flex items-center gap-0.5">
           <button type="button" :class="[iconBtn, 'h-5 w-5', searchOpen && 'text-slate-700 dark:text-slate-200']" :title="$t('shell.sidebar.searchProjects')" @click="toggleSearch">
             <Search class="h-3.5 w-3.5" />
@@ -362,7 +362,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
             </button>
             <span
               v-else-if="badge(p) > 0"
-              class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-[11px] font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+              class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
               :title="$t('shell.sidebar.newNotifications', { n: badge(p) })"
             >{{ badge(p) }}</span>
           </div>
@@ -442,7 +442,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         :style="{ left: `${ctx.x}px`, top: `${ctx.y}px` }"
         role="menu"
       >
-        <p class="truncate px-3 py-1.5 text-[11px] text-slate-400 dark:text-slate-500">{{ ctx.project.name }}</p>
+        <p class="truncate px-3 py-1.5 text-2xs text-slate-400 dark:text-slate-500">{{ ctx.project.name }}</p>
         <button
           type="button"
           role="menuitem"

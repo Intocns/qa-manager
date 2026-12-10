@@ -971,7 +971,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 단축키 안내 -->
-          <p class="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">{{ $t('testflow.shortcuts.hint') }}</p>
+          <p class="mt-1.5 text-2xs text-slate-400 dark:text-slate-500">{{ $t('testflow.shortcuts.hint') }}</p>
         </div>
 
         <!-- 선택 노드/엣지 편집 패널 -->
@@ -980,7 +980,7 @@ onBeforeUnmount(() => {
             <template v-if="selectedNode && selectedNodeData">
               <div class="mb-3 flex items-center justify-between">
                 <h3 class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ $t('testflow.panel.nodeTitle') }}</h3>
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-3xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   {{ $t(`testflow.node.${selectedNodeData.kind}`) }}
                 </span>
               </div>
@@ -1051,7 +1051,7 @@ onBeforeUnmount(() => {
 
             <template v-else-if="selectedEdge">
               <h3 class="mb-1 text-xs font-semibold text-slate-700 dark:text-slate-200">{{ $t('testflow.panel.edgeTitle') }}</h3>
-              <p class="mb-3 truncate text-[11px] text-slate-400 dark:text-slate-500" :title="edgeContext">{{ edgeContext }}</p>
+              <p class="mb-3 truncate text-2xs text-slate-400 dark:text-slate-500" :title="edgeContext">{{ edgeContext }}</p>
               <label class="block">
                 <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testflow.panel.edgeLabelLabel') }}</span>
                 <input
@@ -1118,7 +1118,7 @@ onBeforeUnmount(() => {
 }
 .vue-flow__edge-text {
   fill: #475569;
-  font-size: 10px;
+  font-size: theme('fontSize.3xs');
 }
 .vue-flow__handle {
   width: 8px;

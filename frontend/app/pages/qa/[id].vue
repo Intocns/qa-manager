@@ -328,7 +328,7 @@ function goNext() {
         @click="leftOpen = true"
       >
         <ChevronRight class="h-3.5 w-3.5" />
-        <span class="text-[10px] [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
+        <span class="text-3xs [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
       </button>
 
       <div class="min-w-0 flex-1">
@@ -409,7 +409,7 @@ function goNext() {
           @click="rightOpen = true"
         >
           <ChevronLeft class="h-3.5 w-3.5" />
-          <span class="text-[10px] [writing-mode:vertical-rl]">{{ $t('qa.detail.historyLabel') }}</span>
+          <span class="text-3xs [writing-mode:vertical-rl]">{{ $t('qa.detail.historyLabel') }}</span>
         </button>
         <aside v-show="rightOpen" class="relative w-full shrink-0 lg:w-80">
           <div class="lg:sticky lg:top-6">
