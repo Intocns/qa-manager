@@ -11,6 +11,11 @@ import { Check, ChevronDown, X } from '@lucide/vue'
  * - clearable: 우측 X(또는 Backspace/Delete)로 null 을 선택.
  * - size: xs(배지 옆 인라인) / sm(필터·툴바) / md(폼 입력과 같은 높이)
  * - variant plain: 테두리·배경 없이 triggerClass 로만 꾸민다(관리자 화면의 상태 알약).
+ * - 여러 개 선택: v-model 대신 v-model:values 로 배열을 넘기면 된다. 옵션을 눌러도 패널이 닫히지 않고 토글되며,
+ *   여러 개면 "첫 항목 외 N", 하나도 없으면 placeholder 로 보인다. allValue 를 주면 그 값의 옵션이 "전체" 가 된다:
+ *   [allValue] = 전체(모든 항목이 체크돼 보이고, 이후 생기는 항목도 포함). "전체" 를 누르면 전부 체크 ↔ 전부 해제,
+ *   전부 체크된 상태에서 항목을 끄면 나머지가 선택된다. "전체" 는 직접 골랐을 때만 체크된다 — 항목을 하나씩
+ *   다 켜도 [allValue] 로 바뀌지 않는다 (옵션 목록이 줄었다 늘어도 선택이 '전체' 로 넓어지지 않게).
  *
  * 패널은 Teleport(body) + fixed 로 띄워서 모달/overflow-hidden 컨테이너 안에서도 잘리지 않는다.
  * 아래 공간이 부족하면 위로 펼치고, 오른쪽 공간이 부족하면 트리거 오른쪽 끝에 맞춘다.
@@ -18,7 +23,11 @@ import { Check, ChevronDown, X } from '@lucide/vue'
 type PlainOption = { value: V; label: string }
 
 const props = withDefaults(defineProps<{
-  modelValue: V
+  modelValue?: V
+  /** 여러 개 선택 모드의 선택값 (v-model:values). 넘기면 modelValue 대신 이걸 쓴다. */
+  values?: V[]
+  /** 여러 개 모드에서 "전체" 옵션의 값. values 가 [allValue] 면 전체(모든 항목 체크). */
+  allValue?: V
   options: T[]
   keyFn?: (o: T) => V
   labelFn?: (o: T) => string
@@ -37,6 +46,9 @@ const props = withDefaults(defineProps<{
   /** 트리거 button 에 덧붙일 클래스 (plain 이면 이걸로 전부 꾸민다) */
   triggerClass?: string
 }>(), {
+  modelValue: undefined,
+  values: undefined,
+  allValue: undefined,
   keyFn: undefined,
   labelFn: undefined,
   searchFn: undefined,
@@ -49,7 +61,10 @@ const props = withDefaults(defineProps<{
 })
 const emit = defineEmits<{
   'update:modelValue': [value: V]
+  'update:values': [value: V[]]
 }>()
+
+const multiple = computed(() => props.values !== undefined)
 
 const { t } = useI18n()
 
@@ -71,15 +86,33 @@ function keyOf(o: T): V {
 function labelOf(o: T): string {
   return props.labelFn ? props.labelFn(o) : (o as unknown as PlainOption).label
 }
+function isAllOption(o: T) {
+  return multiple.value && props.allValue !== undefined && keyOf(o) === props.allValue
+}
+/** "전체" 를 뺀 개별 항목 값 */
+const itemKeys = computed(() => props.options.filter((o) => !isAllOption(o)).map(keyOf))
+const hasAll = computed(() => multiple.value && props.allValue !== undefined)
+/** 화면에 체크로 보일 값. [allValue] 면 모든 항목. */
+const effectiveValues = computed<V[]>(() => {
+  if (!multiple.value) return []
+  return hasAll.value && props.values!.includes(props.allValue as V) ? itemKeys.value : props.values!
+})
+const allChecked = computed(() => hasAll.value && props.values!.includes(props.allValue as V))
 function isSelected(o: T) {
-  return keyOf(o) === props.modelValue
+  if (!multiple.value) return keyOf(o) === props.modelValue
+  return isAllOption(o) ? allChecked.value : effectiveValues.value.includes(keyOf(o))
 }
 
+/** 선택된 옵션 (여러 개 모드에서는 목록 순서상 첫 번째) */
 const selected = computed<T | null>(() => props.options.find((o) => isSelected(o)) ?? null)
+const selectedCount = computed(() => (multiple.value ? props.options.filter((o) => isSelected(o)).length : selected.value ? 1 : 0))
 
 const displayText = computed(() => {
-  if (selected.value) return labelOf(selected.value)
-  return props.placeholder ?? t('common.select.notSelected')
+  const allOpt = props.options.find((o) => isAllOption(o))
+  if (allOpt && allChecked.value) return labelOf(allOpt)
+  if (!selected.value) return props.placeholder ?? t('common.select.notSelected')
+  if (selectedCount.value > 1) return t('common.select.andMore', { label: labelOf(selected.value), n: selectedCount.value - 1 })
+  return labelOf(selected.value)
 })
 
 const filtered = computed<T[]>(() => {
@@ -157,13 +190,29 @@ function close() {
 }
 
 function selectOption(o: T) {
+  if (multiple.value) {
+    // 여러 개 모드: 토글만 하고 패널은 열어 둔다.
+    const key = keyOf(o)
+    if (isAllOption(o)) {
+      emit('update:values', allChecked.value ? [] : [props.allValue as V])
+      return
+    }
+    const cur = effectiveValues.value
+    if (cur.includes(key)) {
+      emit('update:values', cur.filter((v) => v !== key))
+    } else {
+      emit('update:values', [...cur, key])
+    }
+    return
+  }
   emit('update:modelValue', keyOf(o))
   close()
 }
 
 function clear(e?: Event) {
   e?.stopPropagation()
-  emit('update:modelValue', null as V)
+  if (multiple.value) emit('update:values', [])
+  else emit('update:modelValue', null as V)
   close()
 }
 
@@ -293,7 +342,7 @@ const optionCls = computed(() => (props.size === 'md' ? 'px-3 py-2 text-sm' : 'p
           :class="['w-full shrink-0 border-b border-slate-100 bg-transparent px-3 py-2 focus:outline-none dark:border-slate-800 dark:text-slate-100 dark:placeholder-slate-500', size === 'md' ? 'text-sm' : 'text-xs']"
           @keydown="onKey"
         />
-        <ul ref="listEl" role="listbox" class="flex-1 overflow-y-auto py-1">
+        <ul ref="listEl" role="listbox" :aria-multiselectable="multiple || undefined" class="flex-1 overflow-y-auto py-1">
           <li v-if="filtered.length === 0" :class="[optionCls, 'text-slate-400 dark:text-slate-500']">{{ $t('common.select.noResults') }}</li>
           <li
             v-for="(o, i) in filtered"

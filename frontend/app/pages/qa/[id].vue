@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
 import QAInfoPanel from '~/components/feature/QAInfoPanel.vue'
 import QACommentSection from '~/components/feature/QACommentSection.vue'
 import QAHistoryList from '~/components/feature/QAHistoryList.vue'
@@ -35,6 +35,8 @@ onBeforeUnmount(() => {
   sidebar.activeProjectId = null
 })
 const history = ref<QaHistoryEntry[]>([])
+/** 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않은 상태 — 본문 대신 안내를 보인다 */
+const noneSelected = ref<'project' | 'update' | null>(null)
 const comments = ref<QaComment[]>([])
 const members = ref<Member[]>([])
 const loading = ref(true)
@@ -329,6 +331,7 @@ function goNext() {
               :refreshing="sideRefreshing"
               @update:order="navIds = $event"
               @update:scope="onSideScope"
+              @update:none-selected="noneSelected = $event"
               @refresh="refreshSidebar"
             />
           </div>
@@ -404,7 +407,16 @@ function goNext() {
     </div>
     <div v-else-if="error" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</div>
     <template v-else-if="item">
-      <div class="flex flex-col gap-6 lg:flex-row">
+      <!-- 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않았을 때 -->
+      <div
+        v-if="noneSelected"
+        class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-900"
+      >
+        <ListFilter class="mb-3 h-6 w-6 text-slate-300 dark:text-slate-600" />
+        <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedTitle' : 'qa.detail.noUpdateSelectedTitle') }}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedDesc' : 'qa.detail.noUpdateSelectedDesc') }}</p>
+      </div>
+      <div v-else class="flex flex-col gap-6 lg:flex-row">
         <div class="min-w-0 flex-1 space-y-6">
           <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="newQaOpen = true" />
           <QACommentSection

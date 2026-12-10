@@ -79,7 +79,8 @@
       "notSelected": "Not selected",
       "searchPlaceholder": "Search...",
       "clearSelection": "Clear selection",
-      "noResults": "No results"
+      "noResults": "No results",
+      "andMore": "{label} +{n}"
     }
   }
 }

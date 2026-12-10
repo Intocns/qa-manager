@@ -79,7 +79,8 @@
       "notSelected": "선택 안함",
       "searchPlaceholder": "검색...",
       "clearSelection": "선택 해제",
-      "noResults": "결과 없음"
+      "noResults": "결과 없음",
+      "andMore": "{label} 외 {n}개"
     }
   }
 }

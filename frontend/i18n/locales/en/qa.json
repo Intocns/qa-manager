@@ -16,7 +16,9 @@
       "allProjects": "All projects",
       "hideReleased": "Hide released",
       "hideReleasedUpdates": "Hide released updates",
-      "noMatch": "No QA items match the current filters."
+      "noMatch": "No QA items match the current filters.",
+      "selectUpdate": "Select versions",
+      "selectProject": "Select projects"
     },
     "fields": {
       "project": "Project",
@@ -40,7 +42,11 @@
       "collapseHistory": "Collapse history",
       "expandHistory": "Expand history",
       "historyLabel": "History",
-      "loadError": "Could not load the QA item."
+      "loadError": "Could not load the QA item.",
+      "noUpdateSelectedTitle": "Select a version",
+      "noUpdateSelectedDesc": "Pick one or more updates (versions) in the filter on the left to see QA items.",
+      "noProjectSelectedTitle": "Select a project",
+      "noProjectSelectedDesc": "Pick one or more projects in the filter on the left to see QA items."
     },
     "list": {
       "searchPlaceholder": "Search QA items...",
@@ -60,7 +66,9 @@
       "refresh": "Refresh list",
       "count": "{n} result | {n} results",
       "searchPlaceholder": "Search by title or assignee",
-      "clearExtraFilters": "Extra filters active · Show all"
+      "clearExtraFilters": "Extra filters active · Show all",
+      "noUpdateSelected": "Select a version",
+      "noProjectSelected": "Select a project"
     },
     "info": {
       "newQa": "New QA",
