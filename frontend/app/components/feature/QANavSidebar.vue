@@ -200,7 +200,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           {{ $t('qa.sidebar.filters') }}
           <span
             v-if="activeCount > 0"
-            class="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-100 px-1 text-3xs font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+            class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-100 px-1 text-3xs font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
           >
             {{ activeCount }}
           </span>

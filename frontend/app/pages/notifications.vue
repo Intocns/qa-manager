@@ -125,10 +125,10 @@ function typeLabel(n: Notification) {
 </script>
 
 <template>
-  <div class="flex h-[calc(100vh-53px)] min-h-0 flex-1 md:h-screen">
+  <div class="flex h-[calc(100vh-theme(spacing.header))] min-h-0 flex-1 md:h-screen">
     <!-- 목록 -->
     <section class="flex w-full shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:w-[400px]">
-      <div class="flex h-[53px] shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
+      <div class="flex h-header shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
         <span class="flex items-center gap-2">
           <span class="text-base font-semibold text-slate-800 dark:text-slate-100">{{ $t('shell.notifications.title') }}</span>
           <span

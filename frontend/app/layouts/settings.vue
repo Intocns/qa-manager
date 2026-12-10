@@ -110,7 +110,7 @@ const itemActive = 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-5
     <div class="flex min-w-0 flex-1 flex-col">
       <!-- 모바일 상단 바 + 항목 칩 -->
       <div class="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900 md:hidden">
-        <div class="flex h-[53px] items-center justify-between px-4">
+        <div class="flex h-header items-center justify-between px-4">
           <span class="text-sm font-semibold">{{ $t('shell.settings.title') }}</span>
           <button type="button" class="flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" :aria-label="$t('shell.settings.close')" @click="close">
             <X class="h-5 w-5" />

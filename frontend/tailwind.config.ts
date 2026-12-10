@@ -12,6 +12,12 @@ export default {
   ],
   theme: {
     extend: {
+      spacing: {
+        header: '3.3125rem', // 53px — 상단 헤더 높이 (사이드바·설정·알림 헤더 공통)
+      },
+      maxWidth: {
+        content: '87.5rem', // 1400px — default 레이아웃 본문 최대폭
+      },
       // 가독성 피드백으로 Tailwind 기본 크기에서 전부 +1px (줄 높이는 기본값 유지)
       fontSize: {
         '4xs': '0.625rem', // 10px — 미니 배지·카운트

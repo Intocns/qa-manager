@@ -11,7 +11,7 @@ import type { Member, Project, ProjectUpdate, QaComment, QaHistoryEntry, QaItem 
 // 고정 key: 항목 간 이동(/qa/1 → /qa/2)에서 페이지를 리마운트하지 않고 재사용한다.
 // (Nuxt 기본 key 는 파라미터 치환 경로라 이동마다 리마운트 → 사이드바 스크롤/목록이 초기화됨.
 //  아래 watch(qaId) + '최초 1회만 로드' 가드가 재사용 전제의 갱신 로직.)
-definePageMeta({ key: 'qa-detail' })
+definePageMeta({ key: 'qa-detail', wide: true })
 
 const route = useRoute()
 const router = useRouter()

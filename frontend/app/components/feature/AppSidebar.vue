@@ -186,7 +186,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
     v-if="collapsed"
     class="flex h-full w-14 shrink-0 flex-col items-center border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
   >
-    <NuxtLink to="/" class="flex h-[53px] w-full shrink-0 items-center justify-center border-b border-slate-200 dark:border-slate-800" :title="$t('common.appName')">
+    <NuxtLink to="/" class="flex h-header w-full shrink-0 items-center justify-center border-b border-slate-200 dark:border-slate-800" :title="$t('common.appName')">
       <ShieldCheck class="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
     </NuxtLink>
     <div class="flex min-h-0 flex-1 flex-col items-center gap-1 py-3">
@@ -201,7 +201,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         <Bell class="h-[18px] w-[18px]" />
         <span
           v-if="notifs.unreadCount > 0"
-          class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
+          class="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
         >{{ notifs.unreadCount }}</span>
       </NuxtLink>
       <NuxtLink to="/search" :class="[stripBase, route.path.startsWith('/search') ? stripActive : stripIdle]" :title="$t('shell.nav.search')">
@@ -273,7 +273,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
     v-else
     class="flex h-full w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
   >
-    <div class="flex h-[53px] shrink-0 items-center gap-2 border-b border-slate-200 pl-4 pr-3 dark:border-slate-800">
+    <div class="flex h-header shrink-0 items-center gap-2 border-b border-slate-200 pl-4 pr-3 dark:border-slate-800">
       <NuxtLink to="/" class="flex min-w-0 flex-1 items-center gap-2">
         <ShieldCheck class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <span class="truncate text-sm font-semibold tracking-tight">{{ $t('common.appName') }}</span>
