@@ -5,6 +5,8 @@
 /* 네이티브 UI(스크롤바, input 캘린더/체크박스 등)도 테마를 따르게 한다 */
 html {
   color-scheme: light;
+  /* 페이지 스크롤바 자리를 늘 비워 둔다 — 내용 길이에 따라 스크롤바가 생기고 없어질 때 폭이 바뀌며 화면이 흔들리지 않게 */
+  scrollbar-gutter: stable;
 }
 html.dark {
   color-scheme: dark;
