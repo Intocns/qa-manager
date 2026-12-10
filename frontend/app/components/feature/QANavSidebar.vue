@@ -288,7 +288,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
     </div>
 
     <!-- 목록 -->
-    <ul ref="listRef" class="min-h-0 flex-1 overflow-y-auto">
+    <ul ref="listRef" class="text-unbump min-h-0 flex-1 overflow-y-auto">
       <li v-for="item in filtered" :key="item.id">
         <button
           type="button"
