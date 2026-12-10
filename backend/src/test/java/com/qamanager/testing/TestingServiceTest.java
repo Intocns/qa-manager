@@ -92,6 +92,36 @@ class TestingServiceTest {
     }
 
     @Test
+    void 케이스_수행_이력은_최신_런부터_묶고_내용이_바뀐_런을_표시한다() {
+        TestCase tc = testCase(1L, null);
+        TestRunCase oldIos = withId(new TestRunCase(100L, tc, 0, "IOS"), 11L);
+        TestRunCase newIos = withId(new TestRunCase(200L, tc, 0, "IOS"), 21L);
+        TestRunCase newAnd = withId(new TestRunCase(200L, tc, 0, "ANDROID"), 22L);
+        oldIos.recordResult("FAIL", null, null, 7L);
+        newAnd.recordResult("PASS", null, null, 8L);
+        ReflectionTestUtils.setField(tc, "title", "고친 제목"); // 100 런 이후 케이스 수정, 200 런은 고친 뒤 복사했다고 가정
+        ReflectionTestUtils.setField(newIos, "title", "고친 제목");
+        ReflectionTestUtils.setField(newAnd, "title", "고친 제목");
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findByCaseIdIn(List.of(1L))).thenReturn(List.of(oldIos, newIos, newAnd));
+        when(runRepository.findAllById(any())).thenReturn(List.of(
+            withId(new TestRun(5L, "1차"), 100L), withId(new TestRun(6L, "2차"), 200L)));
+
+        List<TestingDto.CaseRunHistory> history = service.listCaseRuns(1L);
+
+        assertThat(history).extracting(TestingDto.CaseRunHistory::runName).containsExactly("2차", "1차");
+        assertThat(history.get(0).snapshotChanged()).isFalse();
+        assertThat(history.get(1).snapshotChanged()).isTrue();
+        assertThat(history.get(0).items()).extracting(TestingDto.CaseRunItem::platform).containsExactly("IOS", "ANDROID");
+
+        when(caseRepository.findByProjectIdOrderByIdAsc(1L)).thenReturn(List.of(tc));
+        TestingDto.CaseLastResult last = service.listCaseLastResults(1L).get(0);
+        assertThat(last.runId()).isEqualTo(200L);
+        assertThat(last.results()).containsExactlyInAnyOrder("PENDING", "PASS");
+        assertThat(last.lastExecutedAt()).isNotNull();
+    }
+
+    @Test
     void 런_시나리오_수정은_상태와_결과_값을_검증한다() {
         TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));

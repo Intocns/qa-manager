@@ -2,6 +2,8 @@ import type {
   FlowGraph,
   TestCase,
   TestCaseCreateRequest,
+  TestCaseLastResult,
+  TestCaseRunHistory,
   TestCaseUpdateRequest,
   TestFlow,
   TestFlowSummary,
@@ -30,6 +32,10 @@ export function useTesting() {
 
     /* ── Cases ── */
     listCases: (projectId: number) => api<TestCase[]>(`/api/projects/${projectId}/test-cases`),
+    /** 케이스가 들어간 런별 결과 (최신 런부터) */
+    caseRuns: (caseId: number) => api<TestCaseRunHistory[]>(`/api/test-cases/${caseId}/runs`),
+    /** 케이스별 최근 결과·최근 테스트 일자 */
+    caseLastResults: (projectId: number) => api<TestCaseLastResult[]>(`/api/projects/${projectId}/test-cases/last-results`),
     createCase: (projectId: number, body: TestCaseCreateRequest) =>
       api<TestCase>(`/api/projects/${projectId}/test-cases`, { method: 'POST', body }),
     bulkCreateCases: (projectId: number, body: { suiteId?: number | null; flowId?: number | null; cases: TestCaseCreateRequest[] }) =>

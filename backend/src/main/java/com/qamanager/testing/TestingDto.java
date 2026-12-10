@@ -48,6 +48,26 @@ public class TestingDto {
 
     /* ─────────────── Case ─────────────── */
 
+    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목 */
+    public record CaseRunItem(
+        Long runCaseId, String platform, String result, Long executedBy, LocalDateTime executedAt,
+        String note, Long qaItemId
+    ) {
+        static CaseRunItem from(TestRunCase c) {
+            return new CaseRunItem(c.getId(), c.getPlatform(), c.getResult(), c.getExecutedBy(), c.getExecutedAt(),
+                c.getNote(), c.getQaItemId());
+        }
+    }
+
+    /** 케이스 수행 이력 — 런 단위. snapshotChanged: 런에 복사된 제목·스텝이 지금 케이스와 다름 */
+    public record CaseRunHistory(
+        Long runId, String runName, Long updateId, String updateVersion, String updateTitle,
+        LocalDateTime runCreatedAt, LocalDateTime closedAt, boolean snapshotChanged, List<CaseRunItem> items
+    ) {}
+
+    /** 케이스별 가장 최근 런의 플랫폼별 결과와, 모든 런을 통틀어 마지막으로 수행한 시각 (목록 「최근 결과」·「최근 테스트」 열) */
+    public record CaseLastResult(Long caseId, Long runId, String runName, List<String> results, LocalDateTime lastExecutedAt) {}
+
     public record CaseResponse(
         Long id, Long projectId, Long suiteId,
         String title, String precondition, JsonNode steps,

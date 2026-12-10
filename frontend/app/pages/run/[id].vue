@@ -121,7 +121,9 @@ async function load() {
     const d = await testingApi.getRun(runId.value)
     detail.value = d
     const sorted = [...d.cases].sort((a, b) => a.sortOrder - b.sortOrder)
-    selectedId.value = sorted[0]?.id ?? null
+    // ?case=<실행 항목 id> 로 들어오면(케이스 수행 이력 등) 그 항목을 고른다
+    const wanted = Number(route.query.case)
+    selectedId.value = sorted.find((c) => c.id === wanted)?.id ?? sorted[0]?.id ?? null
     selectedSuiteId.value = null
     membersApi.list().then((ms) => { members.value = ms }).catch(() => {})
     // 업데이트 정보(버전·제목/뒤로가기 경로)는 실패해도 페이지는 동작한다

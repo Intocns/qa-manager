@@ -612,6 +612,39 @@ export type TestRunSuiteStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'RETEST' | 'DON
 export type TestRunSuiteResult = 'PENDING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'NT'
 
 /** 회차(런)별 시나리오 수행 정보. code/name/category 는 런 생성 시점 스냅샷. */
+/** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목 */
+export interface TestCaseRunItem {
+  runCaseId: number
+  platform: TestPlatform | null
+  result: TestRunCaseResult
+  executedBy: number | null
+  executedAt: string | null
+  note: string | null
+  qaItemId: number | null
+}
+
+/** 케이스 수행 이력 — 런 단위 (최신 런부터). snapshotChanged: 지금과 다른(수정 전) 내용으로 수행 */
+export interface TestCaseRunHistory {
+  runId: number
+  runName: string
+  updateId: number
+  updateVersion: string | null
+  updateTitle: string | null
+  runCreatedAt: string
+  closedAt: string | null
+  snapshotChanged: boolean
+  items: TestCaseRunItem[]
+}
+
+/** 케이스별 가장 최근 런의 결과와 마지막 수행 시각 */
+export interface TestCaseLastResult {
+  caseId: number
+  runId: number
+  runName: string
+  results: TestRunCaseResult[]
+  lastExecutedAt: string | null
+}
+
 export interface TestRunSuite {
   id: number
   runId: number

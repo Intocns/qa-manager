@@ -27,7 +27,9 @@
       "flowStaleBadge": "플로우 변경됨",
       "empty": "테스트 케이스가 없습니다.",
       "emptyHint": "새 케이스를 만들어 테스트를 준비하세요.",
-      "loadFailed": "목록을 불러오지 못했습니다."
+      "loadFailed": "목록을 불러오지 못했습니다.",
+      "colLastResult": "최근 결과",
+      "colLastTested": "최근 테스트"
     },
     "modal": {
       "createTitle": "새 테스트 케이스",
@@ -65,6 +67,23 @@
       "categoryMid": "중분류",
       "categorySub": "소분류",
       "testData": "테스트 데이터"
+    },
+    "panel": {
+      "discardConfirm": "저장하지 않은 변경 사항이 있습니다. 버리고 이동할까요?",
+      "saved": "저장됨",
+      "unsaved": "저장 안 됨",
+      "titleRequired": "제목을 입력하세요.",
+      "titlePlaceholder": "제목 없음",
+      "empty": "비어 있음",
+      "tab": {
+        "content": "내용",
+        "history": "수행 이력"
+      },
+      "historyFailed": "수행 이력을 불러오지 못했습니다.",
+      "historyEmpty": "아직 이 케이스가 들어간 테스트 런이 없습니다.",
+      "latestResult": "최근 결과",
+      "runCount": "총 {n}회 수행",
+      "snapshotChanged": "지금과 다른(수정 전) 내용으로 수행했습니다."
     }
   }
 }

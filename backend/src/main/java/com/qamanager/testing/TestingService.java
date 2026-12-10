@@ -133,6 +133,57 @@ public class TestingService {
             .orElseThrow(() -> ApiException.notFound("테스트 케이스를 찾을 수 없습니다.")));
     }
 
+    /** 케이스가 들어간 런별 결과, 최신 런부터 */
+    public List<TestingDto.CaseRunHistory> listCaseRuns(Long caseId) {
+        TestCase tc = caseRepository.findById(caseId)
+            .orElseThrow(() -> ApiException.notFound("테스트 케이스를 찾을 수 없습니다."));
+        Map<Long, List<TestRunCase>> byRun = new HashMap<>();
+        for (TestRunCase rc : runCaseRepository.findByCaseIdIn(List.of(caseId))) {
+            byRun.computeIfAbsent(rc.getRunId(), k -> new ArrayList<>()).add(rc);
+        }
+        List<TestRun> runs = runRepository.findAllById(byRun.keySet()).stream()
+            .sorted(java.util.Comparator.comparing(TestRun::getId).reversed()).toList();
+        Map<Long, com.qamanager.projectupdate.ProjectUpdate> updates = new HashMap<>();
+        updateRepository.findAllById(runs.stream().map(TestRun::getUpdateId).distinct().toList())
+            .forEach(u -> updates.put(u.getId(), u));
+        return runs.stream().map(run -> {
+            List<TestRunCase> items = byRun.get(run.getId()).stream()
+                .sorted(java.util.Comparator.comparing(TestRunCase::getSortOrder).thenComparing(TestRunCase::getId)).toList();
+            boolean changed = items.stream().anyMatch(rc ->
+                !Objects.equals(rc.getTitle(), tc.getTitle()) || !Objects.equals(rc.getStepsJson(), tc.getStepsJson()));
+            var u = updates.get(run.getUpdateId());
+            return new TestingDto.CaseRunHistory(run.getId(), run.getName(), run.getUpdateId(),
+                u != null ? u.getVersion() : null, u != null ? u.getTitle() : null,
+                run.getCreatedAt(), run.getClosedAt(), changed,
+                items.stream().map(TestingDto.CaseRunItem::from).toList());
+        }).toList();
+    }
+
+    /** 프로젝트 케이스마다 가장 최근 런(가장 큰 run id)의 플랫폼별 결과 */
+    public List<TestingDto.CaseLastResult> listCaseLastResults(Long projectId) {
+        List<Long> caseIds = caseRepository.findByProjectIdOrderByIdAsc(projectId).stream().map(TestCase::getId).toList();
+        if (caseIds.isEmpty()) return List.of();
+        Map<Long, List<TestRunCase>> latest = new HashMap<>();
+        Map<Long, java.time.LocalDateTime> lastExecuted = new HashMap<>();
+        for (TestRunCase rc : runCaseRepository.findByCaseIdIn(caseIds)) {
+            if (rc.getExecutedAt() != null) lastExecuted.merge(rc.getCaseId(), rc.getExecutedAt(), (a, b) -> a.isAfter(b) ? a : b);
+            List<TestRunCase> cur = latest.get(rc.getCaseId());
+            if (cur == null || cur.get(0).getRunId() < rc.getRunId()) {
+                latest.put(rc.getCaseId(), new ArrayList<>(List.of(rc)));
+            } else if (cur.get(0).getRunId().equals(rc.getRunId())) {
+                cur.add(rc);
+            }
+        }
+        Map<Long, String> runNames = new HashMap<>();
+        runRepository.findAllById(latest.values().stream().map(l -> l.get(0).getRunId()).distinct().toList())
+            .forEach(r -> runNames.put(r.getId(), r.getName()));
+        return latest.entrySet().stream().map(e -> {
+            Long runId = e.getValue().get(0).getRunId();
+            return new TestingDto.CaseLastResult(e.getKey(), runId, runNames.get(runId),
+                e.getValue().stream().map(TestRunCase::getResult).toList(), lastExecuted.get(e.getKey()));
+        }).toList();
+    }
+
     /* ─────────────── Flow ─────────────── */
 
     public List<TestingDto.FlowSummaryResponse> listFlows(Long projectId) {

@@ -27,7 +27,9 @@
       "flowStaleBadge": "Flow changed",
       "empty": "No test cases yet.",
       "emptyHint": "Create a new case to get started.",
-      "loadFailed": "Failed to load the list."
+      "loadFailed": "Failed to load the list.",
+      "colLastResult": "Latest result",
+      "colLastTested": "Last tested"
     },
     "modal": {
       "createTitle": "New Test Case",
@@ -65,6 +67,23 @@
       "categoryMid": "Subcategory",
       "categorySub": "Detail",
       "testData": "Test data"
+    },
+    "panel": {
+      "discardConfirm": "You have unsaved changes. Discard them?",
+      "saved": "Saved",
+      "unsaved": "Unsaved",
+      "titleRequired": "Enter a title.",
+      "titlePlaceholder": "Untitled",
+      "empty": "Empty",
+      "tab": {
+        "content": "Content",
+        "history": "Run history"
+      },
+      "historyFailed": "Could not load run history.",
+      "historyEmpty": "No test run includes this case yet.",
+      "latestResult": "Latest result",
+      "runCount": "{n} runs",
+      "snapshotChanged": "Run with an earlier version of this case."
     }
   }
 }

@@ -307,6 +307,15 @@ public class TestingToolsConfig {
     }
 
     @Bean
+    McpTool listTestCaseRunsTool() {
+        return new FunctionalTool("list_test_case_runs", SCOPE_READ,
+                "테스트 케이스 하나가 어떤 테스트 런에서 어떤 결과였는지 최신 런부터 돌려준다. 런마다 플랫폼별 결과·테스터(멤버 id)·"
+                        + "수행 시각·메모·연결 QA 가 있고, snapshotChanged 가 true 면 그 런은 지금과 다른(수정 전) 케이스 내용으로 수행했다.",
+                object(List.of("caseId"), "caseId", integer("테스트 케이스 id")),
+                (args, memberId) -> testing.listCaseRuns(args.requireLong("caseId")));
+    }
+
+    @Bean
     McpTool deleteTestCaseTool() {
         return new FunctionalTool("delete_test_case", SCOPE_WRITE,
                 "테스트 케이스 하나를 지운다. 되돌릴 수 없다. 이미 만든 테스트 런의 실행 항목은 당시 내용 그대로 남는다. "

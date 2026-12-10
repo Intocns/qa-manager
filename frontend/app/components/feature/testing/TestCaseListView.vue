@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ClipboardList, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
+import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
+import { combineResults } from '~/utils/testRunMetrics'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
-import TestCaseEditModal from '~/components/feature/testing/TestCaseEditModal.vue'
+import TestCaseDetailPanel from '~/components/feature/testing/TestCaseDetailPanel.vue'
 import TestSuiteEditModal from '~/components/feature/testing/TestSuiteEditModal.vue'
 import { formatDate } from '~/utils/format'
 import AppSelect from '~/components/base/AppSelect.vue'
@@ -20,7 +22,7 @@ import {
   type TestCaseFilter,
   type TestCaseSortKey,
 } from '~/utils/testCaseFilter'
-import type { TestCase, TestCaseOrigin, TestCasePriority, TestSuite } from '~/types/api'
+import type { TestCase, TestCaseLastResult, TestCaseOrigin, TestCasePriority, TestSuite } from '~/types/api'
 
 const props = defineProps<{ projectId: number }>()
 
@@ -28,6 +30,8 @@ const testing = useTesting()
 
 const suites = ref<TestSuite[]>([])
 const cases = ref<TestCase[]>([])
+/** 케이스별 최근 런 결과·최근 테스트 일자 (실패해도 목록은 보인다) */
+const lastResults = ref(new Map<number, TestCaseLastResult>())
 const loading = ref(false)
 const loadError = ref(false)
 
@@ -68,6 +72,7 @@ const priorityOptions = computed<{ value: TestCasePriority | 'all'; label: strin
   { value: 'all', label: t('qa.filter.allPriorities') },
   ...priority.value,
 ])
+
 const originOptions = computed<{ value: TestCaseOrigin | 'all'; label: string }[]>(() => [
   { value: 'all', label: t('testcase.filter.allOrigins') },
   { value: 'MANUAL', label: t('testcase.filter.originManual') },
@@ -85,6 +90,7 @@ async function load() {
     suites.value = s
     cases.value = c
     openFromQuery()
+    loadLastResults()
   } catch (e) {
     console.error('TestCaseListView load failed', e)
     loadError.value = true
@@ -94,14 +100,25 @@ async function load() {
 }
 onMounted(load)
 
-/** 검색 결과에서 ?case=<id> 로 들어온 경우 해당 케이스의 스위트를 고르고 편집 창을 연다 */
+// 열린 화면에서 다른 케이스 링크(검색 등)로 ?case 가 바뀌면 그 케이스를 연다
+watch(() => route.query.case, (raw) => {
+  if (typeof raw === 'string' && Number(raw) !== panelCase.value?.id) openFromQuery()
+})
+
+function loadLastResults() {
+  testing.caseLastResults(props.projectId)
+    .then((rs) => { lastResults.value = new Map(rs.map((r) => [r.caseId, r])) })
+    .catch((e) => console.error('caseLastResults failed', e))
+}
+
+/** ?case=<id> 로 들어온 경우(검색 결과·공유 링크) 해당 케이스의 스위트를 고르고 패널을 연다 */
 function openFromQuery() {
   const raw = route.query.case
   if (typeof raw !== 'string') return
   const target = cases.value.find((c) => c.id === Number(raw))
   if (!target) return
-  selectSuite(target.suiteId ?? 'none')
-  openEdit(target)
+  if (selected.value !== 'all' && selected.value !== (target.suiteId ?? 'none')) selectSuite(target.suiteId ?? 'none')
+  showPanel('edit', target)
 }
 
 const sortedSuites = computed(() => [...suites.value].sort((a, b) => a.sortOrder - b.sortOrder))
@@ -191,6 +208,7 @@ async function confirmDeleteCase() {
   try {
     await testing.removeCase(target.id)
     cases.value = cases.value.filter((c) => c.id !== target.id)
+    if (panelCase.value?.id === target.id) showPanel(null)
   } catch (e) {
     console.error('removeCase failed', e)
   } finally {
@@ -198,30 +216,41 @@ async function confirmDeleteCase() {
   }
 }
 
-/* ── 케이스 생성/편집 모달 ── */
-const modalOpen = ref(false)
-const modalMode = ref<'create' | 'edit'>('create')
-const editingCase = ref<TestCase | null>(null)
+/* ── 케이스 상세 패널 (오른쪽) — 열린 케이스는 ?case=<id> 로 URL 에 남는다 ── */
+const panelMode = ref<'create' | 'edit' | null>(null)
+const panelCase = ref<TestCase | null>(null)
+const panelRef = ref<{ confirmLeave: () => Promise<boolean> } | null>(null)
 
 /** 새 케이스 기본 스위트 — 특정 스위트를 보고 있으면 그 스위트로 */
 const defaultSuiteId = computed(() => (typeof selected.value === 'number' ? selected.value : null))
 
-function openCreate() {
-  modalMode.value = 'create'
-  editingCase.value = null
-  modalOpen.value = true
+function showPanel(mode: 'create' | 'edit' | null, c: TestCase | null = null) {
+  panelMode.value = mode
+  panelCase.value = c
+  const id = mode === 'edit' && c ? String(c.id) : undefined
+  if (route.query.case !== id) void router.replace({ query: mergeQuery(route.query, { case: id }) })
 }
 
-function openEdit(c: TestCase) {
-  modalMode.value = 'edit'
-  editingCase.value = c
-  modalOpen.value = true
+/** 다른 케이스로 바꾸거나 닫기 전에 고친 내용을 버릴지 패널이 묻는다 */
+async function switchPanel(mode: 'create' | 'edit' | null, c: TestCase | null = null) {
+  if (panelMode.value && !(await panelRef.value?.confirmLeave() ?? true)) return
+  showPanel(mode, c)
+}
+
+function openCreate() {
+  void switchPanel('create')
+}
+
+/** 행 클릭 — 같은 행을 다시 누르면 닫힌다 */
+function onRowClick(c: TestCase) {
+  void switchPanel(panelMode.value === 'edit' && panelCase.value?.id === c.id ? null : 'edit', c)
 }
 
 function onSaved(saved: TestCase) {
   const i = cases.value.findIndex((c) => c.id === saved.id)
   if (i >= 0) cases.value[i] = saved
   else cases.value.unshift(saved)
+  showPanel('edit', saved) // 새로 만든 케이스는 그대로 편집 패널로 이어진다
 }
 </script>
 
@@ -391,6 +420,8 @@ function onSaved(saved: TestCase) {
               <SortableTh class="w-full" :label="$t('testcase.list.colTitle')" :active="filter.sort === 'title'" :dir="filter.dir" @sort="onSort('title')" />
               <SortableTh :label="$t('testcase.list.colSteps')" :active="filter.sort === 'steps'" :dir="filter.dir" @sort="onSort('steps')" />
               <SortableTh :label="$t('testcase.list.colPriority')" :active="filter.sort === 'priority'" :dir="filter.dir" @sort="onSort('priority')" />
+              <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colLastResult') }}</th>
+              <th class="hidden whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 md:table-cell dark:text-slate-400">{{ $t('testcase.list.colLastTested') }}</th>
               <SortableTh class="hidden lg:table-cell" :label="$t('testcase.list.colUpdatedAt')" :active="filter.sort === 'updatedAt'" :dir="filter.dir" @sort="onSort('updatedAt')" />
               <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colActions') }}</th>
             </tr>
@@ -399,8 +430,13 @@ function onSaved(saved: TestCase) {
             <tr
               v-for="c in filtered"
               :key="c.id"
-              class="cursor-pointer border-b border-slate-50 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
-              @click="openEdit(c)"
+              :class="[
+                'cursor-pointer border-b border-slate-50 transition dark:border-slate-800',
+                panelMode === 'edit' && panelCase?.id === c.id
+                  ? 'bg-emerald-50/60 dark:bg-emerald-500/10'
+                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
+              ]"
+              @click="onRowClick(c)"
             >
               <td class="px-5 py-4">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -421,17 +457,16 @@ function onSaved(saved: TestCase) {
               </td>
               <td class="whitespace-nowrap px-5 py-4 text-sm tabular-nums text-slate-500 dark:text-slate-400">{{ c.steps.length }}</td>
               <td class="whitespace-nowrap px-5 py-4"><PriorityBadge :priority="c.priority" /></td>
+              <td class="whitespace-nowrap px-5 py-4" :title="lastResults.get(c.id)?.runName">
+                <TestResultBadge v-if="lastResults.get(c.id)" :result="combineResults(lastResults.get(c.id)!.results)" />
+                <span v-else class="text-xs text-slate-300 dark:text-slate-600">—</span>
+              </td>
+              <td class="hidden whitespace-nowrap px-5 py-4 text-xs tabular-nums text-slate-400 md:table-cell dark:text-slate-500">
+                {{ lastResults.get(c.id)?.lastExecutedAt ? formatDate(lastResults.get(c.id)!.lastExecutedAt) : '—' }}
+              </td>
               <td class="hidden whitespace-nowrap px-5 py-4 text-xs text-slate-400 lg:table-cell dark:text-slate-500">{{ formatDate(c.updatedAt) }}</td>
               <td class="whitespace-nowrap px-5 py-4">
                 <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    :title="$t('common.actions.edit')"
-                    class="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-emerald-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
-                    @click.stop="openEdit(c)"
-                  >
-                    <Pencil class="h-4 w-4" />
-                  </button>
                   <button
                     type="button"
                     :title="$t('common.actions.delete')"
@@ -444,7 +479,7 @@ function onSaved(saved: TestCase) {
               </td>
             </tr>
             <tr v-if="filtered.length === 0">
-              <td colspan="5" class="px-5 py-14 text-center">
+              <td colspan="7" class="px-5 py-14 text-center">
                 <ClipboardList class="mx-auto mb-2 h-7 w-7 text-slate-300 dark:text-slate-600" />
                 <template v-if="filtering">
                   <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.filter.noMatch') }}</p>
@@ -472,18 +507,30 @@ function onSaved(saved: TestCase) {
       </div>
     </div>
 
-    <!-- 케이스 생성/편집 모달 -->
+    <!-- 스위트 편집 모달 · 케이스 상세 패널 -->
     <TestSuiteEditModal :open="editingSuite != null" :suite="editingSuite" @close="editingSuite = null" @saved="onSuiteSaved" />
-    <TestCaseEditModal
-      :open="modalOpen"
-      :mode="modalMode"
-      :project-id="projectId"
-      :suites="sortedSuites"
-      :test-case="editingCase"
-      :default-suite-id="defaultSuiteId"
-      @close="modalOpen = false"
-      @saved="onSaved"
-    />
+    <!-- body 로 옮겨야 화면 기준으로 고정된다 (조상의 overflow·transform 영향 없음). 열고 닫을 때 오른쪽에서 밀려 나온다. -->
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition-transform duration-200 ease-out"
+        enter-from-class="translate-x-full"
+        leave-active-class="transition-transform duration-150 ease-in"
+        leave-to-class="translate-x-full"
+      >
+        <TestCaseDetailPanel
+          v-if="panelMode"
+          ref="panelRef"
+          :mode="panelMode"
+          :project-id="projectId"
+          :suites="sortedSuites"
+          :test-case="panelCase"
+          :default-suite-id="defaultSuiteId"
+          @close="showPanel(null)"
+          @saved="onSaved"
+          @delete="deletingCase = $event"
+        />
+      </Transition>
+    </Teleport>
 
     <!-- 스위트 삭제 확인 -->
     <DeleteConfirmModal
