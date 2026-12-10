@@ -42,7 +42,8 @@
       "deleteUpdate": "Delete update",
       "emptyQa": "No QA items yet.",
       "matchCount": "{n} of {total} match",
-      "duplicateUpdate": "Duplicate update"
+      "duplicateUpdate": "Duplicate update",
+      "qaSection": "QA items"
     },
     "deleteProject": {
       "title": "Delete project '{name}'?",

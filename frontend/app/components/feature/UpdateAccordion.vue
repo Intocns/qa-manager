@@ -86,10 +86,17 @@ function rememberFilter() {
 </script>
 
 <template>
-  <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <!-- 펼치면 왼쪽 강조선·옅은 배경으로 어느 업데이트 안인지 바로 보이게 -->
     <button
       type="button"
-      class="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+      :aria-expanded="open"
+      :class="[
+        'flex w-full items-center justify-between gap-3 border-l-4 px-5 py-3 text-left transition',
+        open
+          ? 'border-emerald-500 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15'
+          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60',
+      ]"
       @click="open = !open"
     >
       <div class="flex min-w-0 items-center gap-3">
@@ -115,9 +122,9 @@ function rememberFilter() {
       </div>
     </button>
 
-    <div v-if="open" class="border-t border-slate-100 px-5 py-4 dark:border-slate-800">
-      <ExpandableText v-if="update.description" :text="update.description" :lines="3" class="mb-3" />
-      <div class="mb-3 flex items-center gap-2">
+    <div v-if="open" class="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950">
+      <!-- 도구 줄: 업데이트 상태·QA 추가·수정·복제·삭제 -->
+      <div class="flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         <AppSelect
           size="xs"
           :model-value="upperStatus"
@@ -159,12 +166,19 @@ function rememberFilter() {
         </button>
       </div>
 
-      <!-- 테스트 런 요약 -->
-      <div class="mb-3">
-        <TestRunSummary :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
-      </div>
+      <ExpandableText v-if="update.description" :text="update.description" :lines="3" />
 
-      <ul v-if="items.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      <!-- 테스트 런 (카드 머리에 제목·새 런 버튼이 있다) -->
+      <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
+
+      <!-- QA 항목 -->
+      <section>
+        <h3 class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          {{ $t('project.accordion.qaSection') }}
+          <span class="tabular-nums font-normal text-slate-400 dark:text-slate-500">{{ partial ? `${items.length}/${totalCount}` : items.length }}</span>
+        </h3>
+
+      <ul v-if="items.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         <li
           v-for="q in items"
           :key="q.id"
@@ -196,9 +210,10 @@ function rememberFilter() {
           </div>
         </li>
       </ul>
-      <div v-else class="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
+      <div v-else class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500">
         {{ partial ? $t('qa.filter.noMatch') : $t('project.accordion.emptyQa') }}
       </div>
+      </section>
     </div>
     <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>

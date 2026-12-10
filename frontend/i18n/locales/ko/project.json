@@ -42,7 +42,8 @@
       "deleteUpdate": "업데이트 삭제",
       "emptyQa": "등록된 QA 항목이 없습니다.",
       "matchCount": "일치 {n} / 전체 {total}",
-      "duplicateUpdate": "업데이트 복제"
+      "duplicateUpdate": "업데이트 복제",
+      "qaSection": "QA 항목"
     },
     "deleteProject": {
       "title": "'{name}' 프로젝트를 삭제하시겠습니까?",
