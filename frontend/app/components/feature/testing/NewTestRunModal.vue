@@ -1,19 +1,40 @@
 <script setup lang="ts">
 import { ChevronDown, Loader2, Search } from '@lucide/vue'
 import AppDialog from '~/components/base/AppDialog.vue'
+import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
-import type { TestCase, TestPlatform, TestRunDetail, TestSuite } from '~/types/api'
+import type { ProjectUpdate, TestCase, TestPlatform, TestRunDetail, TestSuite } from '~/types/api'
 
 const props = defineProps<{
   open: boolean
-  updateId: number
   projectId: number
-  defaultName: string
+  /** 업데이트를 정해서 여는 경우(개요의 업데이트). updates 를 주면 안에서 고를 수 있고 이 값이 기본 선택. */
+  updateId?: number | null
+  /** 주면 업데이트 선택칸이 보인다 (테스트 런 화면) */
+  updates?: ProjectUpdate[]
+  /** updates 없이 열 때의 기본 런 이름 */
+  defaultName?: string
 }>()
 const emit = defineEmits<{ close: []; created: [detail: TestRunDetail] }>()
 
 const testingApi = useTesting()
 const { t } = useI18n()
+
+/** 런을 만들 업데이트 — 기본: 넘겨받은 업데이트, 없으면 배포 전 업데이트 중 첫 번째 */
+const updateId = ref<number | null>(null)
+const updateOptions = computed(() => (props.updates ?? []).map((u) => ({
+  value: u.id as number | null,
+  label: `${u.version} · ${u.title}`,
+})))
+const nameFor = (id: number | null) => {
+  const u = props.updates?.find((x) => x.id === id)
+  return u ? t('project.runs.defaultRunName', { version: u.version }) : ''
+}
+/** 이름을 직접 고치지 않았으면 업데이트를 바꿀 때 기본 이름도 따라 바뀐다 */
+function onUpdateChange(id: number | null) {
+  if (name.value === nameFor(updateId.value)) name.value = nameFor(id)
+  updateId.value = id
+}
 
 const name = ref('')
 const suites = ref<TestSuite[]>([])
@@ -45,7 +66,11 @@ const runItemCount = computed(() => selected.value.size * Math.max(selectedPlatf
 // 부모가 v-if 로 마운트와 동시에 open=true 를 넘기는 경우가 있어 immediate 로 초기 로드를 보장한다.
 watch(() => props.open, async (v) => {
   if (!v) return
-  name.value = props.defaultName
+  updateId.value = props.updateId
+    ?? props.updates?.find((u) => u.status !== 'released')?.id
+    ?? props.updates?.[0]?.id
+    ?? null
+  name.value = nameFor(updateId.value) || props.defaultName || ''
   selected.value = new Set()
   selectedPlatforms.value = new Set()
   search.value = ''
@@ -61,6 +86,8 @@ watch(() => props.open, async (v) => {
     cases.value = c
     // 기본값: 전체 선택 (런은 보통 전체 케이스 실행이 출발점)
     selected.value = new Set(c.map((x) => x.id))
+    // 시나리오(스위트)에 지정한 기본 수행 OS를 합쳐 미리 체크한다
+    selectedPlatforms.value = new Set(s.flatMap((x) => x.platforms ?? []))
   } catch (e: any) {
     error.value = e?.data?.message ?? t('testrun.modal.loadFailed')
   } finally {
@@ -152,7 +179,7 @@ function toggleAll() {
   selected.value = next
 }
 
-const canSubmit = computed(() => name.value.trim() !== '' && selected.value.size > 0)
+const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0)
 
 async function onSubmit() {
   if (submitting.value || !canSubmit.value) return
@@ -162,7 +189,7 @@ async function onSubmit() {
     // 그룹 표시 순서(스위트 정렬 → 미분류)대로 caseIds 를 구성해 런 내 정렬을 자연스럽게 유지
     const caseIds = groups.value.flatMap((g) => g.cases.filter((c) => selected.value.has(c.id)).map((c) => c.id))
     const platforms = PLATFORMS.filter((p) => selectedPlatforms.value.has(p.value)).map((p) => p.value)
-    const detail = await testingApi.createRun(props.updateId, { name: name.value.trim(), caseIds, platforms })
+    const detail = await testingApi.createRun(updateId.value!, { name: name.value.trim(), caseIds, platforms })
     emit('created', detail)
     emit('close')
   } catch (e: any) {
@@ -176,6 +203,10 @@ async function onSubmit() {
 <template>
   <AppDialog :open="open" :title="$t('testrun.modal.title')" max-width="max-w-2xl" @close="emit('close')">
     <form id="new-testrun-form" class="space-y-4" @submit.prevent="onSubmit">
+      <label v-if="updates" class="block">
+        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.updateLabel') }}</span>
+        <AppSelect class="mt-1" size="md" :model-value="updateId" :options="updateOptions" @update:model-value="onUpdateChange" />
+      </label>
       <label class="block">
         <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
         <input

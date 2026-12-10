@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ListChecks, Plus } from '@lucide/vue'
-import type { TestRun, TestRunStats } from '~/types/api'
+import type { TestRun } from '~/types/api'
+import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 
 const props = defineProps<{ runs: TestRun[] }>()
 const emit = defineEmits<{ 'new-run': [] }>()
@@ -10,24 +11,9 @@ const sortedRuns = computed(() =>
   [...props.runs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')),
 )
 
-/** 실행완료 수 (PENDING 제외) */
-function executed(s: TestRunStats) {
-  return s.total - s.pending
-}
-function percent(s: TestRunStats) {
-  return s.total > 0 ? Math.round((executed(s) / s.total) * 100) : 0
-}
-
-/** 결과별 칩 메타 — 0건인 결과는 생략 */
-const CHIP_META = [
-  { key: 'pass',    cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
-  { key: 'fail',    cls: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' },
-  { key: 'blocked', cls: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
-  { key: 'skip',    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
-] as const
-function chips(s: TestRunStats) {
-  return CHIP_META.map((m) => ({ ...m, count: s[m.key] })).filter((c) => c.count > 0)
-}
+const executed = executedCount
+const percent = executedPercent
+const chips = resultChips
 </script>
 
 <template>

@@ -5,6 +5,8 @@
 /* 네이티브 UI(스크롤바, input 캘린더/체크박스 등)도 테마를 따르게 한다 */
 html {
   color-scheme: light;
+  /* 페이지 스크롤바 자리를 늘 비워 둔다 — 내용 길이에 따라 스크롤바가 생기고 없어질 때 폭이 바뀌며 화면이 흔들리지 않게 */
+  scrollbar-gutter: stable;
 }
 html.dark {
   color-scheme: dark;
@@ -45,12 +47,9 @@ html.dark .dark\:bg-slate-950 {
 
 /* 컬러 아이콘/배지 광량 완화 — dark:text-{색}-400 을 -500 톤으로 한 단계 낮춘다.
  * (lucide 아이콘은 currentColor 라 위 텍스트 사다리/이 블록에 자동으로 묶인다)
- * rose/red 는 오류·긴급·FAIL 시인성을 위해 의도적으로 유지. */
+ * blue·sky 는 너무 어둡다는 피드백으로 400 원래 톤으로 되돌렸다(아래 「빨강·파랑 톤업」). */
 html.dark .dark\:text-emerald-400 {
   color: #10b981;
-}
-html.dark .dark\:text-blue-400 {
-  color: #3b82f6;
 }
 html.dark .dark\:text-amber-400 {
   color: #f59e0b;
@@ -63,9 +62,6 @@ html.dark .dark\:text-violet-400 {
 }
 html.dark .dark\:text-teal-400 {
   color: #14b8a6;
-}
-html.dark .dark\:text-sky-400 {
-  color: #0ea5e9;
 }
 html.dark .dark\:text-indigo-400 {
   color: #6366f1;
@@ -96,16 +92,21 @@ html.dark .hover\:bg-emerald-600:hover,
 html.dark .hover\:bg-emerald-700:hover {
   background-color: #065f46;
 }
+/* 빨강·파랑 솔리드는 다크에서 600 (흰 글자 대비 blue 5.2 / red 4.8), hover 700 */
 html.dark .bg-blue-500,
 html.dark .bg-blue-600 {
-  background-color: #1d4ed8;
+  background-color: #2563eb;
 }
 html.dark .hover\:bg-blue-600:hover,
 html.dark .hover\:bg-blue-700:hover {
-  background-color: #1e40af;
+  background-color: #1d4ed8;
 }
 html.dark .bg-red-500,
 html.dark .bg-red-600 {
+  background-color: #dc2626;
+}
+html.dark .hover\:bg-red-600:hover,
+html.dark .hover\:bg-red-700:hover {
   background-color: #b91c1c;
 }
 html.dark .bg-rose-500 {
@@ -113,6 +114,29 @@ html.dark .bg-rose-500 {
 }
 html.dark .bg-emerald-400 {
   background-color: #059669;
+}
+
+/* ─── 빨강·파랑 톤업 (다크) ───
+ * 빨강·파랑 계열이 어둡다는 피드백. 글자는 한 단계 밝게, 파스텔 배지 배경은 10% → 15%.
+ * (카드 #0f172a 기준 대비율)
+ * - dark:text-blue-400: 오버라이드 제거 → #60a5fa (≈ 7.0, 기존 #3b82f6 ≈ 4.9)
+ * - dark:text-sky-400:  오버라이드 제거 → #38bdf8 (≈ 8.3, 기존 #0ea5e9 ≈ 6.4)
+ * - dark:text-red-400:  #f87171 → #fa8b8b (≈ 7.8, 400·300 중간)
+ * - dark:text-rose-400: #fb7185 → #fc8a9a (≈ 7.9, 400·300 중간)   */
+html.dark .dark\:text-red-400 {
+  color: #fa8b8b;
+}
+html.dark .dark\:text-rose-400 {
+  color: #fc8a9a;
+}
+html.dark .dark\:bg-red-500\/10 {
+  background-color: rgb(239 68 68 / 0.15);
+}
+html.dark .dark\:bg-rose-500\/10 {
+  background-color: rgb(244 63 94 / 0.15);
+}
+html.dark .dark\:bg-blue-500\/10 {
+  background-color: rgb(59 130 246 / 0.15);
 }
 
 /* 순서 변경(vuedraggable forceFallback) 중 커서를 따라다니는 행 복제본 — utils/sortable.ts */

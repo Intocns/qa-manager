@@ -66,6 +66,16 @@ public class TestCaseController {
         return service.bulkCreateCases(projectId, req);
     }
 
+    @GetMapping("/api/test-cases/{id}/runs")
+    public List<TestingDto.CaseRunHistory> caseRuns(@PathVariable Long id) {
+        return service.listCaseRuns(id);
+    }
+
+    @GetMapping("/api/projects/{projectId}/test-cases/last-results")
+    public List<TestingDto.CaseLastResult> caseLastResults(@PathVariable Long projectId) {
+        return service.listCaseLastResults(projectId);
+    }
+
     @PatchMapping("/api/test-cases/{id}")
     public TestingDto.CaseResponse updateCase(@PathVariable Long id,
                                               @RequestBody @Valid TestingDto.CaseUpdateRequest req) {

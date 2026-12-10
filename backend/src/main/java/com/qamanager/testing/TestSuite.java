@@ -28,6 +28,30 @@ public class TestSuite extends BaseEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    /** 시나리오 ID (예: 스캔-진입-001) */
+    @Column(name = "code", length = 50)
+    private String code;
+
+    /** 대분류 — 스위트를 묶는 상위 분류 */
+    @Column(name = "category", length = 100)
+    private String category;
+
+    @Column(name = "category_mid", length = 100)
+    private String categoryMid;
+
+    @Column(name = "screen_id", length = 100)
+    private String screenId;
+
+    @Column(name = "requirement_id", length = 100)
+    private String requirementId;
+
+    @Column(name = "expected_result", columnDefinition = "TEXT")
+    private String expectedResult;
+
+    /** 기본 수행 OS — 쉼표 구분 TestRunCase.Platform (예: ANDROID,IOS). 런 생성 시 기본 체크용. */
+    @Column(name = "platforms", length = 50)
+    private String platforms;
+
     protected TestSuite() {}
 
     public TestSuite(Long projectId, String name, int sortOrder) {
@@ -39,5 +63,17 @@ public class TestSuite extends BaseEntity {
     public void update(String name, Integer sortOrder) {
         if (name != null) this.name = name;
         if (sortOrder != null) this.sortOrder = sortOrder;
+    }
+
+    /** 시나리오 양식 정보. null 은 유지, 빈 문자열은 지운다. platforms 는 검증된 쉼표 구분 값. */
+    public void updateDetails(String code, String category, String categoryMid, String screenId,
+                              String requirementId, String expectedResult, String platforms) {
+        if (code != null) this.code = Texts.blankToNull(code);
+        if (category != null) this.category = Texts.blankToNull(category);
+        if (categoryMid != null) this.categoryMid = Texts.blankToNull(categoryMid);
+        if (screenId != null) this.screenId = Texts.blankToNull(screenId);
+        if (requirementId != null) this.requirementId = Texts.blankToNull(requirementId);
+        if (expectedResult != null) this.expectedResult = Texts.blankToNull(expectedResult);
+        if (platforms != null) this.platforms = Texts.blankToNull(platforms);
     }
 }

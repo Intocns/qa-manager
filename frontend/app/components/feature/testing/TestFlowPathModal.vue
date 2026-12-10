@@ -99,7 +99,7 @@ async function onSubmit() {
       .map(({ p, i }) => ({
         title: pathTitle(p, i).slice(0, 200),
         steps: p.steps,
-        priority: 'medium' as const,
+        priority: 'P1' as const,
       }))
     const created = await testing.bulkCreateCases(props.projectId, { suiteId, flowId: props.flowId, cases })
     emit('created', created.length)

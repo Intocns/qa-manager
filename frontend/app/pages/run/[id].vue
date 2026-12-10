@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { ArrowLeft, Bug, Circle, CircleCheck, CircleMinus, CircleX, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import StatusBadge from '~/components/base/StatusBadge.vue'
+import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
+import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
+import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
+import { runMetrics } from '~/utils/testRunMetrics'
 import type {
+  QaHistoryEntry,
   Member,
   Project,
   ProjectUpdate,
@@ -11,7 +18,11 @@ import type {
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
+  TestRunSuite,
 } from '~/types/api'
+
+// QA 상세와 같은 넓은 화면 — 최대폭 없이 좌우 여백만 둔다 (default 레이아웃 meta.wide)
+definePageMeta({ wide: true })
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +30,7 @@ const { t } = useI18n()
 const runId = computed(() => Number(route.params.id))
 
 const testingApi = useTesting()
+const qaApi = useQa()
 const updatesApi = useUpdates()
 const projectsApi = useProjects()
 const membersApi = useMembers()
@@ -30,11 +42,45 @@ const error = ref<string | null>(null)
 /** 결과/메모 저장 등 개별 액션 실패 메시지 */
 const actionError = ref<string | null>(null)
 
-const cases = computed(() =>
-  detail.value ? [...detail.value.cases].sort((a, b) => a.sortOrder - b.sortOrder) : [],
-)
+/* ─── 회차별 시나리오 (런 × 스위트) ─── */
+const runSuites = computed(() => [...(detail.value?.suites ?? [])].sort((a, b) => a.sortOrder - b.sortOrder))
+const suiteOrder = computed(() => new Map(runSuites.value.map((s, i) => [s.id, i])))
+/** 시나리오가 있으면 시나리오 순서 → 케이스 순서. 시나리오 없는 케이스는 맨 뒤. */
+const cases = computed(() => {
+  if (!detail.value) return []
+  const rank = (c: TestRunCase) => (c.runSuiteId != null ? suiteOrder.value.get(c.runSuiteId) ?? 1e9 : 1e9)
+  return [...detail.value.cases].sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder)
+})
 const selectedId = ref<number | null>(null)
 const selectedCase = computed(() => cases.value.find((c) => c.id === selectedId.value) ?? null)
+/** 시나리오 헤더를 누르면 가운데에 시나리오 패널. 케이스를 고르면 해제된다. */
+const selectedSuiteId = ref<number | null>(null)
+const selectedSuite = computed(() => runSuites.value.find((s) => s.id === selectedSuiteId.value) ?? null)
+watch(selectedId, (id) => { if (id != null) selectedSuiteId.value = null })
+function selectSuite(id: number) {
+  selectedSuiteId.value = id
+  selectedId.value = null
+}
+
+/** 보기: 케이스 수행(기본) / 리포트 — ?view=report 로 남아 새로고침·공유에서 유지 */
+const view = computed<'cases' | 'report'>(() => (route.query.view === 'report' ? 'report' : 'cases'))
+function setView(v: 'cases' | 'report') {
+  void router.replace({ query: { ...route.query, view: v === 'report' ? 'report' : undefined } })
+}
+/** 리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
+function openSuiteFromReport(id: number) {
+  setView('cases')
+  selectSuite(id)
+}
+
+function applySuite(next: TestRunSuite) {
+  if (!detail.value) return
+  detail.value = { ...detail.value, suites: (detail.value.suites ?? []).map((s) => (s.id === next.id ? next : s)) }
+}
+
+/** 테스터·담당자 이름 표시용 */
+const members = ref<Member[]>([])
+const memberName = (id: number | null | undefined) => members.value.find((m) => m.id === id)?.name ?? null
 
 /** 스텝 참고 이미지 확대 보기 */
 const stepLightboxSrc = ref<string | null>(null)
@@ -67,7 +113,22 @@ const stats = computed(() => {
     fail: count('FAIL'),
     blocked: count('BLOCKED'),
     skip: count('SKIP'),
+    nt: count('NT'),
+    na: count('NA'),
   }
+})
+/** TC 단위(플랫폼 결과를 합친) 지표 — 통합테스트 양식과 같은 정의 */
+const metrics = computed(() => runMetrics(cases.value))
+/** 좌측 목록 그룹: 시나리오별. 시나리오가 없는 런은 그룹 하나(헤더 없음). */
+const caseGroups = computed(() => {
+  const groups: { suite: TestRunSuite | null; cases: TestRunCase[] }[] = []
+  for (const c of visibleCases.value) {
+    const suite = c.runSuiteId != null ? runSuites.value.find((s) => s.id === c.runSuiteId) ?? null : null
+    const last = groups[groups.length - 1]
+    if (last && last.suite?.id === suite?.id) last.cases.push(c)
+    else groups.push({ suite, cases: [c] })
+  }
+  return groups
 })
 const percent = computed(() =>
   stats.value.total > 0 ? Math.round((stats.value.executed / stats.value.total) * 100) : 0,
@@ -81,7 +142,11 @@ async function load() {
     const d = await testingApi.getRun(runId.value)
     detail.value = d
     const sorted = [...d.cases].sort((a, b) => a.sortOrder - b.sortOrder)
-    selectedId.value = sorted[0]?.id ?? null
+    // ?case=<실행 항목 id> 로 들어오면(케이스 수행 이력 등) 그 항목을 고른다
+    const wanted = Number(route.query.case)
+    selectedId.value = sorted.find((c) => c.id === wanted)?.id ?? sorted[0]?.id ?? null
+    selectedSuiteId.value = null
+    membersApi.list().then((ms) => { members.value = ms }).catch(() => {})
     // 업데이트 정보(버전·제목/뒤로가기 경로)는 실패해도 페이지는 동작한다
     try {
       update.value = await updatesApi.get(d.run.updateId)
@@ -96,6 +161,16 @@ async function load() {
 }
 if (import.meta.client) onMounted(load)
 watch(runId, () => { if (import.meta.client) load() })
+// 같은 런 안에서 ?case 만 바뀌어도(수행 이력 링크 등) 그 항목을 고른다
+watch(() => route.query.case, (raw) => {
+  const id = Number(raw)
+  if (detail.value?.cases.some((c) => c.id === id)) selectedId.value = id
+})
+// 고른 항목이 목록 밖(스크롤 아래)에 있으면 보이게 한다 — 링크로 들어오거나 키보드로 옮길 때
+watch(selectedId, (id) => {
+  if (id == null || !import.meta.client) return
+  nextTick(() => document.querySelector(`[data-run-case="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
+})
 
 function goBack() {
   if (update.value) router.push(`/project/${update.value.projectId}`)
@@ -108,6 +183,8 @@ const RESULT_META: Record<TestRunCaseResult, { icon: any; cls: string }> = {
   FAIL:    { icon: CircleX, cls: 'text-rose-500 dark:text-rose-400' },
   BLOCKED: { icon: OctagonAlert, cls: 'text-amber-500 dark:text-amber-400' },
   SKIP:    { icon: CircleMinus, cls: 'text-slate-400 dark:text-slate-500' },
+  NT:      { icon: Ban, cls: 'text-orange-700 dark:text-orange-400' },
+  NA:      { icon: CircleSlash, cls: 'text-violet-500 dark:text-violet-400' },
   PENDING: { icon: Circle, cls: 'text-slate-300 dark:text-slate-600' },
 }
 const RESULT_BUTTONS: { key: Exclude<TestRunCaseResult, 'PENDING'>; active: string; idle: string }[] = [
@@ -115,6 +192,8 @@ const RESULT_BUTTONS: { key: Exclude<TestRunCaseResult, 'PENDING'>; active: stri
   { key: 'FAIL',    active: 'bg-rose-600 text-white',    idle: 'bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20' },
   { key: 'BLOCKED', active: 'bg-amber-500 text-white',   idle: 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20' },
   { key: 'SKIP',    active: 'bg-slate-600 text-white',   idle: 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700' },
+  { key: 'NT',      active: 'bg-orange-700 text-white',  idle: 'bg-orange-50 text-orange-700 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/20' },
+  { key: 'NA',      active: 'bg-violet-600 text-white',  idle: 'bg-violet-50 text-violet-600 hover:bg-violet-100 dark:bg-violet-500/10 dark:text-violet-400 dark:hover:bg-violet-500/20' },
 ]
 
 function applyCase(next: TestRunCase) {
@@ -170,6 +249,53 @@ async function toggleClosed() {
     actionError.value = e?.data?.message ?? t('testrun.detail.saveFailed')
   } finally {
     closing.value = false
+  }
+}
+
+/* ─── 연결 QA 의 현재 상태·변경 내역 (실행 항목에 QA 가 붙어 있을 때) ─── */
+const linkedQa = ref<QaItem | null>(null)
+const linkedQaHistory = ref<QaHistoryEntry[]>([])
+const linkedQaLoading = ref(false)
+watch(() => selectedCase.value?.qaItemId ?? null, async (qaId) => {
+  linkedQa.value = null
+  linkedQaHistory.value = []
+  if (qaId == null) return
+  linkedQaLoading.value = true
+  try {
+    const [qa, history] = await Promise.all([qaApi.get(qaId), qaApi.history(qaId)])
+    if (selectedCase.value?.qaItemId !== qaId) return // 그사이 다른 항목을 골랐으면 버린다
+    linkedQa.value = qa
+    linkedQaHistory.value = history
+  } catch {
+    // QA 가 지워졌거나 권한이 없으면 링크만 남긴다
+  } finally {
+    linkedQaLoading.value = false
+  }
+}, { immediate: true })
+
+/* ─── 런 복제 (결과까지 그대로) ─── */
+const duplicateOpen = ref(false)
+const duplicateName = ref('')
+const duplicating = ref(false)
+const duplicateError = ref<string | null>(null)
+function openDuplicate() {
+  if (!detail.value) return
+  duplicateName.value = t('testrun.duplicate.defaultName', { name: detail.value.run.name })
+  duplicateError.value = null
+  duplicateOpen.value = true
+}
+async function submitDuplicate() {
+  if (!detail.value || duplicating.value) return
+  duplicating.value = true
+  duplicateError.value = null
+  try {
+    const copy = await testingApi.duplicateRun(detail.value.run.id, duplicateName.value.trim())
+    duplicateOpen.value = false
+    await router.push(`/run/${copy.run.id}`)
+  } catch (e: any) {
+    duplicateError.value = e?.data?.message ?? t('testrun.duplicate.failed')
+  } finally {
+    duplicating.value = false
   }
 }
 
@@ -260,7 +386,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <div class="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
       <div class="h-7 w-64 rounded bg-slate-200 dark:bg-slate-800" />
       <div class="flex flex-col gap-4 lg:flex-row">
-        <div class="h-96 w-full rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:w-80" />
+        <div class="h-96 w-full rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:w-96" />
         <div class="h-96 flex-1 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
       </div>
     </div>
@@ -295,6 +421,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.statExecuted') }} <b class="tabular-nums">{{ stats.executed }}</b></span>
             <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">{{ $t('testrun.result.pass') }} {{ stats.pass }}</span>
             <span class="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">{{ $t('testrun.result.fail') }} {{ stats.fail }}</span>
+            <!-- TC 단위 지표 (플랫폼 결과를 합쳐 계산) -->
+            <span
+              v-for="k in (['tcRate', 'coverage', 'defectRate', 'issueRate'] as const)"
+              :key="k"
+              :title="$t(`testrun.metric.${k}Hint`)"
+              class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+            >{{ $t(`testrun.metric.${k}`) }} <b class="tabular-nums text-slate-700 dark:text-slate-200">{{ metrics[k] }}%</b></span>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+              @click="openDuplicate"
+            >
+              <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
+            </button>
             <button
               type="button"
               :disabled="closing"
@@ -310,9 +450,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <p v-if="actionError" class="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ actionError }}</p>
 
-      <div class="flex flex-col gap-4 lg:flex-row">
+      <!-- 보기 전환: 케이스 수행 / 리포트 -->
+      <nav class="mb-4 flex gap-4 border-b border-slate-200 text-sm dark:border-slate-800">
+        <button
+          v-for="v in (['cases', 'report'] as const)"
+          :key="v"
+          type="button"
+          :class="[
+            '-mb-px border-b-2 pb-2 font-medium transition-colors',
+            view === v
+              ? 'border-emerald-500 text-slate-800 dark:text-slate-100'
+              : 'border-transparent text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+          ]"
+          @click="setView(v)"
+        >{{ $t(`testrun.report.view.${v}`) }}</button>
+      </nav>
+
+      <TestRunReport
+        v-if="view === 'report'"
+        :cases="cases"
+        :suites="runSuites"
+        :members="members"
+        @select-suite="openSuiteFromReport"
+      />
+
+      <div v-else class="flex flex-col gap-4 lg:flex-row">
         <!-- 좌측: 케이스 목록 -->
-        <aside class="w-full shrink-0 lg:w-80">
+        <aside class="w-full shrink-0 lg:w-96">
           <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <div class="flex items-center justify-between text-xs">
@@ -349,9 +513,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
             </div>
             <ul v-if="visibleCases.length > 0" class="max-h-[calc(100vh-16rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
-              <li v-for="c in visibleCases" :key="c.id">
+              <template v-for="g in caseGroups" :key="g.suite?.id ?? 'none'">
+              <!-- 시나리오 헤더: 누르면 회차별 시나리오 정보. 스크롤해도 위에 붙어 있어 지금 어느 시나리오인지 보인다 -->
+              <li v-if="g.suite" class="sticky top-0 z-10">
                 <button
                   type="button"
+                  :class="[
+                    'flex w-full items-center gap-2 border-l-4 border-emerald-500 px-4 py-2.5 text-left text-xs dark:border-emerald-400',
+                    g.suite.id === selectedSuiteId
+                      ? 'bg-emerald-50 dark:bg-emerald-950'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700',
+                  ]"
+                  @click="selectSuite(g.suite.id)"
+                >
+                  <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
+                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
+                  </span>
+                  <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
+                </button>
+              </li>
+              <li v-else-if="runSuites.length > 0" class="sticky top-0 z-10 border-l-4 border-slate-300 bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                {{ $t('testcase.suite.unsorted') }}
+              </li>
+              <li v-for="c in g.cases" :key="c.id">
+                <button
+                  type="button"
+                  :data-run-case="c.id"
                   :class="[
                     'flex w-full items-center gap-2 px-4 py-2.5 text-left transition',
                     c.id === selectedId ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
@@ -371,6 +558,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   >{{ PLATFORM_LABELS[c.platform] ?? c.platform }}</span>
                 </button>
               </li>
+              </template>
             </ul>
             <div v-else class="px-4 py-8 text-center text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.emptyCases') }}</div>
           </div>
@@ -378,7 +566,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- 중앙: 선택 케이스 카드 -->
         <div class="min-w-0 flex-1">
-          <div v-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <TestRunSuitePanel
+            v-if="selectedSuite"
+            :suite="selectedSuite"
+            :cases="cases.filter((c) => c.runSuiteId === selectedSuite!.id)"
+            :members="members"
+            :readonly="isClosed"
+            @saved="applySuite"
+          />
+          <div v-else-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
               <span
@@ -395,6 +591,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </NuxtLink>
             </div>
 
+            <!-- 통합테스트 양식 정보 (런 생성 시점 스냅샷) -->
+            <dl
+              v-if="selectedCase.code || selectedCase.categoryMid || selectedCase.categorySub || selectedCase.screenId || selectedCase.requirementId || selectedCase.executedBy"
+              class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"
+            >
+              <div v-for="f in [
+                { k: 'code', v: selectedCase.code },
+                { k: 'categoryMid', v: [selectedCase.categoryMid, selectedCase.categorySub].filter(Boolean).join(' › ') },
+                { k: 'screenId', v: selectedCase.screenId },
+                { k: 'requirementId', v: selectedCase.requirementId },
+              ].filter((x) => x.v)" :key="f.k" class="flex gap-1">
+                <dt class="text-slate-400 dark:text-slate-500">{{ $t(`testcase.fields.${f.k}`) }}</dt>
+                <dd class="text-slate-600 dark:text-slate-300">{{ f.v }}</dd>
+              </div>
+              <div v-if="selectedCase.executedBy" class="flex gap-1">
+                <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.tester') }}</dt>
+                <dd class="text-slate-600 dark:text-slate-300">{{ memberName(selectedCase.executedBy) ?? '—' }}</dd>
+              </div>
+            </dl>
+
             <!-- 종료된 런 안내 -->
             <div v-if="isClosed" class="mt-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
               <Lock class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.detail.closedNotice') }}
@@ -404,6 +620,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div v-if="selectedCase.precondition" class="mt-4">
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.precondition') }}</span>
               <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ selectedCase.precondition }}</p>
+            </div>
+
+            <!-- 테스트 데이터 -->
+            <div v-if="selectedCase.testData" class="mt-4">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.fields.testData') }}</span>
+              <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ selectedCase.testData }}</p>
             </div>
 
             <!-- 스텝 테이블 -->
@@ -428,7 +650,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                           v-if="s.image"
                           :src="s.image"
                           :alt="s.action"
-                          class="mt-1.5 h-20 max-w-[240px] cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
+                          class="mt-1.5 h-20 max-w-60 cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
                           @click="stepLightboxSrc = s.image"
                         />
                       </td>
@@ -487,6 +709,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 @blur="saveNote"
               />
             </label>
+
+            <!-- 연결 QA 변경 내역 -->
+            <section v-if="selectedCase.qaItemId" class="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <h3 class="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                {{ $t('testrun.detail.qaHistory') }}
+                <template v-if="linkedQa">
+                  <NuxtLink :to="`/qa/${linkedQa.id}`" class="min-w-0 truncate font-normal text-slate-600 hover:underline dark:text-slate-300">
+                    #{{ linkedQa.id }} {{ linkedQa.title }}
+                  </NuxtLink>
+                  <StatusBadge :status="linkedQa.status" />
+                </template>
+              </h3>
+              <p v-if="linkedQaLoading" class="mt-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('common.state.loading') }}</p>
+              <div v-else-if="linkedQaHistory.length > 0" class="mt-3 space-y-2">
+                <QAHistoryRow v-for="h in linkedQaHistory" :key="h.id" :entry="h" readonly />
+              </div>
+              <p v-else class="mt-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.qaHistoryEmpty') }}</p>
+            </section>
           </div>
           <div v-else class="rounded-xl border border-dashed border-slate-200 px-4 py-16 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
             {{ $t('testrun.detail.selectCase') }}
@@ -505,6 +745,37 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         @close="qaOpen = false"
         @created="onQaCreated"
       />
+
+      <!-- 런 복제 -->
+      <AppDialog :open="duplicateOpen" :title="$t('testrun.duplicate.title')" max-width="max-w-md" @close="duplicateOpen = false">
+        <form id="duplicate-run-form" class="space-y-3" @submit.prevent="submitDuplicate">
+          <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('testrun.duplicate.description') }}</p>
+          <label class="block">
+            <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
+            <input
+              v-model="duplicateName"
+              type="text"
+              required
+              maxlength="150"
+              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </label>
+          <p v-if="duplicateError" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ duplicateError }}</p>
+        </form>
+        <template #footer>
+          <button
+            type="button"
+            class="rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            @click="duplicateOpen = false"
+          >{{ $t('common.actions.cancel') }}</button>
+          <button
+            type="submit"
+            form="duplicate-run-form"
+            :disabled="duplicating || duplicateName.trim() === ''"
+            class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >{{ duplicating ? $t('testrun.duplicate.submitting') : $t('testrun.duplicate.submit') }}</button>
+        </template>
+      </AppDialog>
 
       <!-- 스텝 참고 이미지 확대 보기 -->
       <ImageLightbox :src="stepLightboxSrc" @close="stepLightboxSrc = null" />

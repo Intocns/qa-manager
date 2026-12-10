@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown, Layers, List } from '@lucide/vue'
+import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, Trash2 } from '@lucide/vue'
+import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateAccordion from '~/components/feature/UpdateAccordion.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
@@ -78,7 +79,8 @@ watch([loading, focusUpdateId], ([isLoading, id]) => {
 })
 
 /** 테스트 케이스 화면 내부 뷰: 리스트 | 플로우(그래프) */
-const testView = computed<'list' | 'flow'>(() => (route.query.view === 'flow' ? 'flow' : 'list'))
+// 테스트 플로우는 비활성화 — 예전 링크(?view=flow)도 케이스 목록으로 보인다
+const testView = computed<'list' | 'flow'>(() => 'list')
 
 /* ─────────────── 테스트 런 (업데이트 아코디언 요약) ─────────────── */
 const testingApi = useTesting()
@@ -92,6 +94,46 @@ const runsByUpdate = computed(() => {
   }
   return map
 })
+/* ─── 런 목록 ⋯ 메뉴 (복제·삭제) — 표가 overflow-hidden 이라 메뉴는 body 에 띄운다 ─── */
+const { confirmDialog, alertDialog } = useAppDialog()
+const runMenu = ref<{ run: TestRun, top: number, right: number } | null>(null)
+const runMenuEl = ref<HTMLElement | null>(null)
+const runBusy = ref(false)
+function openRunMenu(run: TestRun, e: MouseEvent) {
+  if (runMenu.value?.run.id === run.id) { runMenu.value = null; return }
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  runMenu.value = { run, top: r.bottom + 4, right: window.innerWidth - r.right }
+}
+onClickOutside(runMenuEl, () => { runMenu.value = null }, { ignore: ['[data-run-menu-trigger]'] })
+useEventListener('scroll', () => { runMenu.value = null }, { capture: true, passive: true })
+async function duplicateRunFromList(run: TestRun) {
+  runMenu.value = null
+  if (runBusy.value) return
+  runBusy.value = true
+  try {
+    await testingApi.duplicateRun(run.id)
+    await loadRuns()
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('testrun.duplicate.failed') })
+  } finally {
+    runBusy.value = false
+  }
+}
+async function deleteRunFromList(run: TestRun) {
+  runMenu.value = null
+  if (runBusy.value) return
+  if (!(await confirmDialog({ message: t('project.runs.deleteConfirm', { name: run.name }), danger: true, confirmLabel: t('common.actions.delete') }))) return
+  runBusy.value = true
+  try {
+    await testingApi.deleteRun(run.id)
+    await loadRuns()
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('project.runs.deleteFailed') })
+  } finally {
+    runBusy.value = false
+  }
+}
+
 async function loadRuns() {
   try {
     runs.value = await testingApi.listRunsByProject(projectId.value)
@@ -110,6 +152,11 @@ const runModalUpdate = ref<ProjectUpdate | null>(null)
 function onNewRun(updateId: number) {
   runModalUpdate.value = updates.value.find((u) => u.id === updateId) ?? null
   if (runModalUpdate.value) runModalOpen.value = true
+}
+/** 테스트 런 화면의 [새 테스트 런] — 업데이트는 모달 안에서 고른다 */
+function onNewRunFromList() {
+  runModalUpdate.value = null
+  runModalOpen.value = true
 }
 function onRunCreated(detail: TestRunDetail) {
   runModalOpen.value = false
@@ -380,7 +427,7 @@ async function confirmUpdateDelete() {
         </div>
       </div>
       <!-- Stats skeleton -->
-      <div class="mt-6 h-[116px] animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
+      <div class="mt-6 h-29 animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex h-full items-center gap-6">
           <div class="h-10 w-10 rounded-lg bg-slate-100 dark:bg-slate-800/60" />
           <div class="space-y-2"><div class="h-3 w-16 rounded bg-slate-200 dark:bg-slate-800" /><div class="h-7 w-12 rounded bg-slate-200 dark:bg-slate-800" /></div>
@@ -427,7 +474,18 @@ async function confirmUpdateDelete() {
       <section v-else-if="activeTab === 'runs'" class="mt-6">
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.runs.title') }}</h2>
-          <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+            <button
+              type="button"
+              :disabled="updates.length === 0"
+              :title="updates.length === 0 ? $t('project.runs.needUpdate') : undefined"
+              class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="onNewRunFromList"
+            >
+              <Plus class="h-3.5 w-3.5" /> {{ $t('testrun.modal.title') }}
+            </button>
+          </div>
         </div>
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <table class="w-full text-left text-sm">
@@ -436,7 +494,9 @@ async function confirmUpdateDelete() {
                 <th class="px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colName') }}</th>
                 <th class="w-40 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colUpdate') }}</th>
                 <th class="w-28 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colStatus') }}</th>
+                <th class="w-72 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colResult') }}</th>
                 <th class="w-32 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colCreated') }}</th>
+                <th class="w-12 px-2 py-3.5"><span class="sr-only">{{ $t('project.runs.colActions') }}</span></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-50 dark:divide-slate-800">
@@ -460,15 +520,72 @@ async function confirmUpdateDelete() {
                     ]"
                   >{{ r.closedAt ? $t('project.runs.closed') : $t('project.runs.open') }}</span>
                 </td>
+                <td class="px-5 py-3.5">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="flex shrink-0 items-center gap-1.5"
+                      :title="$t('testrun.summary.progressTitle', { executed: executedCount(r.stats), total: r.stats.total })"
+                    >
+                      <span class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <span class="block h-full rounded-full bg-emerald-500 dark:bg-emerald-400" :style="{ width: executedPercent(r.stats) + '%' }" />
+                      </span>
+                      <span class="w-9 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ executedPercent(r.stats) }}%</span>
+                    </span>
+                    <span
+                      v-for="c in resultChips(r.stats)"
+                      :key="c.key"
+                      :class="['whitespace-nowrap rounded-full px-1.5 py-0.5 text-3xs font-medium', c.cls]"
+                    >{{ $t('testrun.result.' + c.key) }} {{ c.count }}</span>
+                  </div>
+                </td>
                 <td class="px-5 py-3.5 text-xs text-slate-400 dark:text-slate-500">{{ r.createdAt.slice(0, 10) }}</td>
+                <td class="px-2 py-3.5 text-right">
+                  <button
+                    type="button"
+                    data-run-menu-trigger
+                    :aria-label="$t('project.runs.colActions')"
+                    :aria-expanded="runMenu?.run.id === r.id"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    @click.stop="openRunMenu(r, $event)"
+                  >
+                    <Ellipsis class="h-4 w-4" />
+                  </button>
+                </td>
               </tr>
               <tr v-if="runs.length === 0">
-                <td colspan="4" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
+                <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
+
+      <Teleport to="body">
+        <div
+          v-if="runMenu"
+          ref="runMenuEl"
+          role="menu"
+          class="fixed z-50 w-36 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          :style="{ top: runMenu.top + 'px', right: runMenu.right + 'px' }"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            @click="duplicateRunFromList(runMenu.run)"
+          >
+            <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+            @click="deleteRunFromList(runMenu.run)"
+          >
+            <Trash2 class="h-3.5 w-3.5" /> {{ $t('common.actions.delete') }}
+          </button>
+        </div>
+      </Teleport>
 
       <div v-show="activeTab === 'qa'">
       <section class="mt-6">
@@ -595,11 +712,11 @@ async function confirmUpdateDelete() {
       </div>
 
       <NewTestRunModal
-        v-if="runModalUpdate"
+        v-if="runModalOpen"
         :open="runModalOpen"
-        :update-id="runModalUpdate.id"
+        :update-id="runModalUpdate?.id"
+        :updates="updates"
         :project-id="project.id"
-        :default-name="$t('project.runs.defaultRunName', { version: runModalUpdate.version })"
         @close="runModalOpen = false; runModalUpdate = null"
         @created="onRunCreated"
       />

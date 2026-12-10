@@ -1,15 +1,18 @@
 import type {
   FlowGraph,
-  TestPlatform,
   TestCase,
   TestCaseCreateRequest,
+  TestCaseLastResult,
+  TestCaseRunHistory,
   TestCaseUpdateRequest,
   TestFlow,
   TestFlowSummary,
+  TestPlatform,
   TestRun,
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
+  TestRunSuite,
   TestSuite,
 } from '~/types/api'
 
@@ -21,12 +24,18 @@ export function useTesting() {
     listSuites: (projectId: number) => api<TestSuite[]>(`/api/projects/${projectId}/test-suites`),
     createSuite: (projectId: number, name: string) =>
       api<TestSuite>(`/api/projects/${projectId}/test-suites`, { method: 'POST', body: { name } }),
-    updateSuite: (id: number, body: { name?: string; sortOrder?: number }) =>
+    /** 양식 문자열 필드는 빈 문자열이면 지운다 */
+    updateSuite: (id: number, body: Partial<Pick<TestSuite, 'name' | 'sortOrder' | 'code' | 'category' | 'categoryMid'
+      | 'screenId' | 'requirementId' | 'expectedResult' | 'platforms'>>) =>
       api<TestSuite>(`/api/test-suites/${id}`, { method: 'PATCH', body }),
     removeSuite: (id: number) => api(`/api/test-suites/${id}`, { method: 'DELETE' }),
 
     /* ── Cases ── */
     listCases: (projectId: number) => api<TestCase[]>(`/api/projects/${projectId}/test-cases`),
+    /** 케이스가 들어간 런별 결과 (최신 런부터) */
+    caseRuns: (caseId: number) => api<TestCaseRunHistory[]>(`/api/test-cases/${caseId}/runs`),
+    /** 케이스별 최근 결과·최근 테스트 일자 */
+    caseLastResults: (projectId: number) => api<TestCaseLastResult[]>(`/api/projects/${projectId}/test-cases/last-results`),
     createCase: (projectId: number, body: TestCaseCreateRequest) =>
       api<TestCase>(`/api/projects/${projectId}/test-cases`, { method: 'POST', body }),
     bulkCreateCases: (projectId: number, body: { suiteId?: number | null; flowId?: number | null; cases: TestCaseCreateRequest[] }) =>
@@ -50,10 +59,18 @@ export function useTesting() {
     createRun: (updateId: number, body: { name: string; caseIds: number[]; platforms?: TestPlatform[] }) =>
       api<TestRunDetail>(`/api/updates/${updateId}/test-runs`, { method: 'POST', body }),
     getRun: (id: number) => api<TestRunDetail>(`/api/test-runs/${id}`),
+    /** 결과까지 그대로 복제한 새 런 (같은 업데이트, 열린 상태). 이름을 비우면 「원본 이름 (복제)」 */
+    duplicateRun: (id: number, name?: string) =>
+      api<TestRunDetail>(`/api/test-runs/${id}/duplicate`, { method: 'POST', body: { name } }),
+    deleteRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),
     updateRun: (id: number, body: { closed: boolean }) =>
       api<TestRun>(`/api/test-runs/${id}`, { method: 'PATCH', body }),
     removeRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),
     updateRunCase: (id: number, body: { result?: TestRunCaseResult; note?: string; qaItemId?: number }) =>
       api<TestRunCase>(`/api/test-run-cases/${id}`, { method: 'PATCH', body }),
+    /** 회차별 시나리오 정보 전체 교체 (null 은 비움) */
+    updateRunSuite: (id: number, body: Pick<TestRunSuite, 'ownerMainId' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'
+      | 'note' | 'startedAt' | 'completedAt' | 'reviewedAt'>) =>
+      api<TestRunSuite>(`/api/test-run-suites/${id}`, { method: 'PUT', body }),
   }
 }

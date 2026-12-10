@@ -207,6 +207,8 @@ export class DemoDb {
       fail: count('FAIL'),
       blocked: count('BLOCKED'),
       skip: count('SKIP'),
+      nt: count('NT'),
+      na: count('NA'),
       pending: count('PENDING'),
     }
   }

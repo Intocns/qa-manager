@@ -5,7 +5,9 @@
       "fail": "실패",
       "blocked": "차단",
       "skip": "건너뜀",
-      "pending": "대기"
+      "pending": "대기",
+      "nt": "NT (테스트 불가)",
+      "na": "NA (해당 없음)"
     },
     "summary": {
       "title": "테스트 런",
@@ -34,7 +36,8 @@
       "searchPlaceholder": "케이스 제목, 스위트 이름 검색",
       "noSearchMatch": "검색 결과가 없습니다.",
       "expandSuite": "{name} 펼치기",
-      "collapseSuite": "{name} 접기"
+      "collapseSuite": "{name} 접기",
+      "updateLabel": "업데이트"
     },
     "detail": {
       "back": "프로젝트로",
@@ -59,13 +62,87 @@
       "note": "메모",
       "notePlaceholder": "실행 중 발견한 내용을 메모하세요. 입력창을 벗어나면 저장됩니다.",
       "viewQa": "QA #{id} 보기",
-      "createQa": "QA 항목 생성"
+      "createQa": "QA 항목 생성",
+      "tester": "테스터",
+      "qaHistory": "연결 QA 변경 내역",
+      "qaHistoryEmpty": "QA가 만들어진 뒤로 바뀐 내용이 없습니다."
     },
     "qa": {
       "noteLabel": "메모"
     },
     "platform": {
       "common": "공통"
+    },
+    "metric": {
+      "tcRate": "수행률",
+      "coverage": "Coverage",
+      "defectRate": "Defect",
+      "issueRate": "Issue",
+      "tcRateHint": "(Pass + Fail) ÷ 전체 TC",
+      "coverageHint": "(Pass + Fail + NT + NA + Block) ÷ 전체 TC",
+      "defectRateHint": "Fail ÷ 전체 TC",
+      "issueRateHint": "Fail ÷ (Pass + Fail)"
+    },
+    "suite": {
+      "ownerMainId": "담당자(정)",
+      "ownerSubId": "담당자(부)",
+      "reviewerId": "확인자",
+      "unassigned": "지정 안 함",
+      "statusLabel": "상태",
+      "resultLabel": "시나리오 결과",
+      "startedAt": "테스트 수행일",
+      "completedAt": "테스트 완료일",
+      "reviewedAt": "확인일",
+      "noteLabel": "비고 (결함별 요약)",
+      "notePlaceholder": "연결 TC가 모두 끝난 뒤 확인자가 결과와 함께 정리합니다.",
+      "status": {
+        "NOT_STARTED": "시작 전",
+        "IN_PROGRESS": "진행 중",
+        "RETEST": "재테스트",
+        "DONE": "완료"
+      },
+      "result": {
+        "PENDING": "미수행",
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "BLOCKED": "Block",
+        "NT": "NT"
+      },
+      "metric": {
+        "total": "TC",
+        "pass": "Pass",
+        "fail": "Fail",
+        "blocked": "Block",
+        "other": "Skip·NT·NA",
+        "tcRate": "수행률"
+      }
+    },
+    "report": {
+      "combined": "TC 합산",
+      "noCategory": "미분류",
+      "distribution": "결과 분포",
+      "distributionHint": "TC 합산은 플랫폼 결과를 Fail > Block > 미수행 > NT > Skip > Pass > NA 순으로 합친 TC 단위 결과입니다.",
+      "byCategory": "대분류별 결과",
+      "byCategoryHint": "막대 길이는 대분류의 TC 수(합산) 또는 실행 항목 수(플랫폼)입니다.",
+      "segmentTip": "{label} {n}건 ({pct}%)",
+      "count": "{n}건",
+      "byScenario": "시나리오별 집계",
+      "noScenario": "시나리오(스위트)에 속한 케이스가 없습니다.",
+      "colScenario": "시나리오",
+      "colCategory": "대분류",
+      "view": {
+        "cases": "케이스 수행",
+        "report": "리포트"
+      }
+    },
+    "duplicate": {
+      "button": "복제",
+      "title": "테스트 런 복제",
+      "description": "지금까지의 결과·메모·테스터·연결 QA와 시나리오 정보까지 그대로 복사한 새 런을 같은 업데이트에 만듭니다. 새 런은 진행 중 상태로 시작합니다.",
+      "defaultName": "{name} (복제)",
+      "submit": "복제",
+      "submitting": "복제 중...",
+      "failed": "테스트 런 복제에 실패했습니다."
     }
   }
 }

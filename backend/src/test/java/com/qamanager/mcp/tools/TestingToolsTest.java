@@ -61,7 +61,7 @@ class TestingToolsTest {
 
     private static TestingDto.CaseResponse caseRow(long id, Long suiteId, String title) {
         return new TestingDto.CaseResponse(id, 1L, suiteId, title, null, MAPPER.createArrayNode(),
-                "medium", "MANUAL", null, false, null, null);
+                "P1", "MANUAL", null, false, null, null, null, null, null, null, null, null);
     }
 
     /* ─────────────── 업데이트 ─────────────── */
@@ -108,7 +108,7 @@ class TestingToolsTest {
         Map<String, Object> withExtra = step("버튼 클릭", null);
         withExtra.put("image", "https://evil.example/x.png");
         config.createTestCasesTool().call(args("projectId", 1, "suiteId", 10, "cases", List.of(
-                Map.of("title", "로그인", "steps", List.of(step("아이디 입력", "입력됨"), withExtra), "priority", "high"),
+                Map.of("title", "로그인", "steps", List.of(step("아이디 입력", "입력됨"), withExtra), "priority", "P0"),
                 Map.of("title", "로그아웃", "steps", List.of(step("메뉴 클릭", "로그아웃됨")), "suiteId", 11))), ME);
 
         ArgumentCaptor<TestingDto.CaseBulkCreateRequest> captor = ArgumentCaptor.forClass(TestingDto.CaseBulkCreateRequest.class);
@@ -117,11 +117,81 @@ class TestingToolsTest {
         assertThat(req.suiteId()).isEqualTo(10L);
         assertThat(req.flowId()).isNull();
         assertThat(req.cases()).hasSize(2);
-        assertThat(req.cases().get(0).priority()).isEqualTo("high");
+        assertThat(req.cases().get(0).priority()).isEqualTo("P0");
         assertThat(req.cases().get(1).suiteId()).isEqualTo(11L);
         JsonNode steps = req.cases().get(0).steps();
         assertThat(steps.toString())
                 .isEqualTo("[{\"action\":\"아이디 입력\",\"expected\":\"입력됨\"},{\"action\":\"버튼 클릭\",\"expected\":\"\"}]");
+    }
+
+    @Test
+    void create_test_suite_와_create_test_cases_는_통합테스트_양식_필드를_넘긴다() {
+        config.createTestSuiteTool().call(args("projectId", 1, "name", "플로팅 진입", "code", "스캔-진입-001",
+                "category", "진입·공통", "expectedResult", "펼쳐진다", "platforms", List.of("IOS", "ANDROID")), ME);
+        ArgumentCaptor<TestingDto.SuiteCreateRequest> suite = ArgumentCaptor.forClass(TestingDto.SuiteCreateRequest.class);
+        verify(testing).createSuite(eq(1L), suite.capture());
+        assertThat(suite.getValue().code()).isEqualTo("스캔-진입-001");
+        assertThat(suite.getValue().category()).isEqualTo("진입·공통");
+        assertThat(suite.getValue().platforms()).containsExactly("IOS", "ANDROID");
+
+        config.createTestCasesTool().call(args("projectId", 1, "suiteId", 10, "cases", List.of(
+                Map.of("title", "버튼 노출", "priority", "P0", "code", "TC-001", "categoryMid", "앱 홈",
+                        "categorySub", "플로팅 버튼", "screenId", "AI_01_011", "testData", "개 1마리 계정",
+                        "steps", List.of(Map.of("action", "앱 실행", "expected", "버튼이 보인다"))))), ME);
+        ArgumentCaptor<TestingDto.CaseBulkCreateRequest> bulk = ArgumentCaptor.forClass(TestingDto.CaseBulkCreateRequest.class);
+        verify(testing).bulkCreateCases(eq(1L), bulk.capture());
+        TestingDto.CaseCreateRequest c = bulk.getValue().cases().get(0);
+        assertThat(List.of(c.code(), c.categoryMid(), c.categorySub(), c.screenId(), c.testData()))
+                .containsExactly("TC-001", "앱 홈", "플로팅 버튼", "AI_01_011", "개 1마리 계정");
+        assertThat(c.requirementId()).isNull();
+    }
+
+    @Test
+    void update_test_suite_는_보낸_항목만_넘기고_빈_문자열은_지움으로_보낸다() {
+        config.updateTestSuiteTool().call(args("suiteId", 3, "code", "스캔-진입-009", "category", ""), ME);
+        ArgumentCaptor<TestingDto.SuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.SuiteUpdateRequest.class);
+        verify(testing).updateSuite(eq(3L), captor.capture());
+        assertThat(captor.getValue().code()).isEqualTo("스캔-진입-009");
+        assertThat(captor.getValue().category()).isEmpty();
+        assertThat(captor.getValue().name()).isNull();
+        assertThat(captor.getValue().platforms()).isNull(); // 안 보냈으면 유지
+
+        assertThatThrownBy(() -> config.updateTestSuiteTool().call(args("suiteId", 3), ME))
+                .isInstanceOf(McpToolException.class).hasMessageContaining("바꿀 항목이 없습니다");
+    }
+
+    @Test
+    void delete_도구는_서비스_삭제를_부른다() {
+        assertThat(config.deleteTestSuiteTool().call(args("suiteId", 3), ME)).isEqualTo(Map.of("deleted", true, "suiteId", 3L));
+        verify(testing).deleteSuite(3L);
+        config.deleteTestCaseTool().call(args("caseId", 9), ME);
+        verify(testing).deleteCase(9L);
+        assertThat(config.deleteTestRunTool().call(args("runId", 5), ME)).isEqualTo(Map.of("deleted", true, "runId", 5L));
+        verify(testing).deleteRun(5L);
+    }
+
+    @Test
+    void update_test_run_suite_는_안_보낸_항목을_지금_값으로_채운다() {
+        when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null,
+                11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null));
+
+        config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "status", "DONE", "ownerSubId", 0,
+                "note", "", "completedAt", "2027-01-05"), ME);
+
+        ArgumentCaptor<TestingDto.RunSuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunSuiteUpdateRequest.class);
+        verify(testing).updateRunSuite(eq(4L), captor.capture());
+        TestingDto.RunSuiteUpdateRequest r = captor.getValue();
+        assertThat(r.ownerMainId()).isEqualTo(11L);
+        assertThat(r.ownerSubId()).isNull();
+        assertThat(r.reviewerId()).isEqualTo(13L);
+        assertThat(r.status()).isEqualTo("DONE");
+        assertThat(r.result()).isEqualTo("PENDING");
+        assertThat(r.note()).isNull();
+        assertThat(r.startedAt()).isEqualTo(java.time.LocalDate.of(2027, 1, 2));
+        assertThat(r.completedAt()).isEqualTo(java.time.LocalDate.of(2027, 1, 5));
+
+        assertThatThrownBy(() -> config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "startedAt", "1월 2일"), ME))
+                .isInstanceOf(McpToolException.class).hasMessageContaining("YYYY-MM-DD");
     }
 
     @Test
@@ -285,8 +355,8 @@ class TestingToolsTest {
     @Test
     void get_test_run_은_결과로_거를_수_있다() {
         TestingDto.RunResponse run = new TestingDto.RunResponse(2L, 4L, "1차", null, null,
-                new TestingDto.RunStats(2, 1, 1, 0, 0, 0));
-        when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(
+                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0));
+        when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(), List.of(
                 runCase(1, "PASS"), runCase(2, "FAIL"))));
 
         TestingDto.RunDetailResponse out = (TestingDto.RunDetailResponse) config.getTestRunTool()
@@ -296,8 +366,8 @@ class TestingToolsTest {
     }
 
     private static TestingDto.RunCaseResponse runCase(long id, String result) {
-        return new TestingDto.RunCaseResponse(id, 2L, id, null, 0, "t", null, MAPPER.createArrayNode(),
-                "medium", result, null, null, null);
+        return new TestingDto.RunCaseResponse(id, 2L, null, id, null, 0, "t", null, MAPPER.createArrayNode(),
+                "P1", null, null, null, null, null, null, result, null, null, null, null);
     }
 
     @Test
@@ -305,7 +375,7 @@ class TestingToolsTest {
         config.recordTestResultTool().call(args("runCaseId", 11, "result", "FAIL", "note", "버튼이 안 눌림", "qaItemId", 30), ME);
 
         ArgumentCaptor<TestingDto.RunCaseUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunCaseUpdateRequest.class);
-        verify(testing).updateRunCase(eq(11L), captor.capture());
+        verify(testing).updateRunCase(eq(11L), captor.capture(), eq(ME));
         assertThat(captor.getValue().result()).isEqualTo("FAIL");
         assertThat(captor.getValue().qaItemId()).isEqualTo(30L);
 
@@ -326,22 +396,21 @@ class TestingToolsTest {
     }
 
     @Test
-    void 테스트_도구는_15개이고_읽기_쓰기_범위가_맞다() {
+    void 테스트_도구는_11개이고_읽기_쓰기_범위가_맞다() {
         List<McpTool> tools = tools(config);
-        assertThat(tools).hasSize(15);
+        assertThat(tools).hasSize(11);
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:read")).extracting(McpTool::name)
-                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases", "list_test_flows", "get_test_flow",
+                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases",
                         "list_test_runs", "get_test_run");
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:write")).extracting(McpTool::name)
                 .containsExactlyInAnyOrder("create_update", "create_test_suite", "create_test_cases", "update_test_case",
-                        "create_test_flow", "update_test_flow", "create_test_run", "record_test_result", "close_test_run");
+                        "create_test_run", "record_test_result", "close_test_run");
         assertThat(tools).noneMatch(t -> t.name().startsWith("delete"));
     }
 
     static List<McpTool> tools(TestingToolsConfig c) {
         return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.listTestCasesTool(),
-                c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestFlowsTool(), c.getTestFlowTool(),
-                c.createTestFlowTool(), c.updateTestFlowTool(), c.listTestRunsTool(), c.getTestRunTool(),
+                c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestRunsTool(), c.getTestRunTool(),
                 c.createTestRunTool(), c.recordTestResultTool(), c.closeTestRunTool());
     }
 }

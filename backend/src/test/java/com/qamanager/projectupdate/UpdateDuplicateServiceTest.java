@@ -10,6 +10,7 @@ import com.qamanager.testing.TestCase;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCase;
 import com.qamanager.testing.TestRunCaseRepository;
+import com.qamanager.testing.TestRunSuiteRepository;
 import com.qamanager.testing.TestRunRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,7 @@ class UpdateDuplicateServiceTest {
     @Mock QaItemRepository qaRepository;
     @Mock TestRunRepository runRepository;
     @Mock TestRunCaseRepository runCaseRepository;
+    @Mock TestRunSuiteRepository runSuiteRepository;
 
     @InjectMocks UpdateDuplicateService service;
 
@@ -81,7 +83,7 @@ class UpdateDuplicateServiceTest {
         when(testCase.getStepsJson()).thenReturn("[]");
         when(testCase.getPriority()).thenReturn("high");
         TestRunCase item = new TestRunCase(SOURCE_RUN_ID, testCase, 0, "PC");
-        item.recordResult("FAIL", "버튼이 안 눌림", SOURCE_QA_ID);
+        item.recordResult("FAIL", "버튼이 안 눌림", SOURCE_QA_ID, 7L);
         when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(SOURCE_RUN_ID)).thenReturn(List.of(item));
     }
 
