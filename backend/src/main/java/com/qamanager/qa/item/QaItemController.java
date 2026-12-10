@@ -45,10 +45,16 @@ public class QaItemController {
                                    @RequestParam(required = false) String priority,
                                    @RequestParam(required = false) Long assigneeId,
                                    @RequestParam(required = false) Long testerId,
+                                   @RequestParam(required = false) String q,
+                                   @RequestParam(defaultValue = "false") boolean mine,
+                                   @RequestParam(defaultValue = "false") boolean hideReleased,
                                    @RequestParam(defaultValue = "0") int page,
                                    @RequestParam(defaultValue = "10") int size) {
         int safeSize = (size == 10 || size == 50 || size == 100) ? size : 10;
-        return qaService.page(projectId, updateId, status, priority, assigneeId, testerId, Math.max(0, page), safeSize);
+        String text = q == null ? null : q.strip();
+        if (text != null && text.length() > 100) text = text.substring(0, 100);
+        return qaService.page(projectId, updateId, status, priority, assigneeId, testerId,
+            text, mine ? CurrentUser.getIdOrThrow() : null, hideReleased, Math.max(0, page), safeSize);
     }
 
     /** 대시보드 수치 집계. mine=true 면 현재 로그인 사용자가 테스터/담당자인 QA 만 집계. */

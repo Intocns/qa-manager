@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FolderPlus, Plus } from '@lucide/vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
-import QAList from '~/components/feature/QAList.vue'
+import QAList, { type QaListQuery } from '~/components/feature/QAList.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
 import TeamsSetupNotice from '~/components/feature/TeamsSetupNotice.vue'
@@ -39,8 +39,18 @@ const overallStats = ref<QaDashboardStats | null>(null)
 const myStats = ref<QaDashboardStats | null>(null)
 const myOnly = ref(false)
 
+// 목록 필터(검색어 포함)는 서버로 보낸다 — 화면에서 거르면 다른 페이지에 있는 결과가 안 보인다.
+const qaQuery = ref<QaListQuery>({})
+let qaPageSeq = 0
 async function loadQaPage() {
-  qaPage.value = await qaApi.page({ page: pageNum.value, size: pageSize.value })
+  const seq = ++qaPageSeq
+  const res = await qaApi.page({ ...qaQuery.value, page: pageNum.value, size: pageSize.value })
+  if (seq === qaPageSeq) qaPage.value = res // 늦게 온 이전 요청은 버린다
+}
+async function onQaQuery(q: QaListQuery) {
+  qaQuery.value = q
+  pageNum.value = 0
+  await loadQaPage()
 }
 
 async function load() {
@@ -178,7 +188,7 @@ async function onQaCreated() {
         </div>
       </div>
       <template v-else>
-        <QAList :items="qaPage?.content ?? []" :updates="updates" :members="members" :projects="projects" />
+        <QAList :items="qaPage?.content ?? []" :total="qaPage?.totalElements" :updates="updates" :members="members" :projects="projects" @query="onQaQuery" />
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>{{ $t('dashboard.qaList.perPage') }}</span>
