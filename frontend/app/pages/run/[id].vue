@@ -3,6 +3,7 @@ import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, Cir
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
+import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import { runMetrics } from '~/utils/testRunMetrics'
 import type {
@@ -55,6 +56,18 @@ function selectSuite(id: number) {
   selectedSuiteId.value = id
   selectedId.value = null
 }
+
+/** 보기: 케이스 수행(기본) / 리포트 — ?view=report 로 남아 새로고침·공유에서 유지 */
+const view = computed<'cases' | 'report'>(() => (route.query.view === 'report' ? 'report' : 'cases'))
+function setView(v: 'cases' | 'report') {
+  void router.replace({ query: { ...route.query, view: v === 'report' ? 'report' : undefined } })
+}
+/** 리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
+function openSuiteFromReport(id: number) {
+  setView('cases')
+  selectSuite(id)
+}
+
 function applySuite(next: TestRunSuite) {
   if (!detail.value) return
   detail.value = { ...detail.value, suites: (detail.value.suites ?? []).map((s) => (s.id === next.id ? next : s)) }
@@ -378,7 +391,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <p v-if="actionError" class="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ actionError }}</p>
 
-      <div class="flex flex-col gap-4 lg:flex-row">
+      <!-- 보기 전환: 케이스 수행 / 리포트 -->
+      <nav class="mb-4 flex gap-4 border-b border-slate-200 text-sm dark:border-slate-800">
+        <button
+          v-for="v in (['cases', 'report'] as const)"
+          :key="v"
+          type="button"
+          :class="[
+            '-mb-px border-b-2 pb-2 font-medium transition-colors',
+            view === v
+              ? 'border-emerald-500 text-slate-800 dark:text-slate-100'
+              : 'border-transparent text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+          ]"
+          @click="setView(v)"
+        >{{ $t(`testrun.report.view.${v}`) }}</button>
+      </nav>
+
+      <TestRunReport
+        v-if="view === 'report'"
+        :cases="cases"
+        :suites="runSuites"
+        :members="members"
+        @select-suite="openSuiteFromReport"
+      />
+
+      <div v-else class="flex flex-col gap-4 lg:flex-row">
         <!-- 좌측: 케이스 목록 -->
         <aside class="w-full shrink-0 lg:w-96">
           <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">

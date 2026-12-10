@@ -113,6 +113,24 @@
         "other": "Skip·NT·NA",
         "tcRate": "수행률"
       }
+    },
+    "report": {
+      "combined": "TC 합산",
+      "noCategory": "미분류",
+      "distribution": "결과 분포",
+      "distributionHint": "TC 합산은 플랫폼 결과를 Fail > Block > 미수행 > NT > Skip > Pass > NA 순으로 합친 TC 단위 결과입니다.",
+      "byCategory": "대분류별 결과",
+      "byCategoryHint": "막대 길이는 대분류의 TC 수(합산) 또는 실행 항목 수(플랫폼)입니다.",
+      "segmentTip": "{label} {n}건 ({pct}%)",
+      "count": "{n}건",
+      "byScenario": "시나리오별 집계",
+      "noScenario": "시나리오(스위트)에 속한 케이스가 없습니다.",
+      "colScenario": "시나리오",
+      "colCategory": "대분류",
+      "view": {
+        "cases": "케이스 수행",
+        "report": "리포트"
+      }
     }
   }
 }

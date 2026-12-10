@@ -113,6 +113,24 @@
         "other": "Skip·NT·NA",
         "tcRate": "TC rate"
       }
+    },
+    "report": {
+      "combined": "Per TC",
+      "noCategory": "Uncategorized",
+      "distribution": "Result distribution",
+      "distributionHint": "Per TC combines platform results in the order Fail > Block > Pending > NT > Skip > Pass > NA.",
+      "byCategory": "Results by category",
+      "byCategoryHint": "Bar length is the number of TCs (per TC) or run items (per platform) in the category.",
+      "segmentTip": "{label} {n} ({pct}%)",
+      "count": "{n}",
+      "byScenario": "By scenario",
+      "noScenario": "No case belongs to a scenario (suite).",
+      "colScenario": "Scenario",
+      "colCategory": "Category",
+      "view": {
+        "cases": "Cases",
+        "report": "Report"
+      }
     }
   }
 }
