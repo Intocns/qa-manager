@@ -30,7 +30,11 @@
       "createFailed": "Failed to create the test run.",
       "platformLabel": "Platforms",
       "platformHint": "If none is selected, each case runs once without a platform",
-      "itemCount": "1 run item | {n} run items"
+      "itemCount": "1 run item | {n} run items",
+      "searchPlaceholder": "Search case title or suite name",
+      "noSearchMatch": "No test cases match your search.",
+      "expandSuite": "Expand {name}",
+      "collapseSuite": "Collapse {name}"
     },
     "detail": {
       "back": "Back to project",

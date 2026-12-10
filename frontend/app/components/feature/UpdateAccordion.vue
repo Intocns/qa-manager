@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ChevronDown, Copy, Pencil, Plus, Trash2 } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import ExpandableText from '~/components/base/ExpandableText.vue'
@@ -7,6 +7,8 @@ import AppSelect from '~/components/base/AppSelect.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
 import { emptyQaFilter, saveQaFilter } from '~/utils/qaFilter'
 import TestRunSummary from '~/components/feature/testing/TestRunSummary.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
+import { formatDate } from '~/utils/format'
 import type { ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, UpdateStatus } from '~/types/api'
 
 const props = defineProps<{
@@ -24,9 +26,12 @@ const emit = defineEmits<{
   addQa: [updateId: number]
   newRun: [updateId: number]
   edit: [update: ProjectUpdate]
+  duplicate: [update: ProjectUpdate]
   remove: [update: ProjectUpdate]
   changeQaStatus: [qaId: number, status: QaStatusUpper]
 }>()
+
+const preview = useHoverPreview<QaItem>()
 
 const open = ref(!!props.defaultOpen || !!props.forceOpen)
 watch(() => props.forceOpen, (v) => { if (v) open.value = true })
@@ -137,6 +142,15 @@ function rememberFilter() {
         </button>
         <button
           type="button"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
+          :title="$t('project.accordion.duplicateUpdate')"
+          :aria-label="$t('project.accordion.duplicateUpdate')"
+          @click.stop="emit('duplicate', update)"
+        >
+          <Copy class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
           class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           :title="$t('project.accordion.deleteUpdate')"
           @click.stop="emit('remove', update)"
@@ -156,6 +170,8 @@ function rememberFilter() {
           :key="q.id"
           class="cursor-pointer px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
           @click="rememberFilter(); $router.push(`/qa/${q.id}`)"
+          @mouseenter="preview.show(q, $event)"
+          @mouseleave="preview.hide()"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -163,6 +179,11 @@ function rememberFilter() {
               <p v-if="q.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ q.description }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
+              <span
+                v-if="q.updatedAt"
+                class="hidden whitespace-nowrap text-xs tabular-nums text-slate-400 sm:inline dark:text-slate-500"
+                :title="$t('qa.list.colUpdatedAt')"
+              >{{ formatDate(q.updatedAt) }}</span>
               <AppSelect
                 size="xs"
                 :model-value="(q.status.toUpperCase() as QaStatusUpper)"
@@ -179,5 +200,6 @@ function rememberFilter() {
         {{ partial ? $t('qa.filter.noMatch') : $t('project.accordion.emptyQa') }}
       </div>
     </div>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>
 </template>

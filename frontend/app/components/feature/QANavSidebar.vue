@@ -3,6 +3,8 @@ import { Search, Inbox, X, ChevronDown, RefreshCw } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
+import { formatDate } from '~/utils/format'
 import { useSelectOptions } from '~/composables/useSelectOptions'
 import { applyQaFilter, saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Project, ProjectUpdate, QaItem } from '~/types/api'
@@ -34,6 +36,7 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const router = useRouter()
+const preview = useHoverPreview<QaItem>()
 
 const updateToProject = computed(() => {
   const m = new Map<number, number>()
@@ -297,6 +300,8 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
               : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
           ]"
           @click="go(item.id)"
+          @mouseenter="preview.show(item, $event)"
+          @mouseleave="preview.hide()"
         >
           <p
             :class="[
@@ -314,6 +319,11 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           <div class="flex items-center gap-1.5">
             <StatusBadge :status="item.status" />
             <PriorityBadge :priority="item.priority" />
+            <span
+              v-if="item.updatedAt"
+              class="ml-auto whitespace-nowrap text-2xs tabular-nums text-slate-400 dark:text-slate-500"
+              :title="$t('qa.list.colUpdatedAt')"
+            >{{ formatDate(item.updatedAt) }}</span>
           </div>
         </button>
       </li>
@@ -322,5 +332,6 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
         {{ noneSelected === 'project' ? $t('qa.sidebar.noProjectSelected') : noneSelected === 'update' ? $t('qa.sidebar.noUpdateSelected') : $t('qa.filter.noMatch') }}
       </li>
     </ul>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" :updates="updates" placement="right" />
   </div>
 </template>
