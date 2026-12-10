@@ -304,7 +304,7 @@ public class TestingService {
 
     @Transactional
     public void deleteRun(Long runId) {
-        runRepository.deleteById(runId); // 실행 항목은 DB CASCADE 로 함께 삭제
+        runRepository.delete(findRun(runId)); // 없으면 404. 실행 항목·런 시나리오는 DB CASCADE 로 함께 삭제
     }
 
     @Transactional

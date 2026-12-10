@@ -166,6 +166,8 @@ class TestingToolsTest {
         verify(testing).deleteSuite(3L);
         config.deleteTestCaseTool().call(args("caseId", 9), ME);
         verify(testing).deleteCase(9L);
+        assertThat(config.deleteTestRunTool().call(args("runId", 5), ME)).isEqualTo(Map.of("deleted", true, "runId", 5L));
+        verify(testing).deleteRun(5L);
     }
 
     @Test

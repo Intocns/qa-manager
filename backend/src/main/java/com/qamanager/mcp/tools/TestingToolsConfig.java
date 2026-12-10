@@ -466,6 +466,19 @@ public class TestingToolsConfig {
     }
 
     @Bean
+    McpTool deleteTestRunTool() {
+        return new FunctionalTool("delete_test_run", SCOPE_WRITE,
+                "테스트 런 하나를 지운다. 되돌릴 수 없다. 런의 실행 항목·결과·회차별 시나리오 정보가 모두 함께 지워진다"
+                        + "(테스트 케이스와 연결된 QA 는 남는다). 사용자가 지우라고 한 런에만 쓴다. runId 는 list_test_runs 로 찾는다.",
+                object(List.of("runId"), "runId", integer("테스트 런 id")),
+                (args, memberId) -> {
+                    Long runId = args.requireLong("runId");
+                    testing.deleteRun(runId);
+                    return Map.of("deleted", true, "runId", runId);
+                });
+    }
+
+    @Bean
     McpTool recordTestResultTool() {
         return new FunctionalTool("record_test_result", SCOPE_WRITE,
                 "테스트 런의 실행 항목 하나에 결과를 기록한다. 보낸 항목만 바뀐다. runCaseId 는 get_test_run 의 cases[].id 다. "

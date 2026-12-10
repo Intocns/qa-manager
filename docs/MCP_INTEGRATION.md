@@ -30,6 +30,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `create_test_run` | `qa:write` | 업데이트에 테스트 런 생성 | `updateId` `name` `caseIds[]` `platforms?` |
 | `record_test_result` | `qa:write` | 실행 항목에 결과·메모·QA 연결 기록 | `runCaseId` `result?` `note?` `qaItemId?` |
 | `close_test_run` | `qa:write` | 런 종료 / 다시 열기 | `runId` `closed?` |
+| `delete_test_run` | `qa:write` | 런 삭제 (실행 항목·결과 함께 삭제) | `runId` |
 
 - `search_qa` 의 `mine=true` 는 내가 테스터이거나 담당자인 QA 만 돌려줍니다.
 - `create_qa` 의 `priority` 기본값은 `medium`, `status` 기본값은 `needs_fix` 입니다. `createGithubIssue=true` 면 프로젝트에 연결된 GitHub repo 에 이슈도 만듭니다.
