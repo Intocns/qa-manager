@@ -86,7 +86,10 @@
       "changedBy": "changed",
       "fieldObjectParticle": "",
       "changedTo": "",
-      "empty": "No changes yet."
+      "empty": "No changes yet.",
+      "revert": "Undo",
+      "revertFailed": "Could not undo this change.",
+      "reverted": "Undone"
     },
     "comments": {
       "title": "Comments",

@@ -86,7 +86,10 @@
       "changedBy": "님이",
       "fieldObjectParticle": "을(를)",
       "changedTo": "로 변경",
-      "empty": "변경 이력이 없습니다."
+      "empty": "변경 이력이 없습니다.",
+      "revert": "되돌리기",
+      "revertFailed": "되돌리지 못했습니다.",
+      "reverted": "되돌림"
     },
     "comments": {
       "title": "코멘트",

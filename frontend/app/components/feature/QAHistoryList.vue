@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import type { QaHistoryEntry } from '~/types/api'
+import { Undo2 } from '@lucide/vue'
 import { timeAgo } from '~/utils/format'
 
-defineProps<{ entries: QaHistoryEntry[] }>()
+defineProps<{
+  entries: QaHistoryEntry[]
+  /** 되돌리기 요청 중인 이력 id. 그동안 버튼을 막는다. */
+  revertingId?: number | null
+}>()
+defineEmits<{ (e: 'revert', entry: QaHistoryEntry): void }>()
 
 const { t } = useI18n()
 
@@ -41,8 +47,8 @@ function displayValue(field: string, value: string | null | undefined): string {
   <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
     <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('qa.history.title') }}</h2>
     <ol v-if="entries.length > 0" class="space-y-3">
-      <li v-for="h in entries" :key="h.id" class="flex gap-3">
-        <div class="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+      <li v-for="h in entries" :key="h.id" class="flex gap-3" :class="{ 'opacity-50': h.revertedAt }">
+        <div class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="h.revertedAt ? 'bg-slate-300 dark:bg-slate-600' : 'bg-emerald-400'" />
         <div class="flex-1 text-sm">
           <p v-if="h.field === 'image_added'" class="text-slate-700 dark:text-slate-200">
             <span class="font-medium">{{ h.changedBy?.name ?? $t('qa.history.system') }}</span>
@@ -70,7 +76,24 @@ function displayValue(field: string, value: string | null | undefined): string {
               <span>{{ $t('qa.history.changedTo') }}</span>
             </p>
           </div>
-          <p class="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{{ timeAgo(h.changedAt) }}</p>
+          <p class="mt-0.5 flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+            {{ timeAgo(h.changedAt) }}
+            <span
+              v-if="h.revertedAt"
+              class="rounded bg-slate-100 px-1 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+              :title="timeAgo(h.revertedAt)"
+            >{{ $t('qa.history.reverted') }}</span>
+            <button
+              v-else-if="h.canRevert"
+              type="button"
+              :disabled="revertingId != null"
+              class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              @click="$emit('revert', h)"
+            >
+              <Undo2 class="h-3 w-3" :class="{ 'animate-pulse': revertingId === h.id }" />
+              {{ $t('qa.history.revert') }}
+            </button>
+          </p>
         </div>
       </li>
     </ol>

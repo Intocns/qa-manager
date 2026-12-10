@@ -302,6 +302,10 @@ export interface QaHistoryEntry {
   newValue: string | null
   changedBy: AssigneeSummary | null
   changedAt: string | null
+  /** 되돌린 시각. null 이면 되돌리지 않은 이력. */
+  revertedAt: string | null
+  /** 로그인 사용자가 이 이력을 되돌릴 수 있는지 (서버 판단). */
+  canRevert: boolean
 }
 
 /* ─────────────── QA Comment ─────────────── */

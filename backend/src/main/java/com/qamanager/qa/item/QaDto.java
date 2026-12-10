@@ -135,13 +135,19 @@ public class QaDto {
         String oldValue,
         String newValue,
         AssigneeSummary changedBy,
-        String changedAt
+        String changedAt,
+        /** 되돌린 시각. null 이면 되돌리지 않은 이력. */
+        String revertedAt,
+        /** 요청한 사용자가 이 이력을 되돌릴 수 있는지 (본인 변경 · 미되돌림 · 이후 값 변경 없음 · 대상 특정 가능). */
+        boolean canRevert
     ) {
-        public static HistoryResponse from(QaHistory h) {
+        public static HistoryResponse from(QaHistory h, boolean canRevert) {
             return new HistoryResponse(
                 h.getId(), h.getField(), h.getOldValue(), h.getNewValue(),
                 AssigneeSummary.of(h.getChangedBy()),
-                h.getChangedAt() != null ? h.getChangedAt().toString() : null
+                h.getChangedAt() != null ? h.getChangedAt().toString() : null,
+                h.getRevertedAt() != null ? h.getRevertedAt().toString() : null,
+                canRevert
             );
         }
     }

@@ -47,6 +47,9 @@ export function useQa() {
       api(`/api/qa/${id}`, { method: 'DELETE' }),
     history: (id: number) =>
       api<QaHistoryEntry[]>(`/api/qa/${id}/history`),
+    /** 본인 변경 이력 한 건 되돌리기. 원래 이력은 남고 revertedAt 이 찍힌다. */
+    revertHistory: (id: number, historyId: number) =>
+      api<QaItem>(`/api/qa/${id}/history/${historyId}/revert`, { method: 'POST' }),
     listComments: (qaId: number) =>
       api<QaComment[]>(`/api/qa/${qaId}/comments`),
     createComment: (qaId: number, body: CommentCreateRequest) =>

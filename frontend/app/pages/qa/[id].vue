@@ -238,6 +238,21 @@ async function onUpdated(next: QaItem) {
   allItems.value = allItems.value.map((q) => (q.id === next.id ? next : q))
 }
 
+/* ─── 변경 이력 되돌리기: 되돌릴 수 있는지는 서버가 이력마다 canRevert 로 알려준다 ─── */
+const { alertDialog } = useAppDialog()
+const revertingId = ref<number | null>(null)
+async function onRevert(h: QaHistoryEntry) {
+  if (!h.canRevert || revertingId.value != null) return
+  revertingId.value = h.id
+  try {
+    await onUpdated(await qaApi.revertHistory(qaId.value, h.id))
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('qa.history.revertFailed') })
+  } finally {
+    revertingId.value = null
+  }
+}
+
 function onRemoved() {
   allItems.value = allItems.value.filter((q) => q.id !== qaId.value)
   router.push('/')
@@ -422,7 +437,7 @@ function goNext() {
             >
               <ChevronRight class="h-3.5 w-3.5" />
             </button>
-            <QAHistoryList :entries="history" />
+            <QAHistoryList :entries="history" :reverting-id="revertingId" @revert="onRevert" />
           </div>
         </aside>
       </div>
