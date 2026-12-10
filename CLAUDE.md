@@ -18,6 +18,7 @@
 |---|---|---|
 | 글자 크기 | `text-4xs` / `text-3xs` / `text-2xs` | 10 / 11 / 12px (줄 높이 미지정 — 감싼 요소를 따름) |
 | 글자 크기 | `text-xs` / `sm` / `base` / `lg` / `xl` / `2xl` | 13 / 15 / 17 / 19 / 21 / 25px (Tailwind 기본 +1px) |
+| 글자 크기 | `text-bump` | 감싼 영역 안의 글자 크기 토큰 전부 +1px (`--font-bump`). 화면 단위로만 사용 — 현재 QA 상세 |
 | 다크모드 글자색 | `dark:text-slate-100` ~ `dark:text-slate-500` | `tailwind.css` 에서 중앙 오버라이드 (제목 → 희미 순) |
 | 다크모드 배경 | `dark:bg-slate-950` | `#0b1120` |
 | 높이 | `h-header` (`theme(spacing.header)`) | 53px — 상단 헤더 공통 |

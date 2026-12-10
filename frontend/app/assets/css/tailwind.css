@@ -120,3 +120,11 @@ html.dark .bg-emerald-400 {
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
   cursor: grabbing;
 }
+
+/* 화면별 글자 크기 +1px — tailwind.config.ts 의 글자 크기 토큰이 --font-bump 를 더한다.
+ * 감싼 요소 안의 text-* 토큰이 모두 1px 커진다 (Teleport 로 body 에 붙는 모달은 제외). */
+@layer utilities {
+  .text-bump {
+    --font-bump: 0.0625rem;
+  }
+}

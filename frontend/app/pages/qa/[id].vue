@@ -264,7 +264,7 @@ function goNext() {
 </script>
 
 <template>
-  <section>
+  <section class="text-bump">
     <div class="mb-3 flex items-center justify-between">
       <button class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100" type="button" @click="router.back()">
         <ArrowLeft class="h-3.5 w-3.5" /> {{ $t('qa.detail.back') }}
