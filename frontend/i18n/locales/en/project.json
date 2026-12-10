@@ -12,7 +12,9 @@
       "editProject": "Edit project",
       "deleteProject": "Delete project",
       "pin": "Pin to top",
-      "unpin": "Unpin"
+      "unpin": "Unpin",
+      "collapse": "Collapse header",
+      "expand": "Expand header"
     },
     "stats": {
       "title": "QA Overview",

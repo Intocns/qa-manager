@@ -12,7 +12,9 @@
       "editProject": "프로젝트 수정",
       "deleteProject": "프로젝트 삭제",
       "pin": "상단 고정",
-      "unpin": "고정 해제"
+      "unpin": "고정 해제",
+      "collapse": "헤더 접기",
+      "expand": "헤더 펼치기"
     },
     "stats": {
       "title": "QA 현황",
