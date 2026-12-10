@@ -4,9 +4,17 @@
       "unsorted": "Unsorted",
       "add": "Add suite",
       "namePlaceholder": "Type a suite name and press Enter",
-      "rename": "Rename",
       "deleteTitle": "Delete this suite?",
-      "deleteMessage": "Its test cases will move to Unsorted. Continue?"
+      "deleteMessage": "Its test cases will move to Unsorted. Continue?",
+      "edit": "Edit scenario",
+      "editTitle": "Suite (scenario) details",
+      "nameLabel": "Scenario title",
+      "codeLabel": "Scenario ID",
+      "codePlaceholder": "e.g. SCAN-ENTRY-001",
+      "categoryLabel": "Category",
+      "expectedResultLabel": "Expected result",
+      "platformsLabel": "Default OS",
+      "platformsHint": "These OSes are checked by default when creating a test run."
     },
     "list": {
       "newCase": "New Case",
@@ -38,16 +46,25 @@
       "stepsRequired": "At least one step with an action is required.",
       "saveFailed": "Failed to save.",
       "stepImage": "Reference image",
-      "imageUploadFailed": "Failed to upload the image."
+      "imageUploadFailed": "Failed to upload the image.",
+      "testDataPlaceholder": "Accounts, input values, etc. (optional)"
     },
     "filter": {
-      "searchPlaceholder": "Search title, precondition, steps",
+      "searchPlaceholder": "Search title, TC ID, screen ID, steps",
       "allOrigins": "All origins",
       "originManual": "Written manually",
       "originFlow": "Generated from flow",
       "staleOnly": "Flow changed only",
       "reset": "Clear filters",
       "noMatch": "No test cases match the current filters."
+    },
+    "fields": {
+      "code": "TC ID",
+      "screenId": "Screen ID",
+      "requirementId": "Requirement ID",
+      "categoryMid": "Subcategory",
+      "categorySub": "Detail",
+      "testData": "Test data"
     }
   }
 }

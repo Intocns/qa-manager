@@ -1,15 +1,16 @@
 import type {
   FlowGraph,
-  TestPlatform,
   TestCase,
   TestCaseCreateRequest,
   TestCaseUpdateRequest,
   TestFlow,
   TestFlowSummary,
+  TestPlatform,
   TestRun,
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
+  TestRunSuite,
   TestSuite,
 } from '~/types/api'
 
@@ -21,7 +22,9 @@ export function useTesting() {
     listSuites: (projectId: number) => api<TestSuite[]>(`/api/projects/${projectId}/test-suites`),
     createSuite: (projectId: number, name: string) =>
       api<TestSuite>(`/api/projects/${projectId}/test-suites`, { method: 'POST', body: { name } }),
-    updateSuite: (id: number, body: { name?: string; sortOrder?: number }) =>
+    /** 양식 문자열 필드는 빈 문자열이면 지운다 */
+    updateSuite: (id: number, body: Partial<Pick<TestSuite, 'name' | 'sortOrder' | 'code' | 'category' | 'categoryMid'
+      | 'screenId' | 'requirementId' | 'expectedResult' | 'platforms'>>) =>
       api<TestSuite>(`/api/test-suites/${id}`, { method: 'PATCH', body }),
     removeSuite: (id: number) => api(`/api/test-suites/${id}`, { method: 'DELETE' }),
 
@@ -55,5 +58,9 @@ export function useTesting() {
     removeRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),
     updateRunCase: (id: number, body: { result?: TestRunCaseResult; note?: string; qaItemId?: number }) =>
       api<TestRunCase>(`/api/test-run-cases/${id}`, { method: 'PATCH', body }),
+    /** 회차별 시나리오 정보 전체 교체 (null 은 비움) */
+    updateRunSuite: (id: number, body: Pick<TestRunSuite, 'ownerMainId' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'
+      | 'note' | 'startedAt' | 'completedAt' | 'reviewedAt'>) =>
+      api<TestRunSuite>(`/api/test-run-suites/${id}`, { method: 'PUT', body }),
   }
 }

@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import AppSelect from '~/components/base/AppSelect.vue'
+import type { Member, TestRunCase, TestRunSuite, TestRunSuiteResult, TestRunSuiteStatus } from '~/types/api'
+import { runMetrics } from '~/utils/testRunMetrics'
+
+/** 회차(런)별 시나리오 수행 정보 — 담당자·확인자·상태·결과·날짜와 소속 TC 집계. */
+const props = defineProps<{ suite: TestRunSuite; cases: TestRunCase[]; members: Member[]; readonly: boolean }>()
+const emit = defineEmits<{ saved: [suite: TestRunSuite] }>()
+
+const testing = useTesting()
+const { t } = useI18n()
+
+const STATUSES: TestRunSuiteStatus[] = ['NOT_STARTED', 'IN_PROGRESS', 'RETEST', 'DONE']
+const RESULTS: TestRunSuiteResult[] = ['PENDING', 'PASS', 'FAIL', 'BLOCKED', 'NT']
+const statusOptions = computed(() => STATUSES.map((s) => ({ value: s, label: t(`testrun.suite.status.${s}`) })))
+const resultOptions = computed(() => RESULTS.map((r) => ({ value: r, label: t(`testrun.suite.result.${r}`) })))
+const memberOptions = computed(() => [
+  { value: null as number | null, label: t('testrun.suite.unassigned') },
+  ...props.members.map((m) => ({ value: m.id as number | null, label: m.name })),
+])
+
+const form = reactive({
+  ownerMainId: null as number | null,
+  ownerSubId: null as number | null,
+  reviewerId: null as number | null,
+  status: 'NOT_STARTED' as TestRunSuiteStatus,
+  result: 'PENDING' as TestRunSuiteResult,
+  note: '',
+  startedAt: '',
+  completedAt: '',
+  reviewedAt: '',
+})
+watch(() => props.suite, (s) => {
+  Object.assign(form, {
+    ownerMainId: s.ownerMainId, ownerSubId: s.ownerSubId, reviewerId: s.reviewerId,
+    status: s.status, result: s.result, note: s.note ?? '',
+    startedAt: s.startedAt ?? '', completedAt: s.completedAt ?? '', reviewedAt: s.reviewedAt ?? '',
+  })
+}, { immediate: true })
+
+const metrics = computed(() => runMetrics(props.cases))
+
+const saving = ref(false)
+const error = ref<string | null>(null)
+async function save() {
+  saving.value = true
+  error.value = null
+  try {
+    const saved = await testing.updateRunSuite(props.suite.id, {
+      ...form,
+      note: form.note.trim() || null,
+      startedAt: form.startedAt || null,
+      completedAt: form.completedAt || null,
+      reviewedAt: form.reviewedAt || null,
+    })
+    emit('saved', saved)
+  } catch (e: any) {
+    error.value = e?.data?.message ?? t('testrun.detail.saveFailed')
+  } finally {
+    saving.value = false
+  }
+}
+
+const labelCls = 'block text-xs font-medium text-slate-500 dark:text-slate-400'
+const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+</script>
+
+<template>
+  <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <p v-if="suite.category" class="text-xs text-slate-400 dark:text-slate-500">{{ suite.category }}</p>
+    <h2 class="text-base font-semibold text-slate-800 dark:text-slate-100">
+      <span v-if="suite.code" class="mr-1.5 text-sm font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>{{ suite.name }}
+    </h2>
+
+    <!-- 소속 TC 집계 (플랫폼 결과를 TC 단위로 합친 값) -->
+    <dl class="mt-4 grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+      <div v-for="m in [
+        { k: 'total', v: metrics.total },
+        { k: 'pass', v: metrics.pass },
+        { k: 'fail', v: metrics.fail },
+        { k: 'blocked', v: metrics.blocked },
+        { k: 'other', v: metrics.other },
+        { k: 'tcRate', v: `${metrics.tcRate}%` },
+      ]" :key="m.k" class="rounded-lg bg-slate-50 px-2 py-2 dark:bg-slate-800/50">
+        <dt class="text-2xs text-slate-400 dark:text-slate-500">{{ $t(`testrun.suite.metric.${m.k}`) }}</dt>
+        <dd class="mt-0.5 text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{{ m.v }}</dd>
+      </div>
+    </dl>
+
+    <form class="mt-5 space-y-3" @submit.prevent="save">
+      <fieldset :disabled="readonly" class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label v-for="k in (['ownerMainId', 'ownerSubId', 'reviewerId'] as const)" :key="k" class="block">
+            <span :class="labelCls">{{ $t(`testrun.suite.${k}`) }}</span>
+            <AppSelect v-model="form[k]" class="mt-1" size="md" :options="memberOptions" />
+          </label>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label class="block">
+            <span :class="labelCls">{{ $t('testrun.suite.statusLabel') }}</span>
+            <AppSelect v-model="form.status" class="mt-1" size="md" :options="statusOptions" />
+          </label>
+          <label class="block">
+            <span :class="labelCls">{{ $t('testrun.suite.resultLabel') }}</span>
+            <AppSelect v-model="form.result" class="mt-1" size="md" :options="resultOptions" />
+          </label>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label v-for="k in (['startedAt', 'completedAt', 'reviewedAt'] as const)" :key="k" class="block">
+            <span :class="labelCls">{{ $t(`testrun.suite.${k}`) }}</span>
+            <input v-model="form[k]" type="date" :class="inputCls" />
+          </label>
+        </div>
+        <label class="block">
+          <span :class="labelCls">{{ $t('testrun.suite.noteLabel') }}</span>
+          <textarea v-model="form.note" rows="3" maxlength="2000" :placeholder="$t('testrun.suite.notePlaceholder')" :class="inputCls" />
+        </label>
+      </fieldset>
+      <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</p>
+      <div v-if="!readonly" class="flex justify-end">
+        <button
+          type="submit"
+          :disabled="saving"
+          class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+        >{{ saving ? $t('common.state.saving') : $t('common.actions.save') }}</button>
+      </div>
+    </form>
+  </div>
+</template>

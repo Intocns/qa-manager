@@ -3,6 +3,8 @@ import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, Cir
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
+import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
+import { runMetrics } from '~/utils/testRunMetrics'
 import type {
   Member,
   Project,
@@ -11,6 +13,7 @@ import type {
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
+  TestRunSuite,
 } from '~/types/api'
 
 const route = useRoute()
@@ -30,11 +33,33 @@ const error = ref<string | null>(null)
 /** 결과/메모 저장 등 개별 액션 실패 메시지 */
 const actionError = ref<string | null>(null)
 
-const cases = computed(() =>
-  detail.value ? [...detail.value.cases].sort((a, b) => a.sortOrder - b.sortOrder) : [],
-)
+/* ─── 회차별 시나리오 (런 × 스위트) ─── */
+const runSuites = computed(() => [...(detail.value?.suites ?? [])].sort((a, b) => a.sortOrder - b.sortOrder))
+const suiteOrder = computed(() => new Map(runSuites.value.map((s, i) => [s.id, i])))
+/** 시나리오가 있으면 시나리오 순서 → 케이스 순서. 시나리오 없는 케이스는 맨 뒤. */
+const cases = computed(() => {
+  if (!detail.value) return []
+  const rank = (c: TestRunCase) => (c.runSuiteId != null ? suiteOrder.value.get(c.runSuiteId) ?? 1e9 : 1e9)
+  return [...detail.value.cases].sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder)
+})
 const selectedId = ref<number | null>(null)
 const selectedCase = computed(() => cases.value.find((c) => c.id === selectedId.value) ?? null)
+/** 시나리오 헤더를 누르면 가운데에 시나리오 패널. 케이스를 고르면 해제된다. */
+const selectedSuiteId = ref<number | null>(null)
+const selectedSuite = computed(() => runSuites.value.find((s) => s.id === selectedSuiteId.value) ?? null)
+watch(selectedId, (id) => { if (id != null) selectedSuiteId.value = null })
+function selectSuite(id: number) {
+  selectedSuiteId.value = id
+  selectedId.value = null
+}
+function applySuite(next: TestRunSuite) {
+  if (!detail.value) return
+  detail.value = { ...detail.value, suites: (detail.value.suites ?? []).map((s) => (s.id === next.id ? next : s)) }
+}
+
+/** 테스터·담당자 이름 표시용 */
+const members = ref<Member[]>([])
+const memberName = (id: number | null | undefined) => members.value.find((m) => m.id === id)?.name ?? null
 
 /** 스텝 참고 이미지 확대 보기 */
 const stepLightboxSrc = ref<string | null>(null)
@@ -71,6 +96,19 @@ const stats = computed(() => {
     na: count('NA'),
   }
 })
+/** TC 단위(플랫폼 결과를 합친) 지표 — 통합테스트 양식과 같은 정의 */
+const metrics = computed(() => runMetrics(cases.value))
+/** 좌측 목록 그룹: 시나리오별. 시나리오가 없는 런은 그룹 하나(헤더 없음). */
+const caseGroups = computed(() => {
+  const groups: { suite: TestRunSuite | null; cases: TestRunCase[] }[] = []
+  for (const c of visibleCases.value) {
+    const suite = c.runSuiteId != null ? runSuites.value.find((s) => s.id === c.runSuiteId) ?? null : null
+    const last = groups[groups.length - 1]
+    if (last && last.suite?.id === suite?.id) last.cases.push(c)
+    else groups.push({ suite, cases: [c] })
+  }
+  return groups
+})
 const percent = computed(() =>
   stats.value.total > 0 ? Math.round((stats.value.executed / stats.value.total) * 100) : 0,
 )
@@ -84,6 +122,8 @@ async function load() {
     detail.value = d
     const sorted = [...d.cases].sort((a, b) => a.sortOrder - b.sortOrder)
     selectedId.value = sorted[0]?.id ?? null
+    selectedSuiteId.value = null
+    membersApi.list().then((ms) => { members.value = ms }).catch(() => {})
     // 업데이트 정보(버전·제목/뒤로가기 경로)는 실패해도 페이지는 동작한다
     try {
       update.value = await updatesApi.get(d.run.updateId)
@@ -301,6 +341,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.statExecuted') }} <b class="tabular-nums">{{ stats.executed }}</b></span>
             <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">{{ $t('testrun.result.pass') }} {{ stats.pass }}</span>
             <span class="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">{{ $t('testrun.result.fail') }} {{ stats.fail }}</span>
+            <!-- TC 단위 지표 (플랫폼 결과를 합쳐 계산) -->
+            <span
+              v-for="k in (['tcRate', 'coverage', 'defectRate', 'issueRate'] as const)"
+              :key="k"
+              :title="$t(`testrun.metric.${k}Hint`)"
+              class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+            >{{ $t(`testrun.metric.${k}`) }} <b class="tabular-nums text-slate-700 dark:text-slate-200">{{ metrics[k] }}%</b></span>
             <button
               type="button"
               :disabled="closing"
@@ -355,7 +402,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
             </div>
             <ul v-if="visibleCases.length > 0" class="max-h-[calc(100vh-16rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
-              <li v-for="c in visibleCases" :key="c.id">
+              <template v-for="g in caseGroups" :key="g.suite?.id ?? 'none'">
+              <!-- 시나리오 헤더: 누르면 회차별 시나리오 정보 -->
+              <li v-if="g.suite">
+                <button
+                  type="button"
+                  :class="[
+                    'flex w-full items-center gap-2 bg-slate-50 px-4 py-2 text-left text-xs dark:bg-slate-800/50',
+                    g.suite.id === selectedSuiteId ? 'ring-1 ring-inset ring-emerald-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800',
+                  ]"
+                  @click="selectSuite(g.suite.id)"
+                >
+                  <span class="min-w-0 flex-1 truncate font-semibold text-slate-600 dark:text-slate-300">
+                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
+                  </span>
+                  <span class="shrink-0 text-2xs text-slate-400 dark:text-slate-500">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
+                </button>
+              </li>
+              <li v-else-if="runSuites.length > 0" class="bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-400 dark:bg-slate-800/50 dark:text-slate-500">
+                {{ $t('testcase.suite.unsorted') }}
+              </li>
+              <li v-for="c in g.cases" :key="c.id">
                 <button
                   type="button"
                   :class="[
@@ -377,6 +444,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   >{{ PLATFORM_LABELS[c.platform] ?? c.platform }}</span>
                 </button>
               </li>
+              </template>
             </ul>
             <div v-else class="px-4 py-8 text-center text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.emptyCases') }}</div>
           </div>
@@ -384,7 +452,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- 중앙: 선택 케이스 카드 -->
         <div class="min-w-0 flex-1">
-          <div v-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <TestRunSuitePanel
+            v-if="selectedSuite"
+            :suite="selectedSuite"
+            :cases="cases.filter((c) => c.runSuiteId === selectedSuite!.id)"
+            :members="members"
+            :readonly="isClosed"
+            @saved="applySuite"
+          />
+          <div v-else-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
               <span
@@ -401,6 +477,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </NuxtLink>
             </div>
 
+            <!-- 통합테스트 양식 정보 (런 생성 시점 스냅샷) -->
+            <dl
+              v-if="selectedCase.code || selectedCase.categoryMid || selectedCase.categorySub || selectedCase.screenId || selectedCase.requirementId || selectedCase.executedBy"
+              class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"
+            >
+              <div v-for="f in [
+                { k: 'code', v: selectedCase.code },
+                { k: 'categoryMid', v: [selectedCase.categoryMid, selectedCase.categorySub].filter(Boolean).join(' › ') },
+                { k: 'screenId', v: selectedCase.screenId },
+                { k: 'requirementId', v: selectedCase.requirementId },
+              ].filter((x) => x.v)" :key="f.k" class="flex gap-1">
+                <dt class="text-slate-400 dark:text-slate-500">{{ $t(`testcase.fields.${f.k}`) }}</dt>
+                <dd class="text-slate-600 dark:text-slate-300">{{ f.v }}</dd>
+              </div>
+              <div v-if="selectedCase.executedBy" class="flex gap-1">
+                <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.tester') }}</dt>
+                <dd class="text-slate-600 dark:text-slate-300">{{ memberName(selectedCase.executedBy) ?? '—' }}</dd>
+              </div>
+            </dl>
+
             <!-- 종료된 런 안내 -->
             <div v-if="isClosed" class="mt-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
               <Lock class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.detail.closedNotice') }}
@@ -410,6 +506,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div v-if="selectedCase.precondition" class="mt-4">
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.precondition') }}</span>
               <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ selectedCase.precondition }}</p>
+            </div>
+
+            <!-- 테스트 데이터 -->
+            <div v-if="selectedCase.testData" class="mt-4">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.fields.testData') }}</span>
+              <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ selectedCase.testData }}</p>
             </div>
 
             <!-- 스텝 테이블 -->

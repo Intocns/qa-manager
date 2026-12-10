@@ -61,13 +61,58 @@
       "note": "Note",
       "notePlaceholder": "Write notes while executing. Saved when the field loses focus.",
       "viewQa": "View QA #{id}",
-      "createQa": "Create QA Item"
+      "createQa": "Create QA Item",
+      "tester": "Tester"
     },
     "qa": {
       "noteLabel": "Note"
     },
     "platform": {
       "common": "Common"
+    },
+    "metric": {
+      "tcRate": "TC rate",
+      "coverage": "Coverage",
+      "defectRate": "Defect",
+      "issueRate": "Issue",
+      "tcRateHint": "(Pass + Fail) ÷ all TCs",
+      "coverageHint": "(Pass + Fail + NT + NA + Block) ÷ all TCs",
+      "defectRateHint": "Fail ÷ all TCs",
+      "issueRateHint": "Fail ÷ (Pass + Fail)"
+    },
+    "suite": {
+      "ownerMainId": "Owner",
+      "ownerSubId": "Backup owner",
+      "reviewerId": "Reviewer",
+      "unassigned": "Unassigned",
+      "statusLabel": "Status",
+      "resultLabel": "Scenario result",
+      "startedAt": "Started",
+      "completedAt": "Completed",
+      "reviewedAt": "Reviewed",
+      "noteLabel": "Notes (defect summary)",
+      "notePlaceholder": "The reviewer sums up once all linked TCs are done.",
+      "status": {
+        "NOT_STARTED": "Not started",
+        "IN_PROGRESS": "In progress",
+        "RETEST": "Retest",
+        "DONE": "Done"
+      },
+      "result": {
+        "PENDING": "Not run",
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "BLOCKED": "Block",
+        "NT": "NT"
+      },
+      "metric": {
+        "total": "TCs",
+        "pass": "Pass",
+        "fail": "Fail",
+        "blocked": "Block",
+        "other": "Skip·NT·NA",
+        "tcRate": "TC rate"
+      }
     }
   }
 }

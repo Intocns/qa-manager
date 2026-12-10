@@ -24,19 +24,28 @@ const suiteOptions = computed<SelectOption<number | null>[]>(() => [
   ...props.suites.map((s) => ({ value: s.id, label: s.name })),
 ])
 
+/** 통합테스트 양식 필드 — 모두 선택. 수정 시 빈 문자열은 서버에서 지움으로 처리된다. */
+const DETAIL_KEYS = ['code', 'categoryMid', 'categorySub', 'screenId', 'requirementId', 'testData'] as const
+type DetailKey = typeof DETAIL_KEYS[number]
+
 const form = reactive<{
   title: string
   suiteId: number | null
   priority: TestCasePriority
   precondition: string
   steps: TestStep[]
-}>({
+} & Record<DetailKey, string>>({
   title: '',
   suiteId: null,
   priority: 'P1',
   precondition: '',
   steps: [{ action: '', expected: '' }],
+  code: '', categoryMid: '', categorySub: '', screenId: '', requirementId: '', testData: '',
 })
+
+function details(): Record<DetailKey, string> {
+  return Object.fromEntries(DETAIL_KEYS.map((k) => [k, form[k].trim()])) as Record<DetailKey, string>
+}
 
 const submitting = ref(false)
 const error = ref<string | null>(null)
@@ -50,6 +59,7 @@ watch(() => props.open, (v) => {
     form.suiteId = props.testCase.suiteId
     form.priority = props.testCase.priority
     form.precondition = props.testCase.precondition ?? ''
+    for (const k of DETAIL_KEYS) form[k] = props.testCase[k] ?? ''
     form.steps = props.testCase.steps.length > 0
       ? props.testCase.steps.map((s) => ({ action: s.action, expected: s.expected, image: s.image ?? null }))
       : [{ action: '', expected: '' }]
@@ -58,6 +68,7 @@ watch(() => props.open, (v) => {
     form.suiteId = props.defaultSuiteId ?? null
     form.priority = 'P1'
     form.precondition = ''
+    for (const k of DETAIL_KEYS) form[k] = ''
     form.steps = [{ action: '', expected: '' }]
   }
 })
@@ -136,6 +147,7 @@ async function onSubmit() {
         precondition: form.precondition.trim(),
         steps,
         priority: form.priority,
+        ...details(),
       })
     } else {
       saved = await testing.createCase(props.projectId, {
@@ -144,6 +156,7 @@ async function onSubmit() {
         precondition: form.precondition.trim() || null,
         steps,
         priority: form.priority,
+        ...details(),
       })
     }
     emit('saved', saved)
@@ -164,6 +177,18 @@ async function onSubmit() {
     @close="emit('close')"
   >
     <form id="test-case-form" class="space-y-4" @submit.prevent="onSubmit">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label v-for="k in (['code', 'screenId', 'requirementId'] as const)" :key="k" class="block">
+          <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t(`testcase.fields.${k}`) }}</span>
+          <input
+            v-model="form[k]"
+            type="text"
+            :maxlength="k === 'code' ? 50 : 100"
+            class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+          />
+        </label>
+      </div>
+
       <label class="block">
         <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testcase.modal.titleLabel') }}</span>
         <input
@@ -184,6 +209,15 @@ async function onSubmit() {
           <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testcase.modal.priorityLabel') }}</span>
           <AppSelect v-model="form.priority" class="mt-1" size="md" :options="priorityOptions" />
         </label>
+        <label v-for="k in (['categoryMid', 'categorySub'] as const)" :key="k" class="block">
+          <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t(`testcase.fields.${k}`) }}</span>
+          <input
+            v-model="form[k]"
+            type="text"
+            maxlength="100"
+            class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+          />
+        </label>
       </div>
 
       <label class="block">
@@ -193,6 +227,17 @@ async function onSubmit() {
           rows="2"
           maxlength="2000"
           :placeholder="$t('testcase.modal.preconditionPlaceholder')"
+          class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+        />
+      </label>
+
+      <label class="block">
+        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testcase.fields.testData') }}</span>
+        <textarea
+          v-model="form.testData"
+          rows="2"
+          maxlength="2000"
+          :placeholder="$t('testcase.modal.testDataPlaceholder')"
           class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
         />
       </label>

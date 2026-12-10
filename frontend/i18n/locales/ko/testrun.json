@@ -61,13 +61,58 @@
       "note": "메모",
       "notePlaceholder": "실행 중 발견한 내용을 메모하세요. 입력창을 벗어나면 저장됩니다.",
       "viewQa": "QA #{id} 보기",
-      "createQa": "QA 항목 생성"
+      "createQa": "QA 항목 생성",
+      "tester": "테스터"
     },
     "qa": {
       "noteLabel": "메모"
     },
     "platform": {
       "common": "공통"
+    },
+    "metric": {
+      "tcRate": "수행률",
+      "coverage": "Coverage",
+      "defectRate": "Defect",
+      "issueRate": "Issue",
+      "tcRateHint": "(Pass + Fail) ÷ 전체 TC",
+      "coverageHint": "(Pass + Fail + NT + NA + Block) ÷ 전체 TC",
+      "defectRateHint": "Fail ÷ 전체 TC",
+      "issueRateHint": "Fail ÷ (Pass + Fail)"
+    },
+    "suite": {
+      "ownerMainId": "담당자(정)",
+      "ownerSubId": "담당자(부)",
+      "reviewerId": "확인자",
+      "unassigned": "지정 안 함",
+      "statusLabel": "상태",
+      "resultLabel": "시나리오 결과",
+      "startedAt": "테스트 수행일",
+      "completedAt": "테스트 완료일",
+      "reviewedAt": "확인일",
+      "noteLabel": "비고 (결함별 요약)",
+      "notePlaceholder": "연결 TC가 모두 끝난 뒤 확인자가 결과와 함께 정리합니다.",
+      "status": {
+        "NOT_STARTED": "시작 전",
+        "IN_PROGRESS": "진행 중",
+        "RETEST": "재테스트",
+        "DONE": "완료"
+      },
+      "result": {
+        "PENDING": "미수행",
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "BLOCKED": "Block",
+        "NT": "NT"
+      },
+      "metric": {
+        "total": "TC",
+        "pass": "Pass",
+        "fail": "Fail",
+        "blocked": "Block",
+        "other": "Skip·NT·NA",
+        "tcRate": "수행률"
+      }
     }
   }
 }

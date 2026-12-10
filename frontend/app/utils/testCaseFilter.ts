@@ -67,7 +67,8 @@ export function applyTestCaseFilter(cases: TestCase[], f: TestCaseFilter): TestC
     if (f.origin !== 'all' && c.origin !== f.origin) return false
     if (f.staleOnly && !c.flowStale) return false
     if (s) {
-      const hay = [c.title, c.precondition ?? '', ...c.steps.flatMap((st) => [st.action, st.expected])]
+      const hay = [c.code ?? '', c.title, c.screenId ?? '', c.requirementId ?? '', c.categoryMid ?? '', c.categorySub ?? '',
+        c.precondition ?? '', c.testData ?? '', ...c.steps.flatMap((st) => [st.action, st.expected])]
         .join('\n')
         .toLowerCase()
       if (!hay.includes(s)) return false

@@ -3,6 +3,7 @@ import { ClipboardList, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseEditModal from '~/components/feature/testing/TestCaseEditModal.vue'
+import TestSuiteEditModal from '~/components/feature/testing/TestSuiteEditModal.vue'
 import { formatDate } from '~/utils/format'
 import AppSelect from '~/components/base/AppSelect.vue'
 import SortableTh from '~/components/base/SortableTh.vue'
@@ -104,6 +105,15 @@ function openFromQuery() {
 }
 
 const sortedSuites = computed(() => [...suites.value].sort((a, b) => a.sortOrder - b.sortOrder))
+/** 대분류별로 묶은 스위트. 대분류가 하나도 없으면 그룹 하나(제목 없음)로 그대로 보인다. */
+const suiteGroups = computed(() => {
+  const groups = new Map<string, TestSuite[]>()
+  for (const s of sortedSuites.value) {
+    const key = s.category ?? ''
+    groups.set(key, [...(groups.get(key) ?? []), s])
+  }
+  return [...groups.entries()].map(([category, list]) => ({ category, list }))
+})
 
 /** 스위트 선택을 뺀 조건에 맞는 케이스 — 사이드바 건수의 기준 (어느 스위트에 결과가 있는지 보이도록) */
 const matched = computed(() => applyTestCaseFilter(cases.value, filter.value))
@@ -145,31 +155,12 @@ async function submitNewSuite() {
   }
 }
 
-/* ── 스위트 이름 변경 (인라인 입력) ── */
-const renamingId = ref<number | null>(null)
-const renameName = ref('')
+/* ── 스위트(시나리오) 정보 수정 ── */
+const editingSuite = ref<TestSuite | null>(null)
 
-function startRename(s: TestSuite) {
-  renamingId.value = s.id
-  renameName.value = s.name
-}
-
-async function submitRename() {
-  const id = renamingId.value
-  const name = renameName.value.trim()
-  if (id == null) return
-  if (name === '' || suiteBusy.value) { renamingId.value = null; return }
-  suiteBusy.value = true
-  try {
-    const updated = await testing.updateSuite(id, { name })
-    const i = suites.value.findIndex((s) => s.id === id)
-    if (i >= 0) suites.value[i] = updated
-    renamingId.value = null
-  } catch (e) {
-    console.error('updateSuite failed', e)
-  } finally {
-    suiteBusy.value = false
-  }
+function onSuiteSaved(updated: TestSuite) {
+  const i = suites.value.findIndex((s) => s.id === updated.id)
+  if (i >= 0) suites.value[i] = updated
 }
 
 /* ── 스위트 삭제 ── */
@@ -266,21 +257,10 @@ function onSaved(saved: TestCase) {
           <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ unsortedCount }}</span>
         </button>
 
-        <div v-for="s in sortedSuites" :key="s.id">
-          <!-- 이름 변경 인라인 입력 -->
-          <input
-            v-if="renamingId === s.id"
-            :ref="focusOnMount"
-            v-model="renameName"
-            type="text"
-            maxlength="100"
-            class="w-full rounded-md border border-emerald-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-emerald-500/50 dark:bg-slate-900 dark:text-slate-100"
-            @keydown.enter.prevent="submitRename"
-            @keydown.esc="renamingId = null"
-            @blur="renamingId = null"
-          />
+        <template v-for="g in suiteGroups" :key="g.category">
+        <p v-if="g.category" class="px-2.5 pb-1 pt-3 text-2xs font-semibold text-slate-400 dark:text-slate-500">{{ g.category }}</p>
+        <div v-for="s in g.list" :key="s.id">
           <div
-            v-else
             :class="[
               'group flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm',
               selected === s.id
@@ -289,14 +269,16 @@ function onSaved(saved: TestCase) {
             ]"
             @click="selectSuite(s.id)"
           >
-            <span class="min-w-0 flex-1 truncate">{{ s.name }}</span>
+            <span class="min-w-0 flex-1 truncate" :title="s.code ? `${s.code} ${s.name}` : s.name">
+              <span v-if="s.code" class="mr-1 text-2xs tabular-nums text-slate-400 dark:text-slate-500">{{ s.code }}</span>{{ s.name }}
+            </span>
             <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 group-hover:hidden dark:bg-slate-800 dark:text-slate-400">{{ suiteCount(s.id) }}</span>
             <span class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
               <button
                 type="button"
-                :title="$t('testcase.suite.rename')"
+                :title="$t('testcase.suite.edit')"
                 class="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-emerald-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
-                @click.stop="startRename(s)"
+                @click.stop="editingSuite = s"
               >
                 <Pencil class="h-3.5 w-3.5" />
               </button>
@@ -311,6 +293,7 @@ function onSaved(saved: TestCase) {
             </span>
           </div>
         </div>
+        </template>
       </nav>
 
       <!-- 스위트 추가 -->
@@ -421,6 +404,7 @@ function onSaved(saved: TestCase) {
             >
               <td class="px-5 py-4">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <span v-if="c.code" class="whitespace-nowrap text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ c.code }}</span>
                   <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100">{{ c.title }}</p>
                   <span
                     v-if="c.origin === 'FLOW'"
@@ -431,6 +415,9 @@ function onSaved(saved: TestCase) {
                     class="whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
                   >{{ $t('testcase.list.flowStaleBadge') }}</span>
                 </div>
+                <p v-if="c.categoryMid || c.categorySub || c.screenId" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">
+                  {{ [[c.categoryMid, c.categorySub].filter(Boolean).join(' › '), c.screenId].filter(Boolean).join(' · ') }}
+                </p>
               </td>
               <td class="whitespace-nowrap px-5 py-4 text-sm tabular-nums text-slate-500 dark:text-slate-400">{{ c.steps.length }}</td>
               <td class="whitespace-nowrap px-5 py-4"><PriorityBadge :priority="c.priority" /></td>
@@ -486,6 +473,7 @@ function onSaved(saved: TestCase) {
     </div>
 
     <!-- 케이스 생성/편집 모달 -->
+    <TestSuiteEditModal :open="editingSuite != null" :suite="editingSuite" @close="editingSuite = null" @saved="onSuiteSaved" />
     <TestCaseEditModal
       :open="modalOpen"
       :mode="modalMode"

@@ -4,15 +4,23 @@
       "unsorted": "미분류",
       "add": "스위트 추가",
       "namePlaceholder": "스위트 이름 입력 후 Enter",
-      "rename": "이름 변경",
       "deleteTitle": "스위트를 삭제하시겠습니까?",
-      "deleteMessage": "소속 케이스는 미분류로 이동합니다. 계속하시겠습니까?"
+      "deleteMessage": "소속 케이스는 미분류로 이동합니다. 계속하시겠습니까?",
+      "edit": "시나리오 정보 수정",
+      "editTitle": "스위트(시나리오) 정보",
+      "nameLabel": "시나리오 제목",
+      "codeLabel": "시나리오 ID",
+      "codePlaceholder": "예: 스캔-진입-001",
+      "categoryLabel": "대분류",
+      "expectedResultLabel": "예상결과",
+      "platformsLabel": "기본 수행 OS",
+      "platformsHint": "테스트 런을 만들 때 이 OS가 기본으로 체크됩니다."
     },
     "list": {
       "newCase": "새 케이스",
       "colTitle": "제목",
       "colSteps": "스텝 수",
-      "colPriority": "우선순위",
+      "colPriority": "중요도",
       "colUpdatedAt": "수정일",
       "colActions": "관리",
       "flowBadge": "플로우",
@@ -26,7 +34,7 @@
       "editTitle": "테스트 케이스 수정",
       "titleLabel": "제목",
       "suiteLabel": "스위트",
-      "priorityLabel": "우선순위",
+      "priorityLabel": "중요도",
       "preconditionLabel": "사전 조건",
       "preconditionPlaceholder": "테스트 전에 준비되어야 하는 상태 (선택)",
       "stepsLabel": "스텝",
@@ -38,16 +46,25 @@
       "stepsRequired": "행동이 입력된 스텝이 1개 이상 필요합니다.",
       "saveFailed": "저장에 실패했습니다.",
       "stepImage": "참고 이미지",
-      "imageUploadFailed": "이미지 업로드에 실패했습니다."
+      "imageUploadFailed": "이미지 업로드에 실패했습니다.",
+      "testDataPlaceholder": "테스트에 쓸 계정·입력값 등 (선택)"
     },
     "filter": {
-      "searchPlaceholder": "제목, 사전 조건, 스텝 검색",
+      "searchPlaceholder": "제목, TC ID, 화면 ID, 스텝 검색",
       "allOrigins": "모든 작성 방식",
       "originManual": "직접 작성",
       "originFlow": "플로우에서 생성",
       "staleOnly": "플로우 변경된 것만",
       "reset": "필터 초기화",
       "noMatch": "조건에 맞는 테스트 케이스가 없습니다."
+    },
+    "fields": {
+      "code": "TC ID",
+      "screenId": "화면 ID",
+      "requirementId": "요구사항 ID",
+      "categoryMid": "중분류",
+      "categorySub": "소분류",
+      "testData": "테스트 데이터"
     }
   }
 }

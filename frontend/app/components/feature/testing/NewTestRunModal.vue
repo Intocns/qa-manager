@@ -61,6 +61,8 @@ watch(() => props.open, async (v) => {
     cases.value = c
     // 기본값: 전체 선택 (런은 보통 전체 케이스 실행이 출발점)
     selected.value = new Set(c.map((x) => x.id))
+    // 시나리오(스위트)에 지정한 기본 수행 OS를 합쳐 미리 체크한다
+    selectedPlatforms.value = new Set(s.flatMap((x) => x.platforms ?? []))
   } catch (e: any) {
     error.value = e?.data?.message ?? t('testrun.modal.loadFailed')
   } finally {
