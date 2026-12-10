@@ -3,11 +3,14 @@ import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, Cir
 import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import StatusBadge from '~/components/base/StatusBadge.vue'
+import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import { runMetrics } from '~/utils/testRunMetrics'
 import type {
+  QaHistoryEntry,
   Member,
   Project,
   ProjectUpdate,
@@ -27,6 +30,7 @@ const { t } = useI18n()
 const runId = computed(() => Number(route.params.id))
 
 const testingApi = useTesting()
+const qaApi = useQa()
 const updatesApi = useUpdates()
 const projectsApi = useProjects()
 const membersApi = useMembers()
@@ -247,6 +251,27 @@ async function toggleClosed() {
     closing.value = false
   }
 }
+
+/* ─── 연결 QA 의 현재 상태·변경 내역 (실행 항목에 QA 가 붙어 있을 때) ─── */
+const linkedQa = ref<QaItem | null>(null)
+const linkedQaHistory = ref<QaHistoryEntry[]>([])
+const linkedQaLoading = ref(false)
+watch(() => selectedCase.value?.qaItemId ?? null, async (qaId) => {
+  linkedQa.value = null
+  linkedQaHistory.value = []
+  if (qaId == null) return
+  linkedQaLoading.value = true
+  try {
+    const [qa, history] = await Promise.all([qaApi.get(qaId), qaApi.history(qaId)])
+    if (selectedCase.value?.qaItemId !== qaId) return // 그사이 다른 항목을 골랐으면 버린다
+    linkedQa.value = qa
+    linkedQaHistory.value = history
+  } catch {
+    // QA 가 지워졌거나 권한이 없으면 링크만 남긴다
+  } finally {
+    linkedQaLoading.value = false
+  }
+}, { immediate: true })
 
 /* ─── 런 복제 (결과까지 그대로) ─── */
 const duplicateOpen = ref(false)
@@ -684,6 +709,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 @blur="saveNote"
               />
             </label>
+
+            <!-- 연결 QA 변경 내역 -->
+            <section v-if="selectedCase.qaItemId" class="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <h3 class="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                {{ $t('testrun.detail.qaHistory') }}
+                <template v-if="linkedQa">
+                  <NuxtLink :to="`/qa/${linkedQa.id}`" class="min-w-0 truncate font-normal text-slate-600 hover:underline dark:text-slate-300">
+                    #{{ linkedQa.id }} {{ linkedQa.title }}
+                  </NuxtLink>
+                  <StatusBadge :status="linkedQa.status" />
+                </template>
+              </h3>
+              <p v-if="linkedQaLoading" class="mt-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('common.state.loading') }}</p>
+              <div v-else-if="linkedQaHistory.length > 0" class="mt-3 space-y-2">
+                <QAHistoryRow v-for="h in linkedQaHistory" :key="h.id" :entry="h" readonly />
+              </div>
+              <p v-else class="mt-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.qaHistoryEmpty') }}</p>
+            </section>
           </div>
           <div v-else class="rounded-xl border border-dashed border-slate-200 px-4 py-16 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
             {{ $t('testrun.detail.selectCase') }}

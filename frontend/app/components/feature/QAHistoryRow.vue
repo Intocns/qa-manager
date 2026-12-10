@@ -8,6 +8,8 @@ defineProps<{
   entry: QaHistoryEntry
   /** 되돌리기 요청 중인 이력 id. 그동안 버튼을 막는다. */
   revertingId?: number | null
+  /** 읽기 전용(다른 화면에 붙일 때) — 되돌리기 버튼을 숨긴다 */
+  readonly?: boolean
 }>()
 defineEmits<{ revert: [entry: QaHistoryEntry] }>()
 
@@ -84,7 +86,7 @@ function displayValue(field: string, value: string | null | undefined): string {
         :title="timeAgo(entry.revertedAt)"
       >{{ $t('qa.history.reverted') }}</span>
       <button
-        v-else-if="entry.canRevert"
+        v-else-if="entry.canRevert && !readonly"
         type="button"
         :disabled="revertingId != null"
         class="ml-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 py-0.5 align-bottom font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"

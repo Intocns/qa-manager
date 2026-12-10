@@ -63,7 +63,9 @@
       "notePlaceholder": "실행 중 발견한 내용을 메모하세요. 입력창을 벗어나면 저장됩니다.",
       "viewQa": "QA #{id} 보기",
       "createQa": "QA 항목 생성",
-      "tester": "테스터"
+      "tester": "테스터",
+      "qaHistory": "연결 QA 변경 내역",
+      "qaHistoryEmpty": "QA가 만들어진 뒤로 바뀐 내용이 없습니다."
     },
     "qa": {
       "noteLabel": "메모"

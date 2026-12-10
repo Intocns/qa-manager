@@ -63,7 +63,9 @@
       "notePlaceholder": "Write notes while executing. Saved when the field loses focus.",
       "viewQa": "View QA #{id}",
       "createQa": "Create QA Item",
-      "tester": "Tester"
+      "tester": "Tester",
+      "qaHistory": "Linked QA history",
+      "qaHistoryEmpty": "No changes since the QA was created."
     },
     "qa": {
       "noteLabel": "Note"
