@@ -1,6 +1,7 @@
 import type {
   ProjectUpdate,
   UpdateCreateRequest,
+  UpdateDuplicateRequest,
   UpdatePatchRequest,
 } from '~/types/api'
 
@@ -16,6 +17,8 @@ export function useUpdates() {
       api<ProjectUpdate>(`/api/projects/${projectId}/updates`, { method: 'POST', body }),
     update: (id: number, body: UpdatePatchRequest) =>
       api<ProjectUpdate>(`/api/updates/${id}`, { method: 'PATCH', body }),
+    duplicate: (id: number, body: UpdateDuplicateRequest) =>
+      api<ProjectUpdate>(`/api/updates/${id}/duplicate`, { method: 'POST', body }),
     reorder: (projectId: number, updateIds: number[]) =>
       api<ProjectUpdate[]>(`/api/projects/${projectId}/updates/order`, { method: 'PUT', body: { updateIds } }),
     remove: (id: number) =>

@@ -47,6 +47,19 @@ public class UpdateDto {
         UpdateStatus status
     ) {}
 
+    /**
+     * 업데이트 복제. 테스트 런(실행 항목)은 항상 함께 복제한다.
+     * copyQaItems: QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결은 제외).
+     * copyTestResults: 실행 결과(결과·메모·QA 링크·종료 여부)도 그대로 복제. false 면 모두 대기 상태로 시작.
+     */
+    public record DuplicateRequest(
+        @NotBlank @Size(max = 50) String version,
+        @NotBlank @Size(max = 200) String title,
+        @Size(max = 4000) String description,
+        boolean copyQaItems,
+        boolean copyTestResults
+    ) {}
+
     /** 프로젝트의 전체 업데이트 ID를 노출 순서(위→아래)대로 담아야 한다. */
     public record ReorderRequest(
         @NotEmpty List<Long> updateIds

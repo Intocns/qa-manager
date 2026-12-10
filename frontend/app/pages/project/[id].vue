@@ -4,6 +4,7 @@ import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateAccordion from '~/components/feature/UpdateAccordion.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import NewUpdateModal from '~/components/feature/NewUpdateModal.vue'
+import DuplicateUpdateModal from '~/components/feature/DuplicateUpdateModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
@@ -332,6 +333,19 @@ function openUpdateEdit(u: ProjectUpdate) {
 function onUpdateEdited(u: ProjectUpdate) {
   updates.value = updates.value.map((x) => (x.id === u.id ? u : x))
 }
+const updateDuplicateOpen = ref(false)
+const updateDuplicateTarget = ref<ProjectUpdate | null>(null)
+function openUpdateDuplicate(u: ProjectUpdate) {
+  updateDuplicateTarget.value = u
+  updateDuplicateOpen.value = true
+}
+/** 복제본은 맨 위에 놓인다. 함께 복제된 QA·테스트 런은 서버에서 다시 받는다. */
+async function onUpdateDuplicated(u: ProjectUpdate) {
+  updates.value = [u, ...updates.value]
+  const [qas] = await Promise.all([qaApi.list({ projectId: projectId.value }), loadRuns()])
+  items.value = qas
+  void sidebar.reload()
+}
 function openUpdateDelete(u: ProjectUpdate) {
   updateDeleteTarget.value = u
   updateDeleteOpen.value = true
@@ -569,6 +583,7 @@ async function confirmUpdateDelete() {
             @add-qa="onAddInlineQa"
             @new-run="onNewRun"
             @edit="openUpdateEdit"
+            @duplicate="openUpdateDuplicate"
             @remove="openUpdateDelete"
             @change-qa-status="onQaStatusChange"
           />
@@ -609,6 +624,14 @@ async function confirmUpdateDelete() {
         :update="updateEditTarget"
         @close="updateEditOpen = false; updateEditTarget = null"
         @updated="onUpdateEdited"
+      />
+      <DuplicateUpdateModal
+        :open="updateDuplicateOpen"
+        :update="updateDuplicateTarget"
+        :qa-count="updateDuplicateTarget ? (itemsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
+        :run-count="updateDuplicateTarget ? (runsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
+        @close="updateDuplicateOpen = false; updateDuplicateTarget = null"
+        @duplicated="onUpdateDuplicated"
       />
       <NewProjectModal
         :open="projectEditOpen"

@@ -39,7 +39,8 @@
       "editUpdate": "업데이트 수정",
       "deleteUpdate": "업데이트 삭제",
       "emptyQa": "등록된 QA 항목이 없습니다.",
-      "matchCount": "일치 {n} / 전체 {total}"
+      "matchCount": "일치 {n} / 전체 {total}",
+      "duplicateUpdate": "업데이트 복제"
     },
     "deleteProject": {
       "title": "'{name}' 프로젝트를 삭제하시겠습니까?",
@@ -103,6 +104,20 @@
       "searchPlaceholder": "제목, 설명, 담당자 검색",
       "reset": "필터 초기화",
       "hiddenNoMatch": "조건에 맞는 QA가 없는 업데이트 {n}개를 숨겼습니다."
+    },
+    "duplicateModal": {
+      "title": "업데이트 복제",
+      "source": "원본: {version} · {title}",
+      "newVersion": "새 버전",
+      "scope": "복제 범위",
+      "runsAlways": "테스트 런 {n}개는 항상 복제됩니다.",
+      "copyTestResults": "테스트 결과도 그대로 복제",
+      "copyTestResultsHint": "결과·메모·종료 여부를 유지합니다. 끄면 모든 실행 항목이 대기 상태로 시작합니다.",
+      "copyQaItems": "QA 항목 {n}건도 복제",
+      "copyQaItemsHint": "제목·설명·상태·우선순위·담당자·첨부를 새 QA로 복제합니다. 코멘트·변경 이력·GitHub 이슈 연결은 복제하지 않습니다.",
+      "submit": "복제",
+      "submitting": "복제 중…",
+      "failed": "업데이트 복제에 실패했습니다."
     }
   }
 }

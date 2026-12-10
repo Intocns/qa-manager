@@ -20,9 +20,18 @@ import java.util.List;
 public class ProjectUpdateController {
 
     private final ProjectUpdateService updateService;
+    private final UpdateDuplicateService duplicateService;
 
-    public ProjectUpdateController(ProjectUpdateService updateService) {
+    public ProjectUpdateController(ProjectUpdateService updateService, UpdateDuplicateService duplicateService) {
         this.updateService = updateService;
+        this.duplicateService = duplicateService;
+    }
+
+    @PostMapping("/updates/{id}/duplicate")
+    public ResponseEntity<UpdateDto.Response> duplicate(@PathVariable Long id,
+                                                        @RequestBody @Valid UpdateDto.DuplicateRequest req) {
+        UpdateDto.Response created = duplicateService.duplicate(id, req);
+        return ResponseEntity.created(URI.create("/api/updates/" + created.id())).body(created);
     }
 
     @GetMapping("/projects/{projectId}/updates")

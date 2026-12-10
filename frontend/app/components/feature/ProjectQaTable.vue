@@ -3,6 +3,7 @@ import { Inbox } from '@lucide/vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import SortableTh from '~/components/base/SortableTh.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
 import type { ProjectQaSortKey } from '~/utils/projectQaFilter'
 import type { SortDir } from '~/utils/queryState'
@@ -27,7 +28,9 @@ const emit = defineEmits<{
 const { qaStatus } = useSelectOptions()
 const qaStatusOptions = computed(() => upperOptions(qaStatus.value))
 
-const versionById = computed(() => new Map(props.updates.map((u) => [u.id, u.version])))
+const preview = useHoverPreview<QaItem>()
+
+const versionById =computed(() => new Map(props.updates.map((u) => [u.id, u.version])))
 </script>
 
 <template>
@@ -50,6 +53,8 @@ const versionById = computed(() => new Map(props.updates.map((u) => [u.id, u.ver
             :key="item.id"
             class="cursor-pointer border-b border-slate-50 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
             @click="emit('open', item)"
+            @mouseenter="preview.show(item, $event)"
+            @mouseleave="preview.hide()"
           >
             <td class="px-5 py-3">
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>{{ item.title }}</p>
@@ -96,5 +101,6 @@ const versionById = computed(() => new Map(props.updates.map((u) => [u.id, u.ver
         </tbody>
       </table>
     </div>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>
 </template>
