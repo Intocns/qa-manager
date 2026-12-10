@@ -25,10 +25,6 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `create_test_suite` | `qa:write` | 테스트 스위트 생성 | `projectId` `name` |
 | `create_test_cases` | `qa:write` | 테스트 케이스 일괄 등록 (한 번에 최대 50건) | `projectId` `cases[]` `suiteId?` |
 | `update_test_case` | `qa:write` | 테스트 케이스 수정 (보낸 항목만) | `caseId` `title?` `precondition?` `steps?` `priority?` `suiteId?` |
-| `list_test_flows` | `qa:read` | 테스트 플로우 목록 | `projectId` |
-| `get_test_flow` | `qa:read` | 플로우 그래프(노드·연결선) | `flowId` |
-| `create_test_flow` | `qa:write` | 플로우 생성, 그래프까지 한 번에 가능 | `projectId` `name` `updateId?` `graph?` |
-| `update_test_flow` | `qa:write` | 플로우 이름·연결 업데이트·그래프 수정 | `flowId` `name?` `updateId?` `graph?` |
 | `list_test_runs` | `qa:read` | 테스트 런 목록과 결과 집계 | `updateId` 또는 `projectId` |
 | `get_test_run` | `qa:read` | 런 상세(실행 항목별 결과·메모·연결 QA) | `runId` `result?` |
 | `create_test_run` | `qa:write` | 업데이트에 테스트 런 생성 | `updateId` `name` `caseIds[]` `platforms?` |

@@ -22,7 +22,7 @@ import {
   type TestCaseFilter,
   type TestCaseSortKey,
 } from '~/utils/testCaseFilter'
-import type { TestCase, TestCaseLastResult, TestCaseOrigin, TestCasePriority, TestSuite } from '~/types/api'
+import type { TestCase, TestCaseLastResult, TestCasePriority, TestSuite } from '~/types/api'
 
 const props = defineProps<{ projectId: number }>()
 
@@ -71,12 +71,6 @@ const { testPriority: priority } = useSelectOptions()
 const priorityOptions = computed<{ value: TestCasePriority | 'all'; label: string }[]>(() => [
   { value: 'all', label: t('qa.filter.allPriorities') },
   ...priority.value,
-])
-
-const originOptions = computed<{ value: TestCaseOrigin | 'all'; label: string }[]>(() => [
-  { value: 'all', label: t('testcase.filter.allOrigins') },
-  { value: 'MANUAL', label: t('testcase.filter.originManual') },
-  { value: 'FLOW', label: t('testcase.filter.originFlow') },
 ])
 
 async function load() {
@@ -369,21 +363,7 @@ function onSaved(saved: TestCase) {
           :options="priorityOptions"
           @update:model-value="(v) => patchFilter({ priority: v })"
         />
-        <AppSelect
-          class="min-w-[8rem]"
-          :model-value="filter.origin"
-          :options="originOptions"
-          @update:model-value="(v) => patchFilter({ origin: v })"
-        />
-        <label class="flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap font-medium text-slate-500 dark:text-slate-400">
-          <input
-            type="checkbox"
-            :checked="filter.staleOnly"
-            class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
-            @change="patchFilter({ staleOnly: ($event.target as HTMLInputElement).checked })"
-          />
-          {{ $t('testcase.filter.staleOnly') }}
-        </label>
+        <!-- 작성 방식·플로우 변경 필터는 테스트 플로우 비활성화로 숨김 -->
         <span class="ml-auto whitespace-nowrap tabular-nums text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', filtered.length) }}</span>
         <button
           v-if="filtering"

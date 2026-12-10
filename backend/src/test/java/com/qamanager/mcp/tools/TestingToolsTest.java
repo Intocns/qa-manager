@@ -394,22 +394,21 @@ class TestingToolsTest {
     }
 
     @Test
-    void 테스트_도구는_15개이고_읽기_쓰기_범위가_맞다() {
+    void 테스트_도구는_11개이고_읽기_쓰기_범위가_맞다() {
         List<McpTool> tools = tools(config);
-        assertThat(tools).hasSize(15);
+        assertThat(tools).hasSize(11);
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:read")).extracting(McpTool::name)
-                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases", "list_test_flows", "get_test_flow",
+                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases",
                         "list_test_runs", "get_test_run");
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:write")).extracting(McpTool::name)
                 .containsExactlyInAnyOrder("create_update", "create_test_suite", "create_test_cases", "update_test_case",
-                        "create_test_flow", "update_test_flow", "create_test_run", "record_test_result", "close_test_run");
+                        "create_test_run", "record_test_result", "close_test_run");
         assertThat(tools).noneMatch(t -> t.name().startsWith("delete"));
     }
 
     static List<McpTool> tools(TestingToolsConfig c) {
         return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.listTestCasesTool(),
-                c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestFlowsTool(), c.getTestFlowTool(),
-                c.createTestFlowTool(), c.updateTestFlowTool(), c.listTestRunsTool(), c.getTestRunTool(),
+                c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestRunsTool(), c.getTestRunTool(),
                 c.createTestRunTool(), c.recordTestResultTool(), c.closeTestRunTool());
     }
 }

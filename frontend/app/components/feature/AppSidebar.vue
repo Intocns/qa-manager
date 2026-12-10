@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  ArrowUpDown, Bell, Check, ChevronDown, ClipboardList, Folder, GitBranch, Home, LayoutDashboard, LogOut,
+  ArrowUpDown, Bell, Check, ChevronDown, ClipboardList, Folder, Home, LayoutDashboard, LogOut,
   Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Play, Plus, Search, Settings, ShieldCheck, Sun,
   UserRound, Users, X,
 } from '@lucide/vue'
@@ -64,7 +64,8 @@ type SubKey = 'overview' | 'cases' | 'flow' | 'runs'
 const subItems: { key: SubKey; icon: unknown; label: string }[] = [
   { key: 'overview', icon: Home, label: 'shell.sidebar.menu.overview' },
   { key: 'cases', icon: ClipboardList, label: 'shell.sidebar.menu.testCases' },
-  { key: 'flow', icon: GitBranch, label: 'shell.sidebar.menu.testFlow' },
+  // 테스트 플로우는 비활성화 — 다시 켜려면 이 줄과 project/[id].vue 의 testView 를 되돌린다
+  // { key: 'flow', icon: GitBranch (lucide), label: 'shell.sidebar.menu.testFlow' },
   { key: 'runs', icon: Play, label: 'shell.sidebar.menu.testRuns' },
 ]
 function subTo(pid: number, key: SubKey) {
@@ -80,7 +81,7 @@ const activeSub = computed<SubKey | null>(() => {
   if (!routeProjectId.value) return null
   const tab = route.query.tab
   if (tab === 'runs') return 'runs'
-  if (tab === 'tests') return route.query.view === 'flow' ? 'flow' : 'cases'
+  if (tab === 'tests') return 'cases'
   return 'overview'
 })
 

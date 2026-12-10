@@ -336,7 +336,7 @@ public class TestingToolsConfig {
 
     /* ─────────────── 플로우 ─────────────── */
 
-    @Bean
+    // 테스트 플로우는 화면에서 비활성화 — MCP 에도 등록하지 않는다. 다시 켜려면 @Bean 을 되돌린다.
     McpTool listTestFlowsTool() {
         return new FunctionalTool("list_test_flows", SCOPE_READ,
                 "프로젝트의 테스트 플로우(화면 흐름도) 목록. 그래프 내용은 get_test_flow 로 본다.",
@@ -344,7 +344,7 @@ public class TestingToolsConfig {
                 (args, memberId) -> testing.listFlows(args.requireLong("projectId")));
     }
 
-    @Bean
+    // 테스트 플로우는 화면에서 비활성화 — MCP 에도 등록하지 않는다. 다시 켜려면 @Bean 을 되돌린다.
     McpTool getTestFlowTool() {
         return new FunctionalTool("get_test_flow", SCOPE_READ,
                 "테스트 플로우 하나의 그래프(노드·연결선)를 가져온다. flowId 는 list_test_flows 로 찾는다.",
@@ -352,7 +352,7 @@ public class TestingToolsConfig {
                 (args, memberId) -> testing.getFlow(args.requireLong("flowId")));
     }
 
-    @Bean
+    // 테스트 플로우는 화면에서 비활성화 — MCP 에도 등록하지 않는다. 다시 켜려면 @Bean 을 되돌린다.
     McpTool createTestFlowTool() {
         return new FunctionalTool("create_test_flow", SCOPE_WRITE,
                 "테스트 플로우를 만든다. graph 를 함께 보내면 흐름도까지 채우고, 빼면 빈 플로우가 된다. "
@@ -376,7 +376,7 @@ public class TestingToolsConfig {
                 });
     }
 
-    @Bean
+    // 테스트 플로우는 화면에서 비활성화 — MCP 에도 등록하지 않는다. 다시 켜려면 @Bean 을 되돌린다.
     McpTool updateTestFlowTool() {
         return new FunctionalTool("update_test_flow", SCOPE_WRITE,
                 "테스트 플로우의 이름·연결된 업데이트·그래프를 고친다. graph 를 보내면 그래프 전체가 그 내용으로 바뀌므로, "

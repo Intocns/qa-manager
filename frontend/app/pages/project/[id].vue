@@ -78,7 +78,8 @@ watch([loading, focusUpdateId], ([isLoading, id]) => {
 })
 
 /** 테스트 케이스 화면 내부 뷰: 리스트 | 플로우(그래프) */
-const testView = computed<'list' | 'flow'>(() => (route.query.view === 'flow' ? 'flow' : 'list'))
+// 테스트 플로우는 비활성화 — 예전 링크(?view=flow)도 케이스 목록으로 보인다
+const testView = computed<'list' | 'flow'>(() => 'list')
 
 /* ─────────────── 테스트 런 (업데이트 아코디언 요약) ─────────────── */
 const testingApi = useTesting()
