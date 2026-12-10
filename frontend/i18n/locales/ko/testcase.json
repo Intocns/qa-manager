@@ -29,7 +29,8 @@
       "emptyHint": "새 케이스를 만들어 테스트를 준비하세요.",
       "loadFailed": "목록을 불러오지 못했습니다.",
       "colLastResult": "최근 결과",
-      "colLastTested": "최근 테스트"
+      "colLastTested": "최근 테스트",
+      "changedSinceRun": "최근 테스트 이후 변경사항이 있습니다."
     },
     "modal": {
       "createTitle": "새 테스트 케이스",

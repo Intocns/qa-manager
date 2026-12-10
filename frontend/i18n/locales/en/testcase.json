@@ -29,7 +29,8 @@
       "emptyHint": "Create a new case to get started.",
       "loadFailed": "Failed to load the list.",
       "colLastResult": "Latest result",
-      "colLastTested": "Last tested"
+      "colLastTested": "Last tested",
+      "changedSinceRun": "Changed since the last test run."
     },
     "modal": {
       "createTitle": "New Test Case",

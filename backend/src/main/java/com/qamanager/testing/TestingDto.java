@@ -66,7 +66,8 @@ public class TestingDto {
     ) {}
 
     /** 케이스별 가장 최근 런의 플랫폼별 결과와, 모든 런을 통틀어 마지막으로 수행한 시각 (목록 「최근 결과」·「최근 테스트」 열) */
-    public record CaseLastResult(Long caseId, Long runId, String runName, List<String> results, LocalDateTime lastExecutedAt) {}
+    public record CaseLastResult(Long caseId, Long runId, String runName, List<String> results, LocalDateTime lastExecutedAt,
+                                 boolean changedSinceRun) {}
 
     public record CaseResponse(
         Long id, Long projectId, Long suiteId,

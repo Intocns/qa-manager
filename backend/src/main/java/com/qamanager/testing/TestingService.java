@@ -149,8 +149,7 @@ public class TestingService {
         return runs.stream().map(run -> {
             List<TestRunCase> items = byRun.get(run.getId()).stream()
                 .sorted(java.util.Comparator.comparing(TestRunCase::getSortOrder).thenComparing(TestRunCase::getId)).toList();
-            boolean changed = items.stream().anyMatch(rc ->
-                !Objects.equals(rc.getTitle(), tc.getTitle()) || !Objects.equals(rc.getStepsJson(), tc.getStepsJson()));
+            boolean changed = items.stream().anyMatch(rc -> contentChanged(rc, tc));
             var u = updates.get(run.getUpdateId());
             return new TestingDto.CaseRunHistory(run.getId(), run.getName(), run.getUpdateId(),
                 u != null ? u.getVersion() : null, u != null ? u.getTitle() : null,
@@ -159,9 +158,24 @@ public class TestingService {
         }).toList();
     }
 
-    /** 프로젝트 케이스마다 가장 최근 런(가장 큰 run id)의 플랫폼별 결과 */
+    /**
+     * 런에 복사된 내용이 지금 케이스와 다른지 — 수행 방법에 영향을 주는 제목·사전 조건·테스트 데이터·스텝만 본다.
+     * 비어 있음(null)과 빈 문자열은 같게 본다. 스텝은 저장된 JSON 그대로 비교한다(참고 이미지 변경도 다름).
+     */
+    static boolean contentChanged(TestRunCase rc, TestCase tc) {
+        return !sameText(rc.getTitle(), tc.getTitle()) || !sameText(rc.getPrecondition(), tc.getPrecondition())
+            || !sameText(rc.getTestData(), tc.getTestData()) || !sameText(rc.getStepsJson(), tc.getStepsJson());
+    }
+
+    private static boolean sameText(String a, String b) {
+        return Objects.equals(a == null || a.isBlank() ? null : a, b == null || b.isBlank() ? null : b);
+    }
+
+    /** 프로젝트 케이스마다 가장 최근 런(가장 큰 run id)의 플랫폼별 결과와, 그 런 이후 내용이 바뀌었는지 */
     public List<TestingDto.CaseLastResult> listCaseLastResults(Long projectId) {
-        List<Long> caseIds = caseRepository.findByProjectIdOrderByIdAsc(projectId).stream().map(TestCase::getId).toList();
+        Map<Long, TestCase> current = new HashMap<>();
+        caseRepository.findByProjectIdOrderByIdAsc(projectId).forEach(c -> current.put(c.getId(), c));
+        List<Long> caseIds = List.copyOf(current.keySet());
         if (caseIds.isEmpty()) return List.of();
         Map<Long, List<TestRunCase>> latest = new HashMap<>();
         Map<Long, java.time.LocalDateTime> lastExecuted = new HashMap<>();
@@ -180,7 +194,8 @@ public class TestingService {
         return latest.entrySet().stream().map(e -> {
             Long runId = e.getValue().get(0).getRunId();
             return new TestingDto.CaseLastResult(e.getKey(), runId, runNames.get(runId),
-                e.getValue().stream().map(TestRunCase::getResult).toList(), lastExecuted.get(e.getKey()));
+                e.getValue().stream().map(TestRunCase::getResult).toList(), lastExecuted.get(e.getKey()),
+                contentChanged(e.getValue().get(0), current.get(e.getKey())));
         }).toList();
     }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ClipboardList, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
+import { ClipboardList, Pencil, Plus, Search, Trash2, TriangleAlert, X } from '@lucide/vue'
+import AppTooltip from '~/components/base/AppTooltip.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { combineResults } from '~/utils/testRunMetrics'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
@@ -423,6 +424,13 @@ function onSaved(saved: TestCase) {
             >
               <td class="px-5 py-4">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <AppTooltip
+                    v-if="lastResults.get(c.id)?.changedSinceRun"
+                    :text="$t('testcase.list.changedSinceRun')"
+                    class="shrink-0 text-orange-500 dark:text-orange-400"
+                  >
+                    <TriangleAlert class="h-3.5 w-3.5" />
+                  </AppTooltip>
                   <span v-if="c.code" class="whitespace-nowrap text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ c.code }}</span>
                   <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100">{{ c.title }}</p>
                   <span

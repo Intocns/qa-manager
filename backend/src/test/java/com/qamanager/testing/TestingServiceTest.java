@@ -119,6 +119,14 @@ class TestingServiceTest {
         assertThat(last.runId()).isEqualTo(200L);
         assertThat(last.results()).containsExactlyInAnyOrder("PENDING", "PASS");
         assertThat(last.lastExecutedAt()).isNotNull();
+        assertThat(last.changedSinceRun()).isFalse();
+
+        // 사전 조건·테스트 데이터도 비교한다. 비어 있음(null)과 빈 문자열은 같다.
+        ReflectionTestUtils.setField(tc, "precondition", "");
+        assertThat(TestingService.contentChanged(newIos, tc)).isFalse();
+        ReflectionTestUtils.setField(tc, "testData", "계정 A");
+        assertThat(TestingService.contentChanged(newIos, tc)).isTrue();
+        assertThat(service.listCaseLastResults(1L).get(0).changedSinceRun()).isTrue();
     }
 
     @Test

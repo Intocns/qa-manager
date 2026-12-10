@@ -643,6 +643,8 @@ export interface TestCaseLastResult {
   runName: string
   results: TestRunCaseResult[]
   lastExecutedAt: string | null
+  /** 그 런 이후 제목·사전 조건·테스트 데이터·스텝이 바뀜 */
+  changedSinceRun: boolean
 }
 
 export interface TestRunSuite {
