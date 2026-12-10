@@ -50,7 +50,10 @@
       "low": "낮음",
       "medium": "보통",
       "high": "높음",
-      "critical": "긴급"
+      "critical": "긴급",
+      "P0": "P0",
+      "P1": "P1",
+      "P2": "P2"
     },
     "accountRole": {
       "admin": "관리자",

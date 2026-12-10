@@ -4,7 +4,7 @@ import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { useSelectOptions, type SelectOption } from '~/composables/useSelectOptions'
-import type { QaPriority, TestCase, TestStep, TestSuite } from '~/types/api'
+import type { TestCase, TestCasePriority, TestStep, TestSuite } from '~/types/api'
 
 const props = defineProps<{
   open: boolean
@@ -18,7 +18,7 @@ const emit = defineEmits<{ close: []; saved: [testCase: TestCase] }>()
 
 const testing = useTesting()
 const { t } = useI18n()
-const { priority: priorityOptions } = useSelectOptions()
+const { testPriority: priorityOptions } = useSelectOptions()
 const suiteOptions = computed<SelectOption<number | null>[]>(() => [
   { value: null, label: t('testcase.suite.unsorted') },
   ...props.suites.map((s) => ({ value: s.id, label: s.name })),
@@ -27,13 +27,13 @@ const suiteOptions = computed<SelectOption<number | null>[]>(() => [
 const form = reactive<{
   title: string
   suiteId: number | null
-  priority: QaPriority
+  priority: TestCasePriority
   precondition: string
   steps: TestStep[]
 }>({
   title: '',
   suiteId: null,
-  priority: 'medium',
+  priority: 'P1',
   precondition: '',
   steps: [{ action: '', expected: '' }],
 })
@@ -56,7 +56,7 @@ watch(() => props.open, (v) => {
   } else {
     form.title = ''
     form.suiteId = props.defaultSuiteId ?? null
-    form.priority = 'medium'
+    form.priority = 'P1'
     form.precondition = ''
     form.steps = [{ action: '', expected: '' }]
   }
@@ -269,7 +269,7 @@ async function onSubmit() {
             <img
               :src="step.image"
               :alt="step.action"
-              class="h-16 max-w-[200px] cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
+              class="h-16 max-w-thumb cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
               @click="stepLightboxSrc = step.image"
             />
             <button

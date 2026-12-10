@@ -20,6 +20,10 @@ export default {
       },
       maxWidth: {
         content: '87.5rem', // 1400px — default 레이아웃 본문 최대폭
+        thumb: '12.5rem', // 200px — 테스트 스텝 참고 이미지 썸네일
+      },
+      minWidth: {
+        search: '11.25rem', // 180px — 필터 바 검색 입력 최소폭
       },
       // 가독성 피드백으로 Tailwind 기본 크기에서 전부 +1px (줄 높이는 기본값 유지)
       fontSize: {

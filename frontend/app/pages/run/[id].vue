@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Bug, Circle, CircleCheck, CircleMinus, CircleX, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
@@ -67,6 +67,8 @@ const stats = computed(() => {
     fail: count('FAIL'),
     blocked: count('BLOCKED'),
     skip: count('SKIP'),
+    nt: count('NT'),
+    na: count('NA'),
   }
 })
 const percent = computed(() =>
@@ -108,6 +110,8 @@ const RESULT_META: Record<TestRunCaseResult, { icon: any; cls: string }> = {
   FAIL:    { icon: CircleX, cls: 'text-rose-500 dark:text-rose-400' },
   BLOCKED: { icon: OctagonAlert, cls: 'text-amber-500 dark:text-amber-400' },
   SKIP:    { icon: CircleMinus, cls: 'text-slate-400 dark:text-slate-500' },
+  NT:      { icon: Ban, cls: 'text-orange-700 dark:text-orange-400' },
+  NA:      { icon: CircleSlash, cls: 'text-violet-500 dark:text-violet-400' },
   PENDING: { icon: Circle, cls: 'text-slate-300 dark:text-slate-600' },
 }
 const RESULT_BUTTONS: { key: Exclude<TestRunCaseResult, 'PENDING'>; active: string; idle: string }[] = [
@@ -115,6 +119,8 @@ const RESULT_BUTTONS: { key: Exclude<TestRunCaseResult, 'PENDING'>; active: stri
   { key: 'FAIL',    active: 'bg-rose-600 text-white',    idle: 'bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20' },
   { key: 'BLOCKED', active: 'bg-amber-500 text-white',   idle: 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20' },
   { key: 'SKIP',    active: 'bg-slate-600 text-white',   idle: 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700' },
+  { key: 'NT',      active: 'bg-orange-700 text-white',  idle: 'bg-orange-50 text-orange-700 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/20' },
+  { key: 'NA',      active: 'bg-violet-600 text-white',  idle: 'bg-violet-50 text-violet-600 hover:bg-violet-100 dark:bg-violet-500/10 dark:text-violet-400 dark:hover:bg-violet-500/20' },
 ]
 
 function applyCase(next: TestRunCase) {
@@ -428,7 +434,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                           v-if="s.image"
                           :src="s.image"
                           :alt="s.action"
-                          class="mt-1.5 h-20 max-w-[240px] cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
+                          class="mt-1.5 h-20 max-w-60 cursor-zoom-in rounded-md border border-slate-200 object-cover dark:border-slate-700"
                           @click="stepLightboxSrc = s.image"
                         />
                       </td>

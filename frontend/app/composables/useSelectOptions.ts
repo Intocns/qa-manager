@@ -1,10 +1,12 @@
-import type { AccountRole, ProjectStatus, QaPriority, QaStatus, UpdateStatus } from '~/types/api'
+import type { AccountRole, ProjectStatus, QaPriority, QaStatus, TestCasePriority, UpdateStatus } from '~/types/api'
 
 /** AppSelect 의 기본 옵션 모양 */
 export type SelectOption<V = string | number | null> = { value: V; label: string }
 
 export const QA_STATUS_KEYS: QaStatus[] = ['needs_fix', 'in_progress', 'fix_done', 'confirmed', 'on_hold', 'needs_recheck']
 export const QA_PRIORITY_KEYS: QaPriority[] = ['low', 'medium', 'high', 'critical']
+/** 테스트 케이스 중요도 — 낮은 것부터 (정렬 인덱스용) */
+export const TEST_PRIORITY_KEYS: TestCasePriority[] = ['P2', 'P1', 'P0']
 export const PROJECT_STATUS_KEYS: ProjectStatus[] = ['active', 'paused', 'completed']
 export const UPDATE_STATUS_KEYS: UpdateStatus[] = ['in_progress', 'testing', 'released']
 
@@ -29,5 +31,7 @@ export function useSelectOptions() {
     { value: 'ADMIN', label: t('common.accountRole.admin') },
     { value: 'MEMBER', label: t('common.accountRole.member') },
   ])
-  return { qaStatus, priority, projectStatus, updateStatus, accountRole }
+  const testPriority = computed<SelectOption<TestCasePriority>[]>(() =>
+    [...TEST_PRIORITY_KEYS].reverse().map((k) => ({ value: k, label: t(`common.priority.${k}`) })))
+  return { qaStatus, priority, testPriority, projectStatus, updateStatus, accountRole }
 }

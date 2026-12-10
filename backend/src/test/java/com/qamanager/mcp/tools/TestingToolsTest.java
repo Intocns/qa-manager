@@ -61,7 +61,7 @@ class TestingToolsTest {
 
     private static TestingDto.CaseResponse caseRow(long id, Long suiteId, String title) {
         return new TestingDto.CaseResponse(id, 1L, suiteId, title, null, MAPPER.createArrayNode(),
-                "medium", "MANUAL", null, false, null, null);
+                "P1", "MANUAL", null, false, null, null, null, null, null, null, null, null);
     }
 
     /* ─────────────── 업데이트 ─────────────── */
@@ -108,7 +108,7 @@ class TestingToolsTest {
         Map<String, Object> withExtra = step("버튼 클릭", null);
         withExtra.put("image", "https://evil.example/x.png");
         config.createTestCasesTool().call(args("projectId", 1, "suiteId", 10, "cases", List.of(
-                Map.of("title", "로그인", "steps", List.of(step("아이디 입력", "입력됨"), withExtra), "priority", "high"),
+                Map.of("title", "로그인", "steps", List.of(step("아이디 입력", "입력됨"), withExtra), "priority", "P0"),
                 Map.of("title", "로그아웃", "steps", List.of(step("메뉴 클릭", "로그아웃됨")), "suiteId", 11))), ME);
 
         ArgumentCaptor<TestingDto.CaseBulkCreateRequest> captor = ArgumentCaptor.forClass(TestingDto.CaseBulkCreateRequest.class);
@@ -117,7 +117,7 @@ class TestingToolsTest {
         assertThat(req.suiteId()).isEqualTo(10L);
         assertThat(req.flowId()).isNull();
         assertThat(req.cases()).hasSize(2);
-        assertThat(req.cases().get(0).priority()).isEqualTo("high");
+        assertThat(req.cases().get(0).priority()).isEqualTo("P0");
         assertThat(req.cases().get(1).suiteId()).isEqualTo(11L);
         JsonNode steps = req.cases().get(0).steps();
         assertThat(steps.toString())
@@ -285,8 +285,8 @@ class TestingToolsTest {
     @Test
     void get_test_run_은_결과로_거를_수_있다() {
         TestingDto.RunResponse run = new TestingDto.RunResponse(2L, 4L, "1차", null, null,
-                new TestingDto.RunStats(2, 1, 1, 0, 0, 0));
-        when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(
+                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0));
+        when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(), List.of(
                 runCase(1, "PASS"), runCase(2, "FAIL"))));
 
         TestingDto.RunDetailResponse out = (TestingDto.RunDetailResponse) config.getTestRunTool()
@@ -296,8 +296,8 @@ class TestingToolsTest {
     }
 
     private static TestingDto.RunCaseResponse runCase(long id, String result) {
-        return new TestingDto.RunCaseResponse(id, 2L, id, null, 0, "t", null, MAPPER.createArrayNode(),
-                "medium", result, null, null, null);
+        return new TestingDto.RunCaseResponse(id, 2L, null, id, null, 0, "t", null, MAPPER.createArrayNode(),
+                "P1", null, null, null, null, null, null, result, null, null, null, null);
     }
 
     @Test
@@ -305,7 +305,7 @@ class TestingToolsTest {
         config.recordTestResultTool().call(args("runCaseId", 11, "result", "FAIL", "note", "버튼이 안 눌림", "qaItemId", 30), ME);
 
         ArgumentCaptor<TestingDto.RunCaseUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunCaseUpdateRequest.class);
-        verify(testing).updateRunCase(eq(11L), captor.capture());
+        verify(testing).updateRunCase(eq(11L), captor.capture(), eq(ME));
         assertThat(captor.getValue().result()).isEqualTo("FAIL");
         assertThat(captor.getValue().qaItemId()).isEqualTo(30L);
 

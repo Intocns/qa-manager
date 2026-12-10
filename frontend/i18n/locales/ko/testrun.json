@@ -5,7 +5,9 @@
       "fail": "실패",
       "blocked": "차단",
       "skip": "건너뜀",
-      "pending": "대기"
+      "pending": "대기",
+      "nt": "NT (테스트 불가)",
+      "na": "NA (해당 없음)"
     },
     "summary": {
       "title": "테스트 런",

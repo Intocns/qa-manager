@@ -5,7 +5,9 @@
       "fail": "Fail",
       "blocked": "Blocked",
       "skip": "Skip",
-      "pending": "Pending"
+      "pending": "Pending",
+      "nt": "NT (not testable)",
+      "na": "NA (not applicable)"
     },
     "summary": {
       "title": "Test Runs",

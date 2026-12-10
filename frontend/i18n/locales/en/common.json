@@ -50,7 +50,10 @@
       "low": "Low",
       "medium": "Medium",
       "high": "High",
-      "critical": "Critical"
+      "critical": "Critical",
+      "P0": "P0",
+      "P1": "P1",
+      "P2": "P2"
     },
     "accountRole": {
       "admin": "Admin",

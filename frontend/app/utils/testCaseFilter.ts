@@ -1,7 +1,7 @@
 import type { LocationQuery } from 'vue-router'
-import { QA_PRIORITY_KEYS } from '~/composables/useSelectOptions'
+import { TEST_PRIORITY_KEYS } from '~/composables/useSelectOptions'
 import { queryId, queryString, type SortDir } from '~/utils/queryState'
-import type { QaPriority, TestCase, TestCaseOrigin } from '~/types/api'
+import type { TestCase, TestCaseOrigin, TestCasePriority } from '~/types/api'
 
 /** 테스트 케이스 목록의 스위트 선택·필터·정렬 상태. URL 쿼리와 1:1 로 오간다. */
 export type TestCaseSortKey = 'default' | 'title' | 'steps' | 'priority' | 'updatedAt'
@@ -10,7 +10,7 @@ export interface TestCaseFilter {
   /** 'all' 전체 / 'none' 미분류 / number 스위트 id */
   suite: 'all' | 'none' | number
   search: string
-  priority: QaPriority | 'all'
+  priority: TestCasePriority | 'all'
   origin: TestCaseOrigin | 'all'
   staleOnly: boolean
   sort: TestCaseSortKey
@@ -34,7 +34,7 @@ export function parseTestCaseQuery(query: LocationQuery): TestCaseFilter {
   return {
     suite: suiteRaw === 'none' ? 'none' : suiteId ?? 'all',
     search: queryString(query, 'tq'),
-    priority: (QA_PRIORITY_KEYS as string[]).includes(priority) ? (priority as QaPriority) : 'all',
+    priority: (TEST_PRIORITY_KEYS as string[]).includes(priority) ? (priority as TestCasePriority) : 'all',
     origin: origin === 'MANUAL' || origin === 'FLOW' ? origin : 'all',
     staleOnly: queryString(query, 'tstale') === '1',
     sort,
@@ -88,7 +88,7 @@ export function sortTestCases(cases: TestCase[], key: TestCaseSortKey, dir: Sort
     switch (key) {
       case 'title': return c.title.toLowerCase()
       case 'steps': return c.steps.length
-      case 'priority': return QA_PRIORITY_KEYS.indexOf(c.priority)
+      case 'priority': return TEST_PRIORITY_KEYS.indexOf(c.priority)
       case 'updatedAt': return c.updatedAt ?? ''
     }
   }

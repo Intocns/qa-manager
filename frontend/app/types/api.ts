@@ -457,7 +457,10 @@ export interface PresignResponse {
 /* ─────────────── 테스트 케이스 관리 (스위트/케이스/플로우/런) ─────────────── */
 
 export type TestCaseOrigin = 'MANUAL' | 'FLOW'
-export type TestRunCaseResult = 'PENDING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'SKIP'
+/** NT: 테스트 불가(환경 미비·Spec Out) · NA: 미구현·플랫폼 미지원 */
+export type TestRunCaseResult = 'PENDING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'SKIP' | 'NT' | 'NA'
+/** 테스트 케이스 중요도 — P0 오픈 필수 · P1 일반 · P2 UI·드문 기능 (QA 우선순위와 별개) */
+export type TestCasePriority = 'P0' | 'P1' | 'P2'
 /** 실행 플랫폼. 런 생성 시 다중 선택하면 케이스 × 플랫폼으로 실행 항목이 확장된다. */
 export type TestPlatform = 'PC' | 'ANDROID' | 'IOS'
 
@@ -468,21 +471,39 @@ export interface TestStep {
   image?: string | null
 }
 
-export interface TestSuite {
+/** 통합테스트 양식 필드 (시나리오 · TC 공통). 없으면 null. */
+interface TestDetailFields {
+  code?: string | null
+  categoryMid?: string | null
+  screenId?: string | null
+  requirementId?: string | null
+}
+
+export interface TestSuite extends TestDetailFields {
   id: number
   projectId: number
   name: string
   sortOrder: number
+  /** 대분류 */
+  category?: string | null
+  expectedResult?: string | null
+  /** 기본 수행 OS — 런 생성 시 기본 체크 */
+  platforms?: TestPlatform[]
 }
 
-export interface TestCase {
+interface TestCaseDetailFields extends TestDetailFields {
+  categorySub?: string | null
+  testData?: string | null
+}
+
+export interface TestCase extends TestCaseDetailFields {
   id: number
   projectId: number
   suiteId: number | null
   title: string
   precondition: string | null
   steps: TestStep[]
-  priority: QaPriority
+  priority: TestCasePriority
   origin: TestCaseOrigin
   flowId: number | null
   flowStale: boolean
@@ -490,21 +511,21 @@ export interface TestCase {
   updatedAt: string
 }
 
-export interface TestCaseCreateRequest {
+export interface TestCaseCreateRequest extends TestCaseDetailFields {
   suiteId?: number | null
   title: string
   precondition?: string | null
   steps: TestStep[]
-  priority?: QaPriority
+  priority?: TestCasePriority
 }
 
-export interface TestCaseUpdateRequest {
+export interface TestCaseUpdateRequest extends TestCaseDetailFields {
   /** 0 이면 미분류(스위트 해제)로 처리 */
   suiteId?: number
   title?: string
   precondition?: string
   steps?: TestStep[]
-  priority?: QaPriority
+  priority?: TestCasePriority
 }
 
 /* 플로우 그래프 — 스키마는 프론트 소유, 백엔드는 JSON 통짜 저장 */
@@ -552,6 +573,8 @@ export interface TestRunStats {
   fail: number
   blocked: number
   skip: number
+  nt: number
+  na: number
   pending: number
 }
 
@@ -564,9 +587,11 @@ export interface TestRun {
   stats: TestRunStats
 }
 
-export interface TestRunCase {
+export interface TestRunCase extends TestCaseDetailFields {
   id: number
   runId: number
+  /** 소속 런 시나리오 (TestRunSuite.id). 스위트 없는 케이스는 null. */
+  runSuiteId?: number | null
   caseId: number | null
   /** 실행 플랫폼. null 이면 플랫폼 구분 없는 공통 실행. */
   platform: TestPlatform | null
@@ -574,15 +599,42 @@ export interface TestRunCase {
   title: string
   precondition: string | null
   steps: TestStep[]
-  priority: QaPriority
+  priority: TestCasePriority
   result: TestRunCaseResult
   note: string | null
   qaItemId: number | null
   executedAt: string | null
+  /** 테스터 (멤버 id) */
+  executedBy?: number | null
+}
+
+export type TestRunSuiteStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'RETEST' | 'DONE'
+export type TestRunSuiteResult = 'PENDING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'NT'
+
+/** 회차(런)별 시나리오 수행 정보. code/name/category 는 런 생성 시점 스냅샷. */
+export interface TestRunSuite {
+  id: number
+  runId: number
+  suiteId: number | null
+  sortOrder: number
+  code: string | null
+  name: string
+  category: string | null
+  ownerMainId: number | null
+  ownerSubId: number | null
+  reviewerId: number | null
+  status: TestRunSuiteStatus
+  result: TestRunSuiteResult
+  note: string | null
+  /** YYYY-MM-DD */
+  startedAt: string | null
+  completedAt: string | null
+  reviewedAt: string | null
 }
 
 export interface TestRunDetail {
   run: TestRun
+  suites?: TestRunSuite[]
   cases: TestRunCase[]
 }
 

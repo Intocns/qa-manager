@@ -1,9 +1,9 @@
 package com.qamanager.testing;
 
 import com.qamanager.common.ApiException;
+import com.qamanager.member.TeamMemberRepository;
 import com.qamanager.project.ProjectRepository;
 import com.qamanager.projectupdate.ProjectUpdateRepository;
-import com.qamanager.qa.shared.QaPriority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -11,8 +11,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Transactional(readOnly = true)
@@ -26,6 +28,8 @@ public class TestingService {
     private final TestFlowRepository flowRepository;
     private final TestRunRepository runRepository;
     private final TestRunCaseRepository runCaseRepository;
+    private final TestRunSuiteRepository runSuiteRepository;
+    private final TeamMemberRepository memberRepository;
     private final ProjectRepository projectRepository;
     private final ProjectUpdateRepository updateRepository;
 
@@ -34,6 +38,8 @@ public class TestingService {
                           TestFlowRepository flowRepository,
                           TestRunRepository runRepository,
                           TestRunCaseRepository runCaseRepository,
+                          TestRunSuiteRepository runSuiteRepository,
+                          TeamMemberRepository memberRepository,
                           ProjectRepository projectRepository,
                           ProjectUpdateRepository updateRepository) {
         this.suiteRepository = suiteRepository;
@@ -41,6 +47,8 @@ public class TestingService {
         this.flowRepository = flowRepository;
         this.runRepository = runRepository;
         this.runCaseRepository = runCaseRepository;
+        this.runSuiteRepository = runSuiteRepository;
+        this.memberRepository = memberRepository;
         this.projectRepository = projectRepository;
         this.updateRepository = updateRepository;
     }
@@ -56,7 +64,10 @@ public class TestingService {
     public TestingDto.SuiteResponse createSuite(Long projectId, TestingDto.SuiteCreateRequest req) {
         requireProject(projectId);
         int order = suiteRepository.findByProjectIdOrderBySortOrderAscIdAsc(projectId).size();
-        return TestingDto.SuiteResponse.from(suiteRepository.save(new TestSuite(projectId, req.name().trim(), order)));
+        TestSuite s = new TestSuite(projectId, req.name().trim(), order);
+        s.updateDetails(req.code(), req.category(), req.categoryMid(), req.screenId(), req.requirementId(),
+            req.expectedResult(), platformsCsv(req.platforms()));
+        return TestingDto.SuiteResponse.from(suiteRepository.save(s));
     }
 
     @Transactional
@@ -64,6 +75,8 @@ public class TestingService {
         TestSuite s = suiteRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("테스트 스위트를 찾을 수 없습니다."));
         s.update(req.name(), req.sortOrder());
+        s.updateDetails(req.code(), req.category(), req.categoryMid(), req.screenId(), req.requirementId(),
+            req.expectedResult(), platformsCsv(req.platforms()));
         return TestingDto.SuiteResponse.from(s);
     }
 
@@ -93,9 +106,7 @@ public class TestingService {
         TestCase.Origin origin = req.flowId() != null ? TestCase.Origin.FLOW : TestCase.Origin.MANUAL;
         List<TestingDto.CaseResponse> out = new ArrayList<>();
         for (TestingDto.CaseCreateRequest cr : req.cases()) {
-            TestingDto.CaseCreateRequest merged = new TestingDto.CaseCreateRequest(
-                cr.suiteId() != null ? cr.suiteId() : req.suiteId(),
-                cr.title(), cr.precondition(), cr.steps(), cr.priority());
+            TestingDto.CaseCreateRequest merged = cr.withSuiteId(cr.suiteId() != null ? cr.suiteId() : req.suiteId());
             out.add(toCaseResponse(caseRepository.save(buildCase(projectId, merged, origin, req.flowId()))));
         }
         return out;
@@ -108,6 +119,7 @@ public class TestingService {
         String stepsJson = req.steps() != null ? writeSteps(req.steps()) : null;
         String priority = req.priority() != null ? normalizePriority(req.priority()) : null;
         c.update(req.suiteId(), req.title(), req.precondition(), stepsJson, priority);
+        c.updateDetails(req.code(), req.categoryMid(), req.categorySub(), req.screenId(), req.requirementId(), req.testData());
         // 사용자가 직접 손본 케이스는 stale 표시를 해제한다 (검토 완료로 간주).
         if (stepsJson != null || req.title() != null) c.markFlowStale(false);
         return toCaseResponse(c);
@@ -178,13 +190,26 @@ public class TestingService {
         List<String> platforms = normalizePlatforms(req.platforms());
 
         TestRun run = runRepository.save(new TestRun(updateId, req.name().trim()));
+
+        // 회차별 시나리오 수행 정보: 고른 케이스가 속한 스위트마다 하나 (스위트 정렬 순서).
+        List<Long> suiteIds = cases.stream().map(TestCase::getSuiteId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> runSuiteIdBySuite = new HashMap<>();
+        int suiteOrder = 0;
+        for (TestSuite s : suiteRepository.findAllById(suiteIds).stream()
+                .sorted((a, b) -> a.getSortOrder() != b.getSortOrder()
+                    ? Integer.compare(a.getSortOrder(), b.getSortOrder()) : Long.compare(a.getId(), b.getId()))
+                .toList()) {
+            runSuiteIdBySuite.put(s.getId(), runSuiteRepository.save(new TestRunSuite(run.getId(), s, suiteOrder++)).getId());
+        }
+
         int order = 0;
         List<TestRunCase> items = new ArrayList<>();
         for (Long caseId : req.caseIds()) {
             TestCase src = byId.get(caseId);
             if (src == null) continue; // 사이 삭제된 케이스는 조용히 제외
+            Long runSuiteId = src.getSuiteId() == null ? null : runSuiteIdBySuite.get(src.getSuiteId());
             for (String platform : platforms) {
-                items.add(new TestRunCase(run.getId(), src, order++, platform));
+                items.add(new TestRunCase(run.getId(), runSuiteId, src, order++, platform));
             }
         }
         runCaseRepository.saveAll(items);
@@ -196,7 +221,9 @@ public class TestingService {
         List<TestRunCase> items = runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
         TestingDto.RunStats stats = statsOf(items);
         List<TestingDto.RunCaseResponse> cases = items.stream().map(this::toRunCaseResponse).toList();
-        return new TestingDto.RunDetailResponse(toRunResponse(run, stats), cases);
+        List<TestingDto.RunSuiteResponse> suites = runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)
+            .stream().map(TestingDto.RunSuiteResponse::from).toList();
+        return new TestingDto.RunDetailResponse(toRunResponse(run, stats), suites, cases);
     }
 
     @Transactional
@@ -212,12 +239,28 @@ public class TestingService {
     }
 
     @Transactional
-    public TestingDto.RunCaseResponse updateRunCase(Long id, TestingDto.RunCaseUpdateRequest req) {
+    public TestingDto.RunCaseResponse updateRunCase(Long id, TestingDto.RunCaseUpdateRequest req, Long memberId) {
         TestRunCase c = runCaseRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("실행 항목을 찾을 수 없습니다."));
-        if (req.result() != null) validateResult(req.result());
-        c.recordResult(req.result(), req.note(), req.qaItemId());
+        if (req.result() != null) validateEnum(TestRunCase.Result.class, req.result(), "결과 값");
+        c.recordResult(req.result(), req.note(), req.qaItemId(), memberId);
         return toRunCaseResponse(c);
+    }
+
+    @Transactional
+    public TestingDto.RunSuiteResponse updateRunSuite(Long id, TestingDto.RunSuiteUpdateRequest req) {
+        TestRunSuite s = runSuiteRepository.findById(id)
+            .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다."));
+        validateEnum(TestRunSuite.Status.class, req.status(), "시나리오 상태");
+        validateEnum(TestRunSuite.Result.class, req.result(), "시나리오 결과");
+        for (Long memberId : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) {
+            if (memberId != null && !memberRepository.existsById(memberId)) {
+                throw ApiException.badRequest("존재하지 않는 멤버입니다: " + memberId);
+            }
+        }
+        s.replace(req.ownerMainId(), req.ownerSubId(), req.reviewerId(), req.status(), req.result(), req.note(),
+            req.startedAt(), req.completedAt(), req.reviewedAt());
+        return TestingDto.RunSuiteResponse.from(s);
     }
 
     /* ─────────────── 내부 헬퍼 ─────────────── */
@@ -228,9 +271,11 @@ public class TestingService {
                 .orElseThrow(() -> ApiException.badRequest("존재하지 않는 스위트입니다."));
             if (!s.getProjectId().equals(projectId)) throw ApiException.badRequest("다른 프로젝트의 스위트입니다.");
         }
-        return new TestCase(projectId, req.suiteId(), req.title().trim(),
+        TestCase c = new TestCase(projectId, req.suiteId(), req.title().trim(),
             req.precondition() != null && !req.precondition().isBlank() ? req.precondition() : null,
             writeSteps(req.steps()), normalizePriority(req.priority()), origin, flowId);
+        c.updateDetails(req.code(), req.categoryMid(), req.categorySub(), req.screenId(), req.requirementId(), req.testData());
+        return c;
     }
 
     private String writeSteps(JsonNode steps) {
@@ -239,9 +284,8 @@ public class TestingService {
     }
 
     private String normalizePriority(String priority) {
-        if (priority == null || priority.isBlank()) return QaPriority.MEDIUM.getCode();
         try {
-            return QaPriority.from(priority).getCode();
+            return TestPriority.normalize(priority);
         } catch (IllegalArgumentException e) {
             throw ApiException.badRequest("올바르지 않은 우선순위입니다: " + priority);
         }
@@ -266,12 +310,19 @@ public class TestingService {
         return out;
     }
 
-    private void validateResult(String result) {
+    private <E extends Enum<E>> void validateEnum(Class<E> type, String value, String label) {
         try {
-            TestRunCase.Result.valueOf(result);
-        } catch (IllegalArgumentException e) {
-            throw ApiException.badRequest("올바르지 않은 결과 값입니다: " + result);
+            Enum.valueOf(type, value);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw ApiException.badRequest("올바르지 않은 " + label + "입니다: " + value);
         }
+    }
+
+    /** 스위트 기본 OS: 검증 후 쉼표 구분. null 이면 null(유지), 빈 목록이면 ""(지움). */
+    private String platformsCsv(List<String> platforms) {
+        if (platforms == null) return null;
+        if (platforms.isEmpty()) return "";
+        return String.join(",", normalizePlatforms(platforms));
     }
 
     private void requireProject(Long projectId) {
@@ -297,29 +348,20 @@ public class TestingService {
         for (Object[] row : runCaseRepository.countResultsByRunIds(ids)) {
             counts.computeIfAbsent((Long) row[0], k -> new HashMap<>()).put((String) row[1], (Long) row[2]);
         }
-        return runs.stream().map(r -> {
-            Map<String, Long> c = counts.getOrDefault(r.getId(), Map.of());
-            long pass = c.getOrDefault("PASS", 0L);
-            long fail = c.getOrDefault("FAIL", 0L);
-            long blocked = c.getOrDefault("BLOCKED", 0L);
-            long skip = c.getOrDefault("SKIP", 0L);
-            long pending = c.getOrDefault("PENDING", 0L);
-            return toRunResponse(r, new TestingDto.RunStats(pass + fail + blocked + skip + pending, pass, fail, blocked, skip, pending));
-        }).toList();
+        return runs.stream().map(r -> toRunResponse(r, statsOf(counts.getOrDefault(r.getId(), Map.of())))).toList();
     }
 
     private TestingDto.RunStats statsOf(List<TestRunCase> items) {
-        long pass = 0, fail = 0, blocked = 0, skip = 0, pending = 0;
-        for (TestRunCase c : items) {
-            switch (TestRunCase.Result.valueOf(c.getResult())) {
-                case PASS -> pass++;
-                case FAIL -> fail++;
-                case BLOCKED -> blocked++;
-                case SKIP -> skip++;
-                case PENDING -> pending++;
-            }
-        }
-        return new TestingDto.RunStats(items.size(), pass, fail, blocked, skip, pending);
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (TestRunCase c : items) counts.merge(c.getResult(), 1L, Long::sum);
+        return statsOf(counts);
+    }
+
+    private TestingDto.RunStats statsOf(Map<String, Long> c) {
+        long total = c.values().stream().mapToLong(Long::longValue).sum();
+        return new TestingDto.RunStats(total, c.getOrDefault("PASS", 0L), c.getOrDefault("FAIL", 0L),
+            c.getOrDefault("BLOCKED", 0L), c.getOrDefault("SKIP", 0L), c.getOrDefault("NT", 0L),
+            c.getOrDefault("NA", 0L), c.getOrDefault("PENDING", 0L));
     }
 
     private TestingDto.RunResponse toRunResponse(TestRun r, TestingDto.RunStats stats) {
@@ -327,15 +369,17 @@ public class TestingService {
     }
 
     private TestingDto.RunCaseResponse toRunCaseResponse(TestRunCase c) {
-        return new TestingDto.RunCaseResponse(c.getId(), c.getRunId(), c.getCaseId(), c.getPlatform(), c.getSortOrder(),
-            c.getTitle(), c.getPrecondition(), MAPPER.readTree(c.getStepsJson()), c.getPriority(),
-            c.getResult(), c.getNote(), c.getQaItemId(), c.getExecutedAt());
+        return new TestingDto.RunCaseResponse(c.getId(), c.getRunId(), c.getRunSuiteId(), c.getCaseId(), c.getPlatform(),
+            c.getSortOrder(), c.getTitle(), c.getPrecondition(), MAPPER.readTree(c.getStepsJson()), c.getPriority(),
+            c.getCode(), c.getCategoryMid(), c.getCategorySub(), c.getScreenId(), c.getRequirementId(), c.getTestData(),
+            c.getResult(), c.getNote(), c.getQaItemId(), c.getExecutedAt(), c.getExecutedBy());
     }
 
     private TestingDto.CaseResponse toCaseResponse(TestCase c) {
         return new TestingDto.CaseResponse(c.getId(), c.getProjectId(), c.getSuiteId(), c.getTitle(),
             c.getPrecondition(), MAPPER.readTree(c.getStepsJson()), c.getPriority(), c.getOrigin(),
-            c.getFlowId(), c.isFlowStale(), c.getCreatedAt(), c.getUpdatedAt());
+            c.getFlowId(), c.isFlowStale(), c.getCode(), c.getCategoryMid(), c.getCategorySub(), c.getScreenId(),
+            c.getRequirementId(), c.getTestData(), c.getCreatedAt(), c.getUpdatedAt());
     }
 
     private TestingDto.FlowResponse toFlowResponse(TestFlow f) {

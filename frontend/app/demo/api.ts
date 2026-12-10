@@ -9,6 +9,7 @@ import type {
   QaPriority,
   QaStatus,
   TestCaseCreateRequest,
+  TestCasePriority,
   TestCaseUpdateRequest,
   TestRunCaseResult,
   UpdateCreateRequest,
@@ -870,7 +871,7 @@ const ROUTES: Route[] = [
           title: req.title,
           precondition: req.precondition ?? null,
           steps: req.steps ?? [],
-          priority: (lower(req.priority) || 'medium') as QaPriority,
+          priority: ((req.priority ?? 'P1') as string).toUpperCase() as TestCasePriority,
           // 플로우에서 뽑아낸 케이스는 FLOW 오리진으로 연결.
           origin: flowId != null ? 'FLOW' : 'MANUAL',
           flowId,
@@ -907,7 +908,7 @@ const ROUTES: Route[] = [
         title: req.title,
         precondition: req.precondition ?? null,
         steps: req.steps ?? [],
-        priority: (lower(req.priority) || 'medium') as QaPriority,
+        priority: ((req.priority ?? 'P1') as string).toUpperCase() as TestCasePriority,
         origin: 'MANUAL',
         flowId: null,
         flowStale: false,
@@ -932,7 +933,7 @@ const ROUTES: Route[] = [
       if (req.title !== undefined) t.title = req.title
       if (req.precondition !== undefined) t.precondition = req.precondition || null
       if (req.steps !== undefined) t.steps = req.steps
-      if (req.priority !== undefined) t.priority = lower(req.priority) as QaPriority
+      if (req.priority !== undefined) t.priority = String(req.priority).toUpperCase() as TestCasePriority
       // 제목/스텝을 직접 수정하면 플로우 변경분을 반영한 것으로 보고 stale 해제.
       if (req.title !== undefined || req.steps !== undefined) t.flowStale = false
       t.updatedAt = db.nowIso()

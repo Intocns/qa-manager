@@ -1,0 +1,122 @@
+package com.qamanager.testing;
+
+import com.qamanager.common.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+
+import java.time.LocalDate;
+
+/**
+ * 회차(런)별 시나리오 수행 정보. 담당자·상태·결과는 회차마다 다르므로 스위트가 아니라 런 × 스위트 단위로 둔다.
+ * code/name/category 는 런 생성 시점의 스위트 스냅샷 — 원본 스위트가 바뀌거나 지워져도 남는다.
+ */
+@Getter
+@Entity
+@Table(name = "test_run_suite")
+public class TestRunSuite extends BaseEntity {
+
+    public enum Status { NOT_STARTED, IN_PROGRESS, RETEST, DONE }
+    public enum Result { PENDING, PASS, FAIL, BLOCKED, NT }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "run_id", nullable = false)
+    private Long runId;
+
+    @Column(name = "suite_id")
+    private Long suiteId;
+
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
+    @Column(name = "code", length = 50)
+    private String code;
+
+    @Column(name = "name", nullable = false, length = 100)
+    private String name;
+
+    @Column(name = "category", length = 100)
+    private String category;
+
+    @Column(name = "owner_main_id")
+    private Long ownerMainId;
+
+    @Column(name = "owner_sub_id")
+    private Long ownerSubId;
+
+    @Column(name = "reviewer_id")
+    private Long reviewerId;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status = Status.NOT_STARTED.name();
+
+    @Column(name = "result", nullable = false, length = 20)
+    private String result = Result.PENDING.name();
+
+    @Column(name = "note", columnDefinition = "TEXT")
+    private String note;
+
+    @Column(name = "started_at")
+    private LocalDate startedAt;
+
+    @Column(name = "completed_at")
+    private LocalDate completedAt;
+
+    @Column(name = "reviewed_at")
+    private LocalDate reviewedAt;
+
+    protected TestRunSuite() {}
+
+    public TestRunSuite(Long runId, TestSuite source, int sortOrder) {
+        this.runId = runId;
+        this.suiteId = source.getId();
+        this.sortOrder = sortOrder;
+        this.code = source.getCode();
+        this.name = source.getName();
+        this.category = source.getCategory();
+    }
+
+    /** 다른 런으로 복제. keepResult 가 아니면 담당자만 가져가고 상태·결과·날짜는 처음으로. */
+    public static TestRunSuite copyOf(TestRunSuite src, Long runId, boolean keepResult) {
+        TestRunSuite copy = new TestRunSuite();
+        copy.runId = runId;
+        copy.suiteId = src.suiteId;
+        copy.sortOrder = src.sortOrder;
+        copy.code = src.code;
+        copy.name = src.name;
+        copy.category = src.category;
+        copy.ownerMainId = src.ownerMainId;
+        copy.ownerSubId = src.ownerSubId;
+        copy.reviewerId = src.reviewerId;
+        if (keepResult) {
+            copy.status = src.status;
+            copy.result = src.result;
+            copy.note = src.note;
+            copy.startedAt = src.startedAt;
+            copy.completedAt = src.completedAt;
+            copy.reviewedAt = src.reviewedAt;
+        }
+        return copy;
+    }
+
+    /** 전체 교체 (null 은 비움). status/result 는 호출 측에서 검증한 값. */
+    public void replace(Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result,
+                        String note, LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt) {
+        this.ownerMainId = ownerMainId;
+        this.ownerSubId = ownerSubId;
+        this.reviewerId = reviewerId;
+        this.status = status;
+        this.result = result;
+        this.note = Texts.blankToNull(note);
+        this.startedAt = startedAt;
+        this.completedAt = completedAt;
+        this.reviewedAt = reviewedAt;
+    }
+}

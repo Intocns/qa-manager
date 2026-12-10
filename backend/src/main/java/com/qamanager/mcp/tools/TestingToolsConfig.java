@@ -3,7 +3,6 @@ package com.qamanager.mcp.tools;
 import com.qamanager.projectupdate.ProjectUpdateService;
 import com.qamanager.projectupdate.UpdateDto;
 import com.qamanager.projectupdate.UpdateStatus;
-import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.testing.TestingDto;
 import com.qamanager.testing.TestingService;
 import org.springframework.context.annotation.Bean;
@@ -45,10 +44,12 @@ public class TestingToolsConfig {
     static final int MAX_RUN_CASES = 500;
     static final int PAGE_DEFAULT = 50;
     static final int PAGE_MAX = 200;
-    static final List<String> PRIORITIES = Arrays.stream(QaPriority.values()).map(QaPriority::getCode).toList();
+    /** 테스트 케이스 중요도 (P0 오픈 필수 · P1 일반 · P2 UI·드문 기능) */
+    static final List<String> PRIORITIES = List.of("P0", "P1", "P2");
     static final List<String> UPDATE_STATUSES = Arrays.stream(UpdateStatus.values()).map(UpdateStatus::getCode).toList();
     static final List<String> PLATFORMS = List.of("PC", "ANDROID", "IOS");
-    static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP");
+    /** NT: 테스트 불가(환경 미비·Spec Out), NA: 미구현·플랫폼 미지원 */
+    static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP", "NT", "NA");
 
     private final TestingService testing;
     private final ProjectUpdateService updates;
@@ -100,7 +101,8 @@ public class TestingToolsConfig {
                         "projectId", integer("프로젝트 id"),
                         "name", string("스위트 이름", SUITE_NAME_MAX)),
                 (args, memberId) -> testing.createSuite(args.requireLong("projectId"),
-                        new TestingDto.SuiteCreateRequest(args.requireString("name", SUITE_NAME_MAX))));
+                        new TestingDto.SuiteCreateRequest(args.requireString("name", SUITE_NAME_MAX),
+                                null, null, null, null, null, null, null)));
     }
 
     @Bean
@@ -138,7 +140,7 @@ public class TestingToolsConfig {
                 "title", string("케이스 제목", TITLE_MAX),
                 "precondition", string("사전 조건", TEXT_MAX),
                 "steps", TestingToolInputs.stepsSchema("스텝 목록(1개 이상)"),
-                "priority", oneOf("우선순위(기본 medium)", PRIORITIES),
+                "priority", oneOf("중요도(기본 P1)", PRIORITIES),
                 "suiteId", integer("이 케이스만 다른 스위트에 넣을 때"));
         return new FunctionalTool("create_test_cases", SCOPE_WRITE,
                 "테스트 케이스를 한 번에 여러 건(최대 " + MAX_CASES_PER_CALL + "건) 등록한다. 하나라도 형식이 틀리면 아무것도 등록하지 않는다. "
@@ -164,7 +166,8 @@ public class TestingToolsConfig {
                                     c.requireString("title", TITLE_MAX),
                                     c.optString("precondition", TEXT_MAX),
                                     TestingToolInputs.requireSteps(c, "steps"),
-                                    c.optOneOf("priority", PRIORITIES)));
+                                    c.optOneOf("priority", PRIORITIES),
+                                    null, null, null, null, null, null));
                         } catch (McpToolException e) {
                             throw new McpToolException("cases[" + i + "]: " + e.getMessage());
                         }
@@ -183,7 +186,7 @@ public class TestingToolsConfig {
                         "title", string("제목", TITLE_MAX),
                         "precondition", string("사전 조건", TEXT_MAX),
                         "steps", TestingToolInputs.stepsSchema("새 스텝 목록(전체 교체)"),
-                        "priority", oneOf("우선순위", PRIORITIES),
+                        "priority", oneOf("중요도", PRIORITIES),
                         "suiteId", integer("옮길 스위트 id. 0 이면 미분류로")),
                 (args, memberId) -> {
                     Long caseId = args.requireLong("caseId");
@@ -196,7 +199,8 @@ public class TestingToolsConfig {
                             args.optString("title", TITLE_MAX),
                             args.optString("precondition", TEXT_MAX),
                             steps,
-                            args.optOneOf("priority", PRIORITIES));
+                            args.optOneOf("priority", PRIORITIES),
+                            null, null, null, null, null, null);
                     if (req.suiteId() == null && req.title() == null && req.precondition() == null
                             && req.steps() == null && req.priority() == null) {
                         throw new McpToolException("바꿀 항목이 없습니다. title, precondition, steps, priority, suiteId 중 하나 이상을 보내세요.");
@@ -309,7 +313,7 @@ public class TestingToolsConfig {
                     if (result == null) {
                         return detail;
                     }
-                    return new TestingDto.RunDetailResponse(detail.run(),
+                    return new TestingDto.RunDetailResponse(detail.run(), detail.suites(),
                             detail.cases().stream().filter(c -> result.equals(c.result())).toList());
                 });
     }
@@ -354,7 +358,7 @@ public class TestingToolsConfig {
                     if (result == null && note == null && qaItemId == null) {
                         throw new McpToolException("기록할 항목이 없습니다. result, note, qaItemId 중 하나 이상을 보내세요.");
                     }
-                    return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId));
+                    return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId), memberId);
                 });
     }
 

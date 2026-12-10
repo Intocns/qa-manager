@@ -19,7 +19,7 @@ import {
   type TestCaseFilter,
   type TestCaseSortKey,
 } from '~/utils/testCaseFilter'
-import type { QaPriority, TestCase, TestCaseOrigin, TestSuite } from '~/types/api'
+import type { TestCase, TestCaseOrigin, TestCasePriority, TestSuite } from '~/types/api'
 
 const props = defineProps<{ projectId: number }>()
 
@@ -61,11 +61,11 @@ const pushSearch = useDebounceFn(() => {
 }, 200)
 watch(searchText, pushSearch)
 
-const { priority } = useSelectOptions()
+const { testPriority: priority } = useSelectOptions()
 /** 긴급 → 낮음 순 */
-const priorityOptions = computed<{ value: QaPriority | 'all'; label: string }[]>(() => [
+const priorityOptions = computed<{ value: TestCasePriority | 'all'; label: string }[]>(() => [
   { value: 'all', label: t('qa.filter.allPriorities') },
-  ...[...priority.value].reverse(),
+  ...priority.value,
 ])
 const originOptions = computed<{ value: TestCaseOrigin | 'all'; label: string }[]>(() => [
   { value: 'all', label: t('testcase.filter.allOrigins') },
@@ -341,7 +341,7 @@ function onSaved(saved: TestCase) {
     <!-- 케이스 테이블 -->
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 text-xs dark:border-slate-800">
-        <div class="relative min-w-[180px] flex-1 sm:max-w-xs">
+        <div class="relative min-w-search flex-1 sm:max-w-xs">
           <Search class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input
             v-model="searchText"
