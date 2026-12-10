@@ -40,26 +40,17 @@ const updateToProject = computed(() => {
 })
 
 // 사이드바에서 직접 조정 가능한 필터.
-// 프로젝트는 여러 개 선택 가능. 빈 배열 = 모든 프로젝트. (목록 화면에서 넘어온 단일 projectId 도 받아준다)
-const projectIds = ref<string[]>(
-  props.initialFilter.projectIds?.length
-    ? [...props.initialFilter.projectIds]
-    : props.initialFilter.projectId !== 'all' ? [props.initialFilter.projectId] : [],
-)
-const CHIP_CLS = 'max-w-full truncate rounded-full border px-2 py-0.5 text-2xs font-medium transition'
-const CHIP_ON_CLS = 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
-const CHIP_OFF_CLS = 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60'
-function toggleProject(id: string) {
-  projectIds.value = projectIds.value.includes(id)
-    ? projectIds.value.filter((x) => x !== id)
-    : [...projectIds.value, id]
-}
+const projectId = ref(props.initialFilter.projectId)
 const updateId = ref(props.initialFilter.updateId)
 const status = ref(props.initialFilter.status)
 const priority = ref(props.initialFilter.priority)
 
 const { t } = useI18n()
 const { qaStatus: qaStatusOpts, priority: priorityOpts } = useSelectOptions()
+const projectFilterOptions = computed(() => [
+  { value: 'all', label: t('qa.filter.allProjects') },
+  ...props.projects.map((p) => ({ value: String(p.id), label: p.name })),
+])
 const statusFilterOptions = computed(() => [{ value: 'all', label: t('qa.filter.allStatuses') }, ...qaStatusOpts.value])
 /** 긴급 → 낮음 순 */
 const priorityFilterOptions = computed(() => [{ value: 'all', label: t('qa.filter.allPriorities') }, ...[...priorityOpts.value].reverse()])
@@ -81,7 +72,7 @@ const filtersOpen = ref(true)
 const activeCount = computed(() => {
   let n = 0
   if (search.value.trim()) n++
-  if (projectIds.value.length > 0) n++
+  if (projectId.value !== 'all') n++
   if (updateId.value !== 'all') n++
   if (status.value !== 'all') n++
   if (priority.value !== 'all') n++
@@ -117,30 +108,28 @@ watch(hideReleased, (v) => {
 
 // 업데이트 옵션은 선택된 프로젝트로 캐스케이드 (+ 배포완료 숨기기 반영).
 const updateOptions = computed(() => {
-  const base = projectIds.value.length === 0
+  const base = projectId.value === 'all'
     ? props.updates
-    : props.updates.filter((u) => projectIds.value.includes(String(u.projectId)))
+    : props.updates.filter((u) => String(u.projectId) === projectId.value)
   return hideReleased.value ? base.filter((u) => u.status !== 'released') : base
 })
 const updateFilterOptions = computed(() => [
   { value: 'all', label: t('qa.filter.allUpdates') },
   ...updateOptions.value.map((u) => ({ value: String(u.id), label: `${u.version} - ${u.title}` })),
 ])
-// 프로젝트를 바꾸면 고른 프로젝트들에 속하지 않는 업데이트 선택은 해제.
-watch(projectIds, (pids) => {
-  if (pids.length === 0 || updateId.value === 'all') return
+// 프로젝트를 바꾸면 그 프로젝트에 속하지 않는 업데이트 선택은 해제.
+watch(projectId, (pid) => {
+  if (pid === 'all' || updateId.value === 'all') return
   const u = props.updates.find((x) => String(x.id) === updateId.value)
-  if (!u || !pids.includes(String(u.projectId))) updateId.value = 'all'
+  if (!u || String(u.projectId) !== pid) updateId.value = 'all'
 })
 // 범위(프로젝트/업데이트)가 바뀌면 상위가 그 범위의 목록을 다시 받는다. 위 watch 가 updateId 를 되돌리는 경우도 한 번에 반영되게 flush 'post'.
-// 서버 조회는 단일 프로젝트만 지원하므로, 2개 이상이면 전체 범위를 받아 클라이언트에서 거른다.
-watch([projectIds, updateId], ([p, u]) => emit('update:scope', { projectId: p.length === 1 ? p[0]! : 'all', updateId: u }), { flush: 'post' })
+watch([projectId, updateId], ([p, u]) => emit('update:scope', { projectId: p, updateId: u }), { flush: 'post' })
 
 const filterState = computed<QaFilterState>(() => ({
   status: status.value,
   priority: priority.value,
-  projectId: 'all',
-  projectIds: projectIds.value.length ? projectIds.value : undefined,
+  projectId: projectId.value,
   updateId: updateId.value,
   search: search.value,
   testerId: extra.testerId,
@@ -239,26 +228,7 @@ watch(() => props.currentId, () => scrollCurrentIntoView())
           class="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-2 text-xs focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-emerald-500/20"
         />
       </div>
-      <div class="flex flex-wrap gap-1" role="group" :aria-label="$t('qa.fields.project')">
-        <button
-          type="button"
-          :aria-pressed="projectIds.length === 0"
-          :class="[CHIP_CLS, projectIds.length === 0 ? CHIP_ON_CLS : CHIP_OFF_CLS]"
-          @click="projectIds = []"
-        >
-          {{ $t('qa.filter.allProjects') }}
-        </button>
-        <button
-          v-for="p in projects"
-          :key="p.id"
-          type="button"
-          :aria-pressed="projectIds.includes(String(p.id))"
-          :class="[CHIP_CLS, projectIds.includes(String(p.id)) ? CHIP_ON_CLS : CHIP_OFF_CLS]"
-          @click="toggleProject(String(p.id))"
-        >
-          {{ p.name }}
-        </button>
-      </div>
+      <AppSelect v-model="projectId" size="sm" rounded="lg" :options="projectFilterOptions" />
       <AppSelect v-model="updateId" size="sm" rounded="lg" :options="updateFilterOptions" />
       <label class="flex cursor-pointer select-none items-center gap-1.5 px-0.5 text-2xs font-medium text-slate-500 dark:text-slate-400">
         <input
