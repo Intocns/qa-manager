@@ -40,6 +40,9 @@ public class TestingToolsConfig {
     static final int TEXT_MAX = 4000;
     static final int NOTE_MAX = 2000;
     static final int VERSION_MAX = 50;
+    /** 통합테스트 양식 필드 (TC ID · 시나리오 ID 는 50자, 나머지 100자) */
+    static final int CODE_MAX = 50;
+    static final int FIELD_MAX = 100;
     static final int MAX_CASES_PER_CALL = 50;
     static final int MAX_RUN_CASES = 500;
     static final int PAGE_DEFAULT = 50;
@@ -96,13 +99,27 @@ public class TestingToolsConfig {
     @Bean
     McpTool createTestSuiteTool() {
         return new FunctionalTool("create_test_suite", SCOPE_WRITE,
-                "프로젝트에 테스트 스위트를 만든다. 같은 이름이 있는지 list_test_suites 로 먼저 확인한다.",
+                "프로젝트에 테스트 스위트(통합테스트 시나리오)를 만든다. 같은 이름이 있는지 list_test_suites 로 먼저 확인한다. "
+                        + "platforms 는 이 시나리오를 수행할 기본 OS 로, 테스트 런을 만들 때 기본 선택된다.",
                 object(List.of("projectId", "name"),
                         "projectId", integer("프로젝트 id"),
-                        "name", string("스위트 이름", SUITE_NAME_MAX)),
+                        "name", string("스위트 이름(시나리오 제목)", SUITE_NAME_MAX),
+                        "code", string("시나리오 ID (예: 스캔-진입-001)", CODE_MAX),
+                        "category", string("대분류 — 화면에서 스위트를 이 값으로 묶는다", FIELD_MAX),
+                        "categoryMid", string("중분류", FIELD_MAX),
+                        "screenId", string("화면 ID", FIELD_MAX),
+                        "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "expectedResult", string("시나리오 예상결과", TEXT_MAX),
+                        "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
                 (args, memberId) -> testing.createSuite(args.requireLong("projectId"),
                         new TestingDto.SuiteCreateRequest(args.requireString("name", SUITE_NAME_MAX),
-                                null, null, null, null, null, null, null)));
+                                args.optString("code", CODE_MAX),
+                                args.optString("category", FIELD_MAX),
+                                args.optString("categoryMid", FIELD_MAX),
+                                args.optString("screenId", FIELD_MAX),
+                                args.optString("requirementId", FIELD_MAX),
+                                args.optString("expectedResult", TEXT_MAX),
+                                args.optStringList("platforms", PLATFORMS))));
     }
 
     @Bean
@@ -113,7 +130,7 @@ public class TestingToolsConfig {
                 object(List.of("projectId"),
                         "projectId", integer("프로젝트 id"),
                         "suiteId", integer("스위트 id. 0 이면 미분류 케이스만"),
-                        "text", string("제목에 들어 있는 글자", TITLE_MAX),
+                        "text", string("제목 또는 TC ID 에 들어 있는 글자", TITLE_MAX),
                         "limit", integer("한 번에 가져올 수 (기본 " + PAGE_DEFAULT + ", 최대 " + PAGE_MAX + ")"),
                         "offset", integer("건너뛸 수 (기본 0)")),
                 (args, memberId) -> {
@@ -125,7 +142,8 @@ public class TestingToolsConfig {
                     List<TestingDto.CaseResponse> matched = testing.listCases(args.requireLong("projectId")).stream()
                             .filter(c -> suiteId == null
                                     || (suiteId == 0 ? c.suiteId() == null : suiteId.equals(c.suiteId())))
-                            .filter(c -> needle == null || c.title().toLowerCase(Locale.ROOT).contains(needle))
+                            .filter(c -> needle == null || c.title().toLowerCase(Locale.ROOT).contains(needle)
+                                    || (c.code() != null && c.code().toLowerCase(Locale.ROOT).contains(needle)))
                             .toList();
                     Map<String, Object> out = new LinkedHashMap<>();
                     out.put("total", matched.size());
@@ -141,7 +159,13 @@ public class TestingToolsConfig {
                 "precondition", string("사전 조건", TEXT_MAX),
                 "steps", TestingToolInputs.stepsSchema("스텝 목록(1개 이상)"),
                 "priority", oneOf("중요도(기본 P1)", PRIORITIES),
-                "suiteId", integer("이 케이스만 다른 스위트에 넣을 때"));
+                "suiteId", integer("이 케이스만 다른 스위트에 넣을 때"),
+                "code", string("TC ID (예: TC-001)", CODE_MAX),
+                "categoryMid", string("중분류", FIELD_MAX),
+                "categorySub", string("소분류", FIELD_MAX),
+                "screenId", string("화면 ID", FIELD_MAX),
+                "requirementId", string("요구사항 ID", FIELD_MAX),
+                "testData", string("테스트 데이터(계정·입력값 등)", TEXT_MAX));
         return new FunctionalTool("create_test_cases", SCOPE_WRITE,
                 "테스트 케이스를 한 번에 여러 건(최대 " + MAX_CASES_PER_CALL + "건) 등록한다. 하나라도 형식이 틀리면 아무것도 등록하지 않는다. "
                         + "suiteId 는 list_test_suites 로 찾고, 비우면 미분류로 들어간다. "
@@ -167,7 +191,12 @@ public class TestingToolsConfig {
                                     c.optString("precondition", TEXT_MAX),
                                     TestingToolInputs.requireSteps(c, "steps"),
                                     c.optOneOf("priority", PRIORITIES),
-                                    null, null, null, null, null, null));
+                                    c.optString("code", CODE_MAX),
+                                    c.optString("categoryMid", FIELD_MAX),
+                                    c.optString("categorySub", FIELD_MAX),
+                                    c.optString("screenId", FIELD_MAX),
+                                    c.optString("requirementId", FIELD_MAX),
+                                    c.optString("testData", TEXT_MAX)));
                         } catch (McpToolException e) {
                             throw new McpToolException("cases[" + i + "]: " + e.getMessage());
                         }
@@ -187,7 +216,13 @@ public class TestingToolsConfig {
                         "precondition", string("사전 조건", TEXT_MAX),
                         "steps", TestingToolInputs.stepsSchema("새 스텝 목록(전체 교체)"),
                         "priority", oneOf("중요도", PRIORITIES),
-                        "suiteId", integer("옮길 스위트 id. 0 이면 미분류로")),
+                        "suiteId", integer("옮길 스위트 id. 0 이면 미분류로"),
+                        "code", string("TC ID", CODE_MAX),
+                        "categoryMid", string("중분류", FIELD_MAX),
+                        "categorySub", string("소분류", FIELD_MAX),
+                        "screenId", string("화면 ID", FIELD_MAX),
+                        "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "testData", string("테스트 데이터", TEXT_MAX)),
                 (args, memberId) -> {
                     Long caseId = args.requireLong("caseId");
                     JsonNode steps = TestingToolInputs.steps(args, "steps");
@@ -200,10 +235,18 @@ public class TestingToolsConfig {
                             args.optString("precondition", TEXT_MAX),
                             steps,
                             args.optOneOf("priority", PRIORITIES),
-                            null, null, null, null, null, null);
+                            args.optString("code", CODE_MAX),
+                            args.optString("categoryMid", FIELD_MAX),
+                            args.optString("categorySub", FIELD_MAX),
+                            args.optString("screenId", FIELD_MAX),
+                            args.optString("requirementId", FIELD_MAX),
+                            args.optString("testData", TEXT_MAX));
                     if (req.suiteId() == null && req.title() == null && req.precondition() == null
-                            && req.steps() == null && req.priority() == null) {
-                        throw new McpToolException("바꿀 항목이 없습니다. title, precondition, steps, priority, suiteId 중 하나 이상을 보내세요.");
+                            && req.steps() == null && req.priority() == null && req.code() == null
+                            && req.categoryMid() == null && req.categorySub() == null && req.screenId() == null
+                            && req.requirementId() == null && req.testData() == null) {
+                        throw new McpToolException("바꿀 항목이 없습니다. title, precondition, steps, priority, suiteId, "
+                                + "code, categoryMid, categorySub, screenId, requirementId, testData 중 하나 이상을 보내세요.");
                     }
                     return testing.updateCase(caseId, req);
                 });

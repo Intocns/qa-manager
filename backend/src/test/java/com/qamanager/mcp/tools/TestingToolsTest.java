@@ -125,6 +125,28 @@ class TestingToolsTest {
     }
 
     @Test
+    void create_test_suite_와_create_test_cases_는_통합테스트_양식_필드를_넘긴다() {
+        config.createTestSuiteTool().call(args("projectId", 1, "name", "플로팅 진입", "code", "스캔-진입-001",
+                "category", "진입·공통", "expectedResult", "펼쳐진다", "platforms", List.of("IOS", "ANDROID")), ME);
+        ArgumentCaptor<TestingDto.SuiteCreateRequest> suite = ArgumentCaptor.forClass(TestingDto.SuiteCreateRequest.class);
+        verify(testing).createSuite(eq(1L), suite.capture());
+        assertThat(suite.getValue().code()).isEqualTo("스캔-진입-001");
+        assertThat(suite.getValue().category()).isEqualTo("진입·공통");
+        assertThat(suite.getValue().platforms()).containsExactly("IOS", "ANDROID");
+
+        config.createTestCasesTool().call(args("projectId", 1, "suiteId", 10, "cases", List.of(
+                Map.of("title", "버튼 노출", "priority", "P0", "code", "TC-001", "categoryMid", "앱 홈",
+                        "categorySub", "플로팅 버튼", "screenId", "AI_01_011", "testData", "개 1마리 계정",
+                        "steps", List.of(Map.of("action", "앱 실행", "expected", "버튼이 보인다"))))), ME);
+        ArgumentCaptor<TestingDto.CaseBulkCreateRequest> bulk = ArgumentCaptor.forClass(TestingDto.CaseBulkCreateRequest.class);
+        verify(testing).bulkCreateCases(eq(1L), bulk.capture());
+        TestingDto.CaseCreateRequest c = bulk.getValue().cases().get(0);
+        assertThat(List.of(c.code(), c.categoryMid(), c.categorySub(), c.screenId(), c.testData()))
+                .containsExactly("TC-001", "앱 홈", "플로팅 버튼", "AI_01_011", "개 1마리 계정");
+        assertThat(c.requirementId()).isNull();
+    }
+
+    @Test
     void create_test_cases_는_하나라도_틀리면_어느_케이스인지_알리고_등록하지_않는다() {
         assertThatThrownBy(() -> config.createTestCasesTool().call(args("projectId", 1, "cases", List.of(
                 Map.of("title", "정상", "steps", List.of(step("a", "b"))),
