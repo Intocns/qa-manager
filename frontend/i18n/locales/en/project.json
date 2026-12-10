@@ -99,7 +99,11 @@
       "closed": "Closed",
       "open": "In progress",
       "empty": "No test runs yet. Create one with [New test run].",
-      "needUpdate": "Create an update (version) first."
+      "needUpdate": "Create an update (version) first.",
+      "colResult": "Results",
+      "colActions": "More",
+      "deleteConfirm": "Delete the test run \"{name}\"? All results and scenario details are deleted with it. This cannot be undone.",
+      "deleteFailed": "Could not delete the test run."
     },
     "filter": {
       "viewLabel": "View",

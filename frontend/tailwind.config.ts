@@ -17,6 +17,7 @@ export default {
     extend: {
       spacing: {
         header: '3.3125rem', // 53px — 상단 헤더 높이 (사이드바·설정·알림 헤더 공통)
+        29: '7.25rem', // 116px — QA 통계 카드 높이 (로딩 자리 표시)
       },
       maxWidth: {
         content: '87.5rem', // 1400px — default 레이아웃 본문 최대폭

@@ -1,4 +1,4 @@
-import type { TestRunCase, TestRunCaseResult } from '~/types/api'
+import type { TestRunCase, TestRunCaseResult, TestRunStats } from '~/types/api'
 
 /**
  * 플랫폼별 결과를 TC 하나의 결과로 합치는 우선순위 (통합테스트 양식).
@@ -52,4 +52,25 @@ export function runMetrics(cases: TestRunCase[]): RunMetrics {
     defectRate: pct(fail, total),
     issueRate: pct(fail, pass + fail),
   }
+}
+
+/* ─── 런 목록 요약 (TestRunStats 기준) ─── */
+
+/** 실행 완료 수 (PENDING 제외) */
+export function executedCount(s: TestRunStats) {
+  return s.total - s.pending
+}
+export function executedPercent(s: TestRunStats) {
+  return s.total > 0 ? Math.round((executedCount(s) / s.total) * 100) : 0
+}
+
+/** 결과별 칩 — 0건인 결과는 생략 */
+const CHIP_META = [
+  { key: 'pass',    cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
+  { key: 'fail',    cls: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' },
+  { key: 'blocked', cls: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
+  { key: 'skip',    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+] as const
+export function resultChips(s: TestRunStats) {
+  return CHIP_META.map((m) => ({ ...m, count: s[m.key] })).filter((c) => c.count > 0)
 }
