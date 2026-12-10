@@ -31,12 +31,13 @@ export default {
         '3xs': fs('0.6875rem'), // 11px — 보조 메타 정보
         '2xs': fs('0.75rem'), // 12px — 촘촘한 표·라벨
         // 2xs~4xs 는 줄 높이를 지정하지 않는다 (감싼 요소의 줄 높이를 따름)
-        xs: [fs('0.8125rem'), { lineHeight: '1rem' }], // 13px (기본 12)
-        sm: [fs('0.9375rem'), { lineHeight: '1.25rem' }], // 15px (기본 14)
-        base: [fs('1.0625rem'), { lineHeight: '1.5rem' }], // 17px (기본 16)
-        lg: [fs('1.1875rem'), { lineHeight: '1.75rem' }], // 19px (기본 18)
-        xl: [fs('1.3125rem'), { lineHeight: '1.75rem' }], // 21px (기본 20)
-        '2xl': [fs('1.5625rem'), { lineHeight: '2rem' }], // 25px (기본 24)
+        // 줄 높이는 배수로 둔다 — 글자 크기(text-bump 포함)를 따라 같이 커진다
+        xs: [fs('0.8125rem'), { lineHeight: '1.5' }], // 13px · 줄 ≈ 19.5px (기본 12/16)
+        sm: [fs('0.9375rem'), { lineHeight: '1.6' }], // 15px · 줄 24px — 본문 (기본 14/20)
+        base: [fs('1.0625rem'), { lineHeight: '1.6' }], // 17px · 줄 ≈ 27px (기본 16/24)
+        lg: [fs('1.1875rem'), { lineHeight: '1.5' }], // 19px · 줄 ≈ 28.5px (기본 18/28)
+        xl: [fs('1.3125rem'), { lineHeight: '1.4' }], // 21px · 줄 ≈ 29.4px (기본 20/28)
+        '2xl': [fs('1.5625rem'), { lineHeight: '1.3' }], // 25px · 줄 ≈ 32.5px (기본 24/32)
       },
     },
   },
