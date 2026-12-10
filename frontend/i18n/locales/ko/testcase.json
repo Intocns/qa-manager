@@ -84,7 +84,8 @@
       "historyEmpty": "아직 이 케이스가 들어간 테스트 런이 없습니다.",
       "latestResult": "최근 결과",
       "runCount": "총 {n}회 수행",
-      "snapshotChanged": "지금과 다른(수정 전) 내용으로 수행했습니다."
+      "snapshotChanged": "지금과 다른(수정 전) 내용으로 수행했습니다.",
+      "resize": "패널 폭 조절 (끌거나 ←/→, 더블클릭하면 기본 폭)"
     }
   }
 }

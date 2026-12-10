@@ -84,7 +84,8 @@
       "historyEmpty": "No test run includes this case yet.",
       "latestResult": "Latest result",
       "runCount": "{n} runs",
-      "snapshotChanged": "Run with an earlier version of this case."
+      "snapshotChanged": "Run with an earlier version of this case.",
+      "resize": "Resize panel (drag or ←/→, double-click to reset)"
     }
   }
 }

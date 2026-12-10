@@ -82,6 +82,38 @@ async function close() {
   if (await confirmLeave()) emit('close')
 }
 
+/* ─── 패널 폭 조절 — 왼쪽 경계 핸들로 끌어서 최소 480px ~ 화면의 70% (브라우저에 기억) ─── */
+const PANEL_MIN = 480
+const PANEL_MAX_RATIO = 0.7
+const panelWidth = useLocalStorage('qa-manager:case-panel-width', 672, { initOnMounted: true })
+const { width: viewportWidth } = useWindowSize()
+const resizable = computed(() => viewportWidth.value >= 768) // 좁은 화면은 전체 폭
+const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, PANEL_MIN), viewportWidth.value * PANEL_MAX_RATIO))
+const effectiveWidth = computed(() => clampWidth(panelWidth.value))
+const resizing = ref(false)
+function startResize(e: PointerEvent) {
+  const handle = e.currentTarget as HTMLElement
+  handle.setPointerCapture(e.pointerId)
+  resizing.value = true
+  const move = (ev: PointerEvent) => { panelWidth.value = clampWidth(window.innerWidth - ev.clientX) }
+  const up = () => {
+    resizing.value = false
+    handle.removeEventListener('pointermove', move)
+    handle.removeEventListener('pointerup', up)
+    handle.removeEventListener('pointercancel', up)
+  }
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('pointerup', up)
+  handle.addEventListener('pointercancel', up)
+}
+function resizeByKey(e: KeyboardEvent) {
+  const step = e.shiftKey ? 64 : 16
+  if (e.key === 'ArrowLeft') panelWidth.value = clampWidth(effectiveWidth.value + step)
+  else if (e.key === 'ArrowRight') panelWidth.value = clampWidth(effectiveWidth.value - step)
+  else return
+  e.preventDefault()
+}
+
 /** 내용에 맞춰 늘어나는 textarea (field-sizing 미지원 웹뷰 대비). 숨은 탭에서는 건너뛴다. */
 // height:auto 로 잠깐 접히는 순간 스크롤 영역이 짧아져 스크롤 위치가 위로 튄다 → 위치를 되돌린다.
 // 컴포넌트가 다시 그려질 때마다 모든 칸을 다시 재지 않도록, 값이 바뀐 칸만 잰다.
@@ -91,8 +123,17 @@ function fitHeight(el: HTMLTextAreaElement & { _fitValue?: string }) {
   const scroller = el.closest('.overflow-y-auto')
   const top = scroller?.scrollTop ?? 0
   el.style.height = 'auto'
-  if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
-  else el._fitValue = undefined // 숨은 탭: 보일 때 다시 잰다
+  if (el.scrollHeight > 0) {
+    // data-max-rows 가 있으면 그 줄 수까지만 늘리고, 넘치면 칸 안에서 스크롤
+    const maxRows = Number(el.dataset.maxRows) || 0
+    const cs = getComputedStyle(el)
+    const max = maxRows > 0
+      ? parseFloat(cs.lineHeight) * maxRows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
+      : Infinity
+    const h = el.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
+    el.style.height = `${Math.min(h, max)}px`
+    el.style.overflowY = h > max ? 'auto' : 'hidden'
+  } else el._fitValue = undefined // 숨은 탭: 보일 때 다시 잰다
   if (scroller) scroller.scrollTop = top
 }
 const vAutosize = { mounted: fitHeight, updated: fitHeight }
@@ -250,9 +291,34 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
 
 <template>
   <aside
-    class="fixed inset-y-0 right-0 z-40 flex w-full max-w-panel flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+    :class="['fixed inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden rounded-l-2xl', resizable ? 'max-w-none' : 'max-w-panel', resizing && 'select-none']"
+    :style="resizable ? { width: `${effectiveWidth}px` } : undefined"
+    class="border-l-2 border-slate-300 bg-white shadow-2xl ring-1 ring-slate-900/5 dark:border-slate-600 dark:bg-slate-900 dark:ring-black/40"
     :aria-label="mode === 'edit' ? $t('testcase.modal.editTitle') : $t('testcase.modal.createTitle')"
   >
+    <!-- 폭 조절 핸들 (왼쪽 경계 가운데) -->
+    <div
+      v-if="resizable"
+      role="separator"
+      aria-orientation="vertical"
+      tabindex="0"
+      :aria-label="$t('testcase.panel.resize')"
+      :aria-valuenow="effectiveWidth"
+      :aria-valuemin="PANEL_MIN"
+      :aria-valuemax="Math.round(viewportWidth * PANEL_MAX_RATIO)"
+      class="group absolute inset-y-0 left-0 z-10 flex w-3 cursor-col-resize touch-none items-center justify-center focus:outline-none"
+      @pointerdown.prevent="startResize"
+      @keydown="resizeByKey"
+      @dblclick="panelWidth = 672"
+    >
+      <span
+        :class="[
+          'h-12 w-1.5 rounded-full transition-colors',
+          resizing ? 'bg-emerald-500' : 'bg-slate-300 group-hover:bg-slate-400 group-focus-visible:bg-emerald-500 dark:bg-slate-600 dark:group-hover:bg-slate-500',
+        ]"
+      />
+    </div>
+
     <!-- 헤더: 닫기 · TC ID · 삭제 · 저장 -->
     <header class="flex h-header shrink-0 items-center gap-2 border-b border-slate-100 px-4 dark:border-slate-800">
       <button
@@ -344,11 +410,11 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
       <div v-show="tab === 'content'" class="mt-5 space-y-5">
         <label class="block">
           <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.modal.preconditionLabel') }}</span>
-          <textarea v-model="form.precondition" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.preconditionPlaceholder')" :class="['mt-1', boxCls]" />
+          <textarea v-model="form.precondition" v-autosize data-max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.preconditionPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
         </label>
         <label class="block">
           <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.fields.testData') }}</span>
-          <textarea v-model="form.testData" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.testDataPlaceholder')" :class="['mt-1', boxCls]" />
+          <textarea v-model="form.testData" v-autosize data-max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.testDataPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
         </label>
 
         <!-- 스텝 -->
