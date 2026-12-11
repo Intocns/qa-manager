@@ -3,8 +3,9 @@ import { Search, Inbox } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
-import { applyQaFilter, saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
+import { saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaItem } from '~/types/api'
 
 const props = defineProps<{
@@ -13,9 +14,25 @@ const props = defineProps<{
   members?: Member[]
   /** 주면 업데이트 열에 프로젝트 이름을 함께 보여준다 (대시보드처럼 여러 프로젝트가 섞인 목록) */
   projects?: Project[]
+  /** 서버가 필터를 건 전체 건수 (페이지가 아니라 결과 전체) */
+  total?: number
 }>()
 
+/** 서버 페이징 조회 조건 — 필터는 화면이 아니라 서버에서 건다 (다른 페이지의 결과도 잡히도록) */
+export interface QaListQuery {
+  status?: string
+  priority?: string
+  updateId?: number
+  testerId?: number
+  assigneeId?: number
+  mine?: boolean
+  hideReleased?: boolean
+  q?: string
+}
+const emit = defineEmits<{ query: [query: QaListQuery] }>()
+
 const auth = useAuthStore()
+const preview = useHoverPreview<QaItem>()
 
 /* '배포완료 숨기기' — 상세 사이드바와 공유하는 localStorage 영속 설정 */
 const HIDE_RELEASED_KEY = 'qa-filter-hide-released'
@@ -58,13 +75,23 @@ const filterState = computed<QaFilterState>(() => ({
   search: search.value,
 }))
 
-const filtered = computed(() => applyQaFilter(
-  props.items,
-  filterState.value,
-  auth.user?.id,
-  undefined,
-  hideReleased.value ? releasedUpdateIds.value : undefined,
-))
+const filtered = computed(() => props.items)
+
+// 검색어는 입력이 멈춘 뒤 보낸다
+const debouncedSearch = refDebounced(search, 300)
+const query = computed<QaListQuery>(() => ({
+  status: statusFilter.value === 'all' ? undefined : statusFilter.value,
+  priority: priorityFilter.value === 'all' ? undefined : priorityFilter.value,
+  updateId: updateFilter.value === 'all' ? undefined : Number(updateFilter.value),
+  testerId: testerFilter.value ?? undefined,
+  assigneeId: assigneeFilter.value ?? undefined,
+  mine: mineOnly.value || undefined,
+  hideReleased: hideReleased.value || undefined,
+  q: debouncedSearch.value.trim() || undefined,
+}))
+watch(query, (q, old) => {
+  if (JSON.stringify(q) !== JSON.stringify(old)) emit('query', q)
+})
 
 const memberOptions = computed<Member[]>(() => props.members ?? [])
 
@@ -158,7 +185,7 @@ function rememberFilter() {
           <input v-model="mineOnly" type="checkbox" class="accent-emerald-500" />
           <span class="text-slate-600 dark:text-slate-300">{{ $t('qa.list.mineOnly') }}</span>
         </label>
-        <span class="ml-auto whitespace-nowrap text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', filtered.length) }}</span>
+        <span class="ml-auto whitespace-nowrap text-slate-400 dark:text-slate-500">{{ $t('qa.list.totalCount', total ?? filtered.length) }}</span>
       </div>
     </div>
 
@@ -184,6 +211,8 @@ function rememberFilter() {
             :key="item.id"
             class="cursor-pointer border-b border-slate-50 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
             @click="rememberFilter(); $router.push(`/qa/${item.id}`)"
+            @mouseenter="preview.show(item, $event)"
+            @mouseleave="preview.hide()"
           >
             <td class="px-5 py-4">
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>{{ item.title }}</p>
@@ -226,5 +255,6 @@ function rememberFilter() {
         </tbody>
       </table>
     </div>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>
 </template>

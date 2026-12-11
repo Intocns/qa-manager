@@ -9,6 +9,7 @@ import type {
   QaPriority,
   QaStatus,
   TestCaseCreateRequest,
+  TestCasePriority,
   TestCaseUpdateRequest,
   TestRunCaseResult,
   UpdateCreateRequest,
@@ -157,6 +158,25 @@ function requireAdmin(db: DemoDb) {
 }
 
 /* ─────────────── 연쇄 삭제 ─────────────── */
+/** QA 목록 공통 필터 (/api/qa · /api/qa/page) */
+function filterDemoQa(query: Record<string, unknown>, db: DemoDb) {
+  let list = db.state.qa
+  if (query.projectId != null && query.projectId !== '') {
+    const pid = Number(query.projectId)
+    const updateIds = new Set(db.state.updates.filter((u) => u.projectId === pid).map((u) => u.id))
+    list = list.filter((q) => updateIds.has(q.updateId))
+  }
+  if (query.updateId != null && query.updateId !== '') list = list.filter((q) => q.updateId === Number(query.updateId))
+  if (query.status) list = list.filter((q) => q.status === lower(String(query.status)))
+  if (query.priority) list = list.filter((q) => q.priority === lower(String(query.priority)))
+  if (query.assigneeId != null && query.assigneeId !== '') {
+    const aid = Number(query.assigneeId)
+    list = list.filter((q) => q.assignee1Id === aid || q.assignee2Id === aid)
+  }
+  if (query.testerId != null && query.testerId !== '') list = list.filter((q) => q.testerId === Number(query.testerId))
+  return list
+}
+
 function cascadeDeleteUpdates(db: DemoDb, updateIds: number[]) {
   const s = db.state
   const qaIds = s.qa.filter((q) => updateIds.includes(q.updateId)).map((q) => q.id)
@@ -561,23 +581,7 @@ const ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/qa$/,
-    handler: ({ query, db }) => {
-      let list = db.state.qa
-      if (query.projectId != null && query.projectId !== '') {
-        const pid = Number(query.projectId)
-        const updateIds = new Set(db.state.updates.filter((u) => u.projectId === pid).map((u) => u.id))
-        list = list.filter((q) => updateIds.has(q.updateId))
-      }
-      if (query.updateId != null && query.updateId !== '') list = list.filter((q) => q.updateId === Number(query.updateId))
-      if (query.status) list = list.filter((q) => q.status === lower(String(query.status)))
-      if (query.priority) list = list.filter((q) => q.priority === lower(String(query.priority)))
-      if (query.assigneeId != null && query.assigneeId !== '') {
-        const aid = Number(query.assigneeId)
-        list = list.filter((q) => q.assignee1Id === aid || q.assignee2Id === aid)
-      }
-      if (query.testerId != null && query.testerId !== '') list = list.filter((q) => q.testerId === Number(query.testerId))
-      return list.map((q) => db.qaDto(q))
-    },
+    handler: ({ query, db }) => filterDemoQa(query, db).map((q) => db.qaDto(q)),
   },
   {
     method: 'GET',
@@ -585,7 +589,23 @@ const ROUTES: Route[] = [
     handler: ({ query, db }) => {
       const size = [10, 50, 100].includes(Number(query.size)) ? Number(query.size) : 10
       const page = Math.max(0, Number(query.page) || 0)
-      const list = db.state.qa
+      let list = filterDemoQa(query, db)
+      const text = String(query.q ?? '').trim().toLowerCase()
+      if (text) {
+        list = list.filter((q) => {
+          const d = db.qaDto(q)
+          return [d.title, d.description, d.tester?.name, d.assignee1?.name, d.assignee2?.name]
+            .some((v) => (v ?? '').toLowerCase().includes(text))
+        })
+      }
+      if (String(query.mine) === 'true') {
+        const uid = db.state.currentUserId
+        list = list.filter((q) => q.testerId === uid || q.assignee1Id === uid || q.assignee2Id === uid)
+      }
+      if (String(query.hideReleased) === 'true') {
+        const released = new Set(db.state.updates.filter((u) => u.status === 'released').map((u) => u.id))
+        list = list.filter((q) => !released.has(q.updateId))
+      }
       return {
         content: list.slice(page * size, page * size + size).map((q) => db.qaDto(q)),
         page,
@@ -816,7 +836,7 @@ const ROUTES: Route[] = [
       const maxOrder = db.state.testSuites
         .filter((s) => s.projectId === projectId)
         .reduce((mx, s) => Math.max(mx, s.sortOrder), -1)
-      const suite: DemoTestSuite = { id: db.nextId(), projectId, name: String(body?.name ?? ''), sortOrder: maxOrder + 1 }
+      const suite: DemoTestSuite = { ...body, id: db.nextId(), projectId, name: String(body?.name ?? ''), sortOrder: maxOrder + 1 }
       db.state.testSuites.push(suite)
       db.save()
       return suite
@@ -831,8 +851,27 @@ const ROUTES: Route[] = [
       if (!suite) throw TESTING_NOT_FOUND()
       if (typeof body?.name === 'string') suite.name = body.name
       if (typeof body?.sortOrder === 'number') suite.sortOrder = body.sortOrder
+      for (const k of ['code', 'category', 'categoryMid', 'screenId', 'requirementId', 'priority', 'precondition', 'expectedResult'] as const) {
+        if (typeof body?.[k] === 'string') (suite as unknown as Record<string, unknown>)[k] = body[k] === '' ? null : body[k]
+      }
+      if (Array.isArray(body?.platforms)) suite.platforms = body.platforms
       db.save()
       return suite
+    },
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/test-suites\/(\d+)\/case-order$/,
+    handler: ({ params, body, db }) => {
+      requireUser(db)
+      // 데모: 고른 순서대로 해당 스위트 케이스를 배열 안 같은 자리들에 다시 놓는다
+      const ids: number[] = body?.caseIds ?? []
+      const slots = db.state.testCases.flatMap((c, i) => (c.suiteId === Number(params[0]) ? [i] : []))
+      const byId = new Map(db.state.testCases.map((c) => [c.id, c]))
+      const moved = ids.map((id) => byId.get(id)!).filter(Boolean)
+      slots.forEach((slot, i) => { if (moved[i]) db.state.testCases[slot] = moved[i] })
+      db.save()
+      return moved
     },
   },
   {
@@ -870,7 +909,7 @@ const ROUTES: Route[] = [
           title: req.title,
           precondition: req.precondition ?? null,
           steps: req.steps ?? [],
-          priority: (lower(req.priority) || 'medium') as QaPriority,
+          priority: ((req.priority ?? 'P1') as string).toUpperCase() as TestCasePriority,
           // 플로우에서 뽑아낸 케이스는 FLOW 오리진으로 연결.
           origin: flowId != null ? 'FLOW' : 'MANUAL',
           flowId,
@@ -907,7 +946,7 @@ const ROUTES: Route[] = [
         title: req.title,
         precondition: req.precondition ?? null,
         steps: req.steps ?? [],
-        priority: (lower(req.priority) || 'medium') as QaPriority,
+        priority: ((req.priority ?? 'P1') as string).toUpperCase() as TestCasePriority,
         origin: 'MANUAL',
         flowId: null,
         flowStale: false,
@@ -932,7 +971,7 @@ const ROUTES: Route[] = [
       if (req.title !== undefined) t.title = req.title
       if (req.precondition !== undefined) t.precondition = req.precondition || null
       if (req.steps !== undefined) t.steps = req.steps
-      if (req.priority !== undefined) t.priority = lower(req.priority) as QaPriority
+      if (req.priority !== undefined) t.priority = String(req.priority).toUpperCase() as TestCasePriority
       // 제목/스텝을 직접 수정하면 플로우 변경분을 반영한 것으로 보고 stale 해제.
       if (req.title !== undefined || req.steps !== undefined) t.flowStale = false
       t.updatedAt = db.nowIso()

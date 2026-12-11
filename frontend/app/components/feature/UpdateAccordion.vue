@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ChevronDown, Copy, Pencil, Plus, Trash2 } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import ExpandableText from '~/components/base/ExpandableText.vue'
@@ -7,6 +7,8 @@ import AppSelect from '~/components/base/AppSelect.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
 import { emptyQaFilter, saveQaFilter } from '~/utils/qaFilter'
 import TestRunSummary from '~/components/feature/testing/TestRunSummary.vue'
+import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
+import { formatDate } from '~/utils/format'
 import type { ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, UpdateStatus } from '~/types/api'
 
 const props = defineProps<{
@@ -14,17 +16,26 @@ const props = defineProps<{
   items: QaItem[]
   runs?: TestRun[]
   defaultOpen?: boolean
+  /** 필터가 걸렸을 때: 이 업데이트의 전체 QA 수. items(일치 항목)와 다르면 '일치 n / 전체 m' 으로 보인다. */
+  totalCount?: number
+  /** true 가 되면 펼친다 (필터 결과가 닫힌 패널 안에 숨지 않게). 이후 사용자가 접는 것은 막지 않는다. */
+  forceOpen?: boolean
 }>()
 const emit = defineEmits<{
   changeStatus: [updateId: number, status: 'IN_PROGRESS' | 'TESTING' | 'RELEASED']
   addQa: [updateId: number]
   newRun: [updateId: number]
   edit: [update: ProjectUpdate]
+  duplicate: [update: ProjectUpdate]
   remove: [update: ProjectUpdate]
   changeQaStatus: [qaId: number, status: QaStatusUpper]
 }>()
 
-const open = ref(!!props.defaultOpen)
+const preview = useHoverPreview<QaItem>()
+
+const open = ref(!!props.defaultOpen || !!props.forceOpen)
+watch(() => props.forceOpen, (v) => { if (v) open.value = true })
+const partial = computed(() => props.totalCount != null && props.totalCount !== props.items.length)
 
 /** 헤더에 표시할 상태별 QA 개수 (0건인 상태는 생략). 색상은 StatusBadge 와 동일. */
 const STATUS_META: { key: QaStatus; cls: string }[] = [
@@ -75,10 +86,17 @@ function rememberFilter() {
 </script>
 
 <template>
-  <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <!-- 펼치면 왼쪽 강조선·옅은 배경으로 어느 업데이트 안인지 바로 보이게 -->
     <button
       type="button"
-      class="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+      :aria-expanded="open"
+      :class="[
+        'flex w-full items-center justify-between gap-3 border-l-4 px-5 py-3 text-left transition',
+        open
+          ? 'border-emerald-500 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15'
+          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60',
+      ]"
       @click="open = !open"
     >
       <div class="flex min-w-0 items-center gap-3">
@@ -92,7 +110,8 @@ function rememberFilter() {
         <StatusBadge :status="update.status" />
       </div>
       <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-        <span>{{ $t('project.accordion.qaCount', items.length) }}</span>
+        <span v-if="partial">{{ $t('project.accordion.matchCount', { n: items.length, total: totalCount }) }}</span>
+        <span v-else>{{ $t('project.accordion.qaCount', items.length) }}</span>
         <span
           v-for="sc in statusCounts"
           :key="sc.key"
@@ -103,9 +122,9 @@ function rememberFilter() {
       </div>
     </button>
 
-    <div v-if="open" class="border-t border-slate-100 px-5 py-4 dark:border-slate-800">
-      <ExpandableText v-if="update.description" :text="update.description" :lines="3" class="mb-3" />
-      <div class="mb-3 flex items-center gap-2">
+    <div v-if="open" class="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950">
+      <!-- 도구 줄: 업데이트 상태·QA 추가·수정·복제·삭제 -->
+      <div class="flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         <AppSelect
           size="xs"
           :model-value="upperStatus"
@@ -130,6 +149,15 @@ function rememberFilter() {
         </button>
         <button
           type="button"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
+          :title="$t('project.accordion.duplicateUpdate')"
+          :aria-label="$t('project.accordion.duplicateUpdate')"
+          @click.stop="emit('duplicate', update)"
+        >
+          <Copy class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
           class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           :title="$t('project.accordion.deleteUpdate')"
           @click.stop="emit('remove', update)"
@@ -138,17 +166,26 @@ function rememberFilter() {
         </button>
       </div>
 
-      <!-- 테스트 런 요약 -->
-      <div class="mb-3">
-        <TestRunSummary :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
-      </div>
+      <ExpandableText v-if="update.description" :text="update.description" :lines="3" />
 
-      <ul v-if="items.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      <!-- 테스트 런 (카드 머리에 제목·새 런 버튼이 있다) -->
+      <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
+
+      <!-- QA 항목 -->
+      <section>
+        <h3 class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          {{ $t('project.accordion.qaSection') }}
+          <span class="tabular-nums font-normal text-slate-400 dark:text-slate-500">{{ partial ? `${items.length}/${totalCount}` : items.length }}</span>
+        </h3>
+
+      <ul v-if="items.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         <li
           v-for="q in items"
           :key="q.id"
           class="cursor-pointer px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
           @click="rememberFilter(); $router.push(`/qa/${q.id}`)"
+          @mouseenter="preview.show(q, $event)"
+          @mouseleave="preview.hide()"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -156,6 +193,11 @@ function rememberFilter() {
               <p v-if="q.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ q.description }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
+              <span
+                v-if="q.updatedAt"
+                class="hidden whitespace-nowrap text-xs tabular-nums text-slate-400 sm:inline dark:text-slate-500"
+                :title="$t('qa.list.colUpdatedAt')"
+              >{{ formatDate(q.updatedAt) }}</span>
               <AppSelect
                 size="xs"
                 :model-value="(q.status.toUpperCase() as QaStatusUpper)"
@@ -168,9 +210,11 @@ function rememberFilter() {
           </div>
         </li>
       </ul>
-      <div v-else class="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
-        {{ $t('project.accordion.emptyQa') }}
+      <div v-else class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500">
+        {{ partial ? $t('qa.filter.noMatch') : $t('project.accordion.emptyQa') }}
       </div>
+      </section>
     </div>
+    <QaPreviewCard :item="preview.item.value" :anchor="preview.anchor.value" />
   </div>
 </template>

@@ -148,7 +148,7 @@ const labelCls = 'block text-xs font-medium text-slate-600 dark:text-slate-300'
             class="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
             @click="clearAvatarSelection"
           >{{ $t('common.actions.cancel') }}</button>
-          <span class="text-[11px] text-slate-400 dark:text-slate-500">{{ avatarFile ? avatarFile.name : $t('auth.profile.uploadOnSave') }}</span>
+          <span class="text-2xs text-slate-400 dark:text-slate-500">{{ avatarFile ? avatarFile.name : $t('auth.profile.uploadOnSave') }}</span>
         </div>
       </div>
     </div>
@@ -165,7 +165,7 @@ const labelCls = 'block text-xs font-medium text-slate-600 dark:text-slate-300'
       <label class="block">
         <span :class="labelCls">{{ $t('auth.profile.role') }}</span>
         <input :value="auth.user?.role ?? $t('auth.profile.roleUnassigned')" type="text" disabled :class="readonlyCls" />
-        <p class="mt-1 text-[11px] text-slate-400 dark:text-slate-500">{{ $t('auth.profile.roleHint') }}</p>
+        <p class="mt-1 text-2xs text-slate-400 dark:text-slate-500">{{ $t('auth.profile.roleHint') }}</p>
       </label>
     </div>
 

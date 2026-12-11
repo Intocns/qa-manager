@@ -4,7 +4,7 @@
     "disabled": "MCP has been disabled by an administrator. Contact your administrator to use it.",
     "server": {
       "title": "Server URL",
-      "capabilities": "What it can do: view and create QA items, view and add comments, mentions",
+      "capabilities": "What it can do: view and create QAs and comments, mention people, create updates, manage test cases, flows and runs",
       "copy": "Copy",
       "copied": "Copied",
       "publicHttpsNotice": "claude.ai on the web requires a public HTTPS address. The current address (localhost or http) cannot be used for a web connector."
@@ -46,10 +46,11 @@
       "write": "Write"
     },
     "consent": {
+      "tabTitle": "Authorize app",
       "heading": "\"{client}\" wants to connect to your account",
       "account": "As {name} ({username})",
-      "scopeRead": "View projects, QAs and comments",
-      "scopeWrite": "Create QAs, write comments, mention people",
+      "scopeRead": "View projects, QAs, comments and tests (cases, flows, runs)",
+      "scopeWrite": "Create QAs, write comments, mention people, create updates, create and edit test cases, flows and runs",
       "redirectLabel": "After approval you will be sent to",
       "clientNotice": "The name of this app is self-declared by the app. Allow only if you started this connection yourself.",
       "approve": "Allow",

@@ -17,6 +17,7 @@ const qaApi = useQa()
 const updatesApi = useUpdates()
 const auth = useAuthStore()
 const { t } = useI18n()
+useHead({ title: computed(() => t('admin.title')) })
 const { projectStatus: projectStatusOptions, qaStatus: qaStatusOptions } = useSelectOptions()
 const { confirmDialog, alertDialog } = useAppDialog()
 

@@ -5,7 +5,9 @@
       "fail": "Fail",
       "blocked": "Blocked",
       "skip": "Skip",
-      "pending": "Pending"
+      "pending": "Pending",
+      "nt": "NT (not testable)",
+      "na": "NA (not applicable)"
     },
     "summary": {
       "title": "Test Runs",
@@ -30,7 +32,12 @@
       "createFailed": "Failed to create the test run.",
       "platformLabel": "Platforms",
       "platformHint": "If none is selected, each case runs once without a platform",
-      "itemCount": "1 run item | {n} run items"
+      "itemCount": "1 run item | {n} run items",
+      "searchPlaceholder": "Search case title or suite name",
+      "noSearchMatch": "No test cases match your search.",
+      "expandSuite": "Expand {name}",
+      "collapseSuite": "Collapse {name}",
+      "updateLabel": "Update"
     },
     "detail": {
       "back": "Back to project",
@@ -46,6 +53,7 @@
       "caseListTitle": "Cases",
       "emptyCases": "This run has no cases.",
       "selectCase": "Select a case from the list.",
+      "suitePrecondition": "Scenario precondition",
       "precondition": "Precondition",
       "steps": "Test Steps",
       "stepNo": "#",
@@ -55,13 +63,89 @@
       "note": "Note",
       "notePlaceholder": "Write notes while executing. Saved when the field loses focus.",
       "viewQa": "View QA #{id}",
-      "createQa": "Create QA Item"
+      "createQa": "Create QA Item",
+      "tester": "Tester",
+      "qaHistory": "Linked QA history",
+      "qaHistoryEmpty": "No changes since the QA was created."
     },
     "qa": {
       "noteLabel": "Note"
     },
     "platform": {
       "common": "Common"
+    },
+    "metric": {
+      "tcRate": "TC rate",
+      "coverage": "Coverage",
+      "defectRate": "Defect",
+      "issueRate": "Issue",
+      "tcRateHint": "(Pass + Fail) ÷ all TCs",
+      "coverageHint": "(Pass + Fail + NT + NA + Block) ÷ all TCs",
+      "defectRateHint": "Fail ÷ all TCs",
+      "issueRateHint": "Fail ÷ (Pass + Fail)"
+    },
+    "suite": {
+      "ownerMainId": "Owner",
+      "ownerSubId": "Backup owner",
+      "reviewerId": "Reviewer",
+      "unassigned": "Unassigned",
+      "statusLabel": "Status",
+      "resultLabel": "Scenario result",
+      "startedAt": "Started",
+      "completedAt": "Completed",
+      "reviewedAt": "Reviewed",
+      "noteLabel": "Notes (defect summary)",
+      "notePlaceholder": "The reviewer sums up once all linked TCs are done.",
+      "status": {
+        "NOT_STARTED": "Not started",
+        "IN_PROGRESS": "In progress",
+        "RETEST": "Retest",
+        "DONE": "Done"
+      },
+      "result": {
+        "PENDING": "Not run",
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "BLOCKED": "Block",
+        "NT": "NT"
+      },
+      "metric": {
+        "total": "TCs",
+        "pass": "Pass",
+        "fail": "Fail",
+        "blocked": "Block",
+        "other": "Skip·NT·NA",
+        "tcRate": "TC rate"
+      },
+      "precondition": "Scenario precondition",
+      "expectedResult": "Scenario expected result"
+    },
+    "report": {
+      "combined": "Per TC",
+      "noCategory": "Uncategorized",
+      "distribution": "Result distribution",
+      "distributionHint": "Per TC combines platform results in the order Fail > Block > Pending > NT > Skip > Pass > NA.",
+      "byCategory": "Results by category",
+      "byCategoryHint": "Bar length is the number of TCs (per TC) or run items (per platform) in the category.",
+      "segmentTip": "{label} {n} ({pct}%)",
+      "count": "{n}",
+      "byScenario": "By scenario",
+      "noScenario": "No case belongs to a scenario (suite).",
+      "colScenario": "Scenario",
+      "colCategory": "Category",
+      "view": {
+        "cases": "Cases",
+        "report": "Report"
+      }
+    },
+    "duplicate": {
+      "button": "Duplicate",
+      "title": "Duplicate test run",
+      "description": "Creates a new run in the same update with every result, note, tester, linked QA and scenario detail copied as they are now. The new run starts open.",
+      "defaultName": "{name} (copy)",
+      "submit": "Duplicate",
+      "submitting": "Duplicating...",
+      "failed": "Could not duplicate the test run."
     }
   }
 }

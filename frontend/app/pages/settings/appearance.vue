@@ -20,7 +20,7 @@ function select(v: 'light' | 'dark' | 'system') {
   <div>
     <SettingsHeader :title="$t('shell.settings.appearance.title')" :subtitle="$t('shell.settings.appearance.subtitle')" />
 
-    <p class="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.settings.appearance.theme') }}</p>
+    <p class="mb-2.5 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ $t('shell.settings.appearance.theme') }}</p>
     <ClientOnly>
       <div class="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
         <button

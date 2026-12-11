@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown } from '@lucide/vue'
+import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, Trash2 } from '@lucide/vue'
+import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateAccordion from '~/components/feature/UpdateAccordion.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import NewUpdateModal from '~/components/feature/NewUpdateModal.vue'
+import DuplicateUpdateModal from '~/components/feature/DuplicateUpdateModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
@@ -11,7 +13,23 @@ import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
 import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
 import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
-import type { Member, Project, ProjectUpdate, QaItem, QaStatusUpper, TestRun, TestRunDetail } from '~/types/api'
+import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
+import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
+import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
+import { applyQaFilter, saveQaFilter } from '~/utils/qaFilter'
+import { mergeQuery } from '~/utils/queryState'
+import {
+  defaultSortDir,
+  emptyProjectQaFilter,
+  isProjectQaFiltering,
+  parseProjectQaQuery,
+  projectQaQueryPatch,
+  sortProjectQa,
+  toQaFilterState,
+  type ProjectQaFilter,
+  type ProjectQaSortKey,
+} from '~/utils/projectQaFilter'
+import type { Member, Project, ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, TestRunDetail } from '~/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,6 +71,14 @@ const activeTab = computed<ProjectTab>(() => {
   const tab = route.query.tab
   return tab === 'tests' ? 'tests' : tab === 'runs' ? 'runs' : 'qa'
 })
+// 「프로젝트 이름」, 하위 메뉴면 「메뉴 · 프로젝트 이름」 (사이드바 메뉴 이름과 같은 문구)
+useHead({ title: computed(() => {
+  const name = project.value?.name
+  if (!name) return ''
+  if (activeTab.value === 'tests') return `${t('shell.sidebar.menu.testCases')} · ${name}`
+  if (activeTab.value === 'runs') return `${t('shell.sidebar.menu.testRuns')} · ${name}`
+  return name
+}) })
 /** 검색 결과(업데이트)에서 들어온 경우 — 그 업데이트를 펼치고 스크롤 */
 const focusUpdateId = computed(() => (typeof route.query.update === 'string' ? Number(route.query.update) : null))
 watch([loading, focusUpdateId], ([isLoading, id]) => {
@@ -61,7 +87,8 @@ watch([loading, focusUpdateId], ([isLoading, id]) => {
 })
 
 /** 테스트 케이스 화면 내부 뷰: 리스트 | 플로우(그래프) */
-const testView = computed<'list' | 'flow'>(() => (route.query.view === 'flow' ? 'flow' : 'list'))
+// 테스트 플로우는 비활성화 — 예전 링크(?view=flow)도 케이스 목록으로 보인다
+const testView = computed<'list' | 'flow'>(() => 'list')
 
 /* ─────────────── 테스트 런 (업데이트 아코디언 요약) ─────────────── */
 const testingApi = useTesting()
@@ -75,6 +102,46 @@ const runsByUpdate = computed(() => {
   }
   return map
 })
+/* ─── 런 목록 ⋯ 메뉴 (복제·삭제) — 표가 overflow-hidden 이라 메뉴는 body 에 띄운다 ─── */
+const { confirmDialog, alertDialog } = useAppDialog()
+const runMenu = ref<{ run: TestRun, top: number, right: number } | null>(null)
+const runMenuEl = ref<HTMLElement | null>(null)
+const runBusy = ref(false)
+function openRunMenu(run: TestRun, e: MouseEvent) {
+  if (runMenu.value?.run.id === run.id) { runMenu.value = null; return }
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  runMenu.value = { run, top: r.bottom + 4, right: window.innerWidth - r.right }
+}
+onClickOutside(runMenuEl, () => { runMenu.value = null }, { ignore: ['[data-run-menu-trigger]'] })
+useEventListener('scroll', () => { runMenu.value = null }, { capture: true, passive: true })
+async function duplicateRunFromList(run: TestRun) {
+  runMenu.value = null
+  if (runBusy.value) return
+  runBusy.value = true
+  try {
+    await testingApi.duplicateRun(run.id)
+    await loadRuns()
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('testrun.duplicate.failed') })
+  } finally {
+    runBusy.value = false
+  }
+}
+async function deleteRunFromList(run: TestRun) {
+  runMenu.value = null
+  if (runBusy.value) return
+  if (!(await confirmDialog({ message: t('project.runs.deleteConfirm', { name: run.name }), danger: true, confirmLabel: t('common.actions.delete') }))) return
+  runBusy.value = true
+  try {
+    await testingApi.deleteRun(run.id)
+    await loadRuns()
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('project.runs.deleteFailed') })
+  } finally {
+    runBusy.value = false
+  }
+}
+
 async function loadRuns() {
   try {
     runs.value = await testingApi.listRunsByProject(projectId.value)
@@ -93,6 +160,11 @@ const runModalUpdate = ref<ProjectUpdate | null>(null)
 function onNewRun(updateId: number) {
   runModalUpdate.value = updates.value.find((u) => u.id === updateId) ?? null
   if (runModalUpdate.value) runModalOpen.value = true
+}
+/** 테스트 런 화면의 [새 테스트 런] — 업데이트는 모달 안에서 고른다 */
+function onNewRunFromList() {
+  runModalUpdate.value = null
+  runModalOpen.value = true
 }
 function onRunCreated(detail: TestRunDetail) {
   runModalOpen.value = false
@@ -137,13 +209,29 @@ if (import.meta.client) {
   onBeforeUnmount(() => { void sidebar.markSeen(projectId.value) })
 }
 
-// '내 작업만' 체크 시 내가 테스터/담당자로 지정된 QA 만 수치에 반영한다.
-const myOnly = ref(false)
+/* ─────────────── QA 보기·필터 (URL 쿼리가 원본) ───────────────
+ * 새로고침·뒤로 가기·링크 공유에서 유지되도록 상태를 쿼리에 둔다. 바꿀 때는 자기 키만 patch 한다(tab, view 등은 그대로). */
+const qaFilter = computed(() => parseProjectQaQuery(route.query))
+const qaFiltering = computed(() => isProjectQaFiltering(qaFilter.value))
+function patchQaFilter(patch: Partial<ProjectQaFilter>) {
+  void router.replace({ query: mergeQuery(route.query, projectQaQueryPatch({ ...qaFilter.value, ...patch })) })
+}
+/** 조건만 지운다 — 보기와 정렬은 유지 */
+function resetQaFilter() {
+  const { view, sort, dir } = qaFilter.value
+  patchQaFilter({ ...emptyProjectQaFilter(), view, sort, dir })
+}
+function onQaSort(key: ProjectQaSortKey) {
+  const f = qaFilter.value
+  patchQaFilter(f.sort === key ? { dir: f.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: defaultSortDir(key) })
+}
+
+// '내 작업만' 은 상단 수치와 아래 목록에 함께 적용한다. 수치는 다른 조건의 영향을 받지 않는다(프로젝트 현황).
 function isMine(q: QaItem) {
   const uid = auth.user?.id
   return uid != null && [q.tester?.id, q.assignee1?.id, q.assignee2?.id].includes(uid)
 }
-const statsItems = computed(() => (myOnly.value ? items.value.filter(isMine) : items.value))
+const statsItems = computed(() => (qaFilter.value.mineOnly ? items.value.filter(isMine) : items.value))
 
 const stats = computed(() => {
   const list = statsItems.value
@@ -181,15 +269,62 @@ const visibleUpdates = computed(() =>
 )
 const hiddenReleasedCount = computed(() => updates.value.length - visibleUpdates.value.length)
 
-const itemsByUpdate = computed(() => {
+function groupByUpdate(list: QaItem[]) {
   const map = new Map<number, QaItem[]>()
-  for (const q of items.value) {
+  for (const q of list) {
     const arr = map.get(q.updateId) ?? []
     arr.push(q)
     map.set(q.updateId, arr)
   }
   return map
+}
+const itemsByUpdate = computed(() => groupByUpdate(items.value))
+
+const releasedUpdateIds = computed(() => new Set(updates.value.filter((u) => u.status === 'released').map((u) => u.id)))
+// 숨긴 업데이트를 업데이트 필터로 고른 채 두면 결과가 영원히 0건이라 선택을 푼다.
+watch([hideReleased, releasedUpdateIds], ([hide, released]) => {
+  const id = qaFilter.value.updateId
+  if (hide && id !== 'all' && released.has(Number(id))) patchQaFilter({ updateId: 'all' })
 })
+
+function filterItems(f: ProjectQaFilter) {
+  return applyQaFilter(
+    items.value,
+    toQaFilterState(f),
+    auth.user?.id,
+    undefined,
+    hideReleased.value ? releasedUpdateIds.value : undefined,
+  )
+}
+const filteredItems = computed(() => filterItems(qaFilter.value))
+const filteredByUpdate = computed(() => groupByUpdate(filteredItems.value))
+/** 상태 칩 건수 — 상태를 뺀 나머지 조건 기준이라, 칩을 눌렀을 때 몇 건이 나올지 미리 보인다 */
+const statusCounts = computed(() => {
+  const counts = Object.fromEntries(QA_STATUS_KEYS.map((s) => [s, 0])) as Record<QaStatus, number>
+  for (const q of filterItems({ ...qaFilter.value, statuses: [] })) counts[q.status]++
+  return counts
+})
+
+/** 업데이트별 보기: 조건이 걸리면 일치 QA 가 없는 업데이트는 접어 숨긴다 */
+const shownUpdates = computed(() =>
+  qaFiltering.value
+    ? visibleUpdates.value.filter((u) => (filteredByUpdate.value.get(u.id)?.length ?? 0) > 0)
+    : visibleUpdates.value,
+)
+const noMatchHiddenCount = computed(() => visibleUpdates.value.length - shownUpdates.value.length)
+
+/** 목록 보기 */
+const listItems = computed(() => sortProjectQa(filteredItems.value, updates.value, qaFilter.value.sort, qaFilter.value.dir))
+/** 상세 사이드바가 같은 조건의 목록을 보이도록 필터를 넘긴다. 사이드바는 상태를 하나만 고를 수 있어, 여러 개면 '전체'로 넘긴다. */
+function openQaFromList(item: QaItem) {
+  const f = qaFilter.value
+  saveQaFilter({
+    ...toQaFilterState(f, projectId.value),
+    statuses: undefined,
+    status: f.statuses.length === 1 ? f.statuses[0]! : 'all',
+  })
+  router.push(`/qa/${item.id}`)
+}
 
 // 사이드바 우클릭 메뉴로 고정을 바꾸면 헤더의 핀 상태도 따라간다
 watch(() => sidebar.projects.find((p) => p.id === projectId.value)?.pinned, (pinned) => {
@@ -253,6 +388,19 @@ function openUpdateEdit(u: ProjectUpdate) {
 function onUpdateEdited(u: ProjectUpdate) {
   updates.value = updates.value.map((x) => (x.id === u.id ? u : x))
 }
+const updateDuplicateOpen = ref(false)
+const updateDuplicateTarget = ref<ProjectUpdate | null>(null)
+function openUpdateDuplicate(u: ProjectUpdate) {
+  updateDuplicateTarget.value = u
+  updateDuplicateOpen.value = true
+}
+/** 복제본은 맨 위에 놓인다. 함께 복제된 QA·테스트 런은 서버에서 다시 받는다. */
+async function onUpdateDuplicated(u: ProjectUpdate) {
+  updates.value = [u, ...updates.value]
+  const [qas] = await Promise.all([qaApi.list({ projectId: projectId.value }), loadRuns()])
+  items.value = qas
+  void sidebar.reload()
+}
 function openUpdateDelete(u: ProjectUpdate) {
   updateDeleteTarget.value = u
   updateDeleteOpen.value = true
@@ -287,7 +435,7 @@ async function confirmUpdateDelete() {
         </div>
       </div>
       <!-- Stats skeleton -->
-      <div class="mt-6 h-[116px] animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
+      <div class="mt-6 h-29 animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex h-full items-center gap-6">
           <div class="h-10 w-10 rounded-lg bg-slate-100 dark:bg-slate-800/60" />
           <div class="space-y-2"><div class="h-3 w-16 rounded bg-slate-200 dark:bg-slate-800" /><div class="h-7 w-12 rounded bg-slate-200 dark:bg-slate-800" /></div>
@@ -334,7 +482,18 @@ async function confirmUpdateDelete() {
       <section v-else-if="activeTab === 'runs'" class="mt-6">
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.runs.title') }}</h2>
-          <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', runs.length) }}</span>
+            <button
+              type="button"
+              :disabled="updates.length === 0"
+              :title="updates.length === 0 ? $t('project.runs.needUpdate') : undefined"
+              class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="onNewRunFromList"
+            >
+              <Plus class="h-3.5 w-3.5" /> {{ $t('testrun.modal.title') }}
+            </button>
+          </div>
         </div>
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <table class="w-full text-left text-sm">
@@ -343,7 +502,9 @@ async function confirmUpdateDelete() {
                 <th class="px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colName') }}</th>
                 <th class="w-40 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colUpdate') }}</th>
                 <th class="w-28 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colStatus') }}</th>
+                <th class="w-72 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colResult') }}</th>
                 <th class="w-32 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colCreated') }}</th>
+                <th class="w-12 px-2 py-3.5"><span class="sr-only">{{ $t('project.runs.colActions') }}</span></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-50 dark:divide-slate-800">
@@ -367,44 +528,106 @@ async function confirmUpdateDelete() {
                     ]"
                   >{{ r.closedAt ? $t('project.runs.closed') : $t('project.runs.open') }}</span>
                 </td>
+                <td class="px-5 py-3.5">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="flex shrink-0 items-center gap-1.5"
+                      :title="$t('testrun.summary.progressTitle', { executed: executedCount(r.stats), total: r.stats.total })"
+                    >
+                      <span class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <span class="block h-full rounded-full bg-emerald-500 dark:bg-emerald-400" :style="{ width: executedPercent(r.stats) + '%' }" />
+                      </span>
+                      <span class="w-9 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ executedPercent(r.stats) }}%</span>
+                    </span>
+                    <span
+                      v-for="c in resultChips(r.stats)"
+                      :key="c.key"
+                      :class="['whitespace-nowrap rounded-full px-1.5 py-0.5 text-3xs font-medium', c.cls]"
+                    >{{ $t('testrun.result.' + c.key) }} {{ c.count }}</span>
+                  </div>
+                </td>
                 <td class="px-5 py-3.5 text-xs text-slate-400 dark:text-slate-500">{{ r.createdAt.slice(0, 10) }}</td>
+                <td class="px-2 py-3.5 text-right">
+                  <button
+                    type="button"
+                    data-run-menu-trigger
+                    :aria-label="$t('project.runs.colActions')"
+                    :aria-expanded="runMenu?.run.id === r.id"
+                    class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    @click.stop="openRunMenu(r, $event)"
+                  >
+                    <Ellipsis class="h-4 w-4" />
+                  </button>
+                </td>
               </tr>
               <tr v-if="runs.length === 0">
-                <td colspan="4" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
+                <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
+      <Teleport to="body">
+        <div
+          v-if="runMenu"
+          ref="runMenuEl"
+          role="menu"
+          class="fixed z-50 w-36 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          :style="{ top: runMenu.top + 'px', right: runMenu.right + 'px' }"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            @click="duplicateRunFromList(runMenu.run)"
+          >
+            <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+            @click="deleteRunFromList(runMenu.run)"
+          >
+            <Trash2 class="h-3.5 w-3.5" /> {{ $t('common.actions.delete') }}
+          </button>
+        </div>
+      </Teleport>
+
       <div v-show="activeTab === 'qa'">
       <section class="mt-6">
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.stats.title') }}</h2>
-          <label class="flex cursor-pointer select-none items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <input
-              v-model="myOnly"
-              type="checkbox"
-              class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
-            />
-            {{ $t('project.stats.myOnly') }}
-          </label>
+          <span v-if="qaFilter.mineOnly" class="text-xs font-medium text-blue-500 dark:text-blue-400">{{ $t('project.stats.myOnly') }}</span>
         </div>
         <QaStatusSummary :stats="stats" />
       </section>
 
       <section class="mt-6">
         <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.updates.title') }}</h2>
+          <div class="flex items-center gap-3">
+            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('project.updates.title') }}</h2>
+            <div class="inline-flex rounded-md border border-slate-200 p-0.5 text-xs dark:border-slate-800" role="group" :aria-label="$t('project.filter.viewLabel')">
+              <button
+                v-for="v in (['grouped', 'list'] as const)"
+                :key="v"
+                type="button"
+                :aria-pressed="qaFilter.view === v"
+                :class="[
+                  'inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium transition',
+                  qaFilter.view === v
+                    ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+                ]"
+                @click="patchQaFilter({ view: v })"
+              >
+                <component :is="v === 'grouped' ? Layers : List" class="h-3.5 w-3.5" />
+                {{ $t(v === 'grouped' ? 'project.filter.viewGrouped' : 'project.filter.viewList') }}
+              </button>
+            </div>
+          </div>
           <div class="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-            <label class="flex cursor-pointer select-none items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
-              <input
-                v-model="hideReleased"
-                type="checkbox"
-                class="h-3.5 w-3.5 rounded border-slate-300 text-blue-500 focus:ring-blue-400 dark:border-slate-600 dark:bg-slate-900"
-              />
-              {{ $t('project.updates.hideReleased') }}
-            </label>
             <span>{{ $t('project.updates.updateCount', updates.length) }}{{ hiddenReleasedCount > 0 ? ` (${$t('project.updates.hiddenCount', { n: hiddenReleasedCount })})` : '' }} · {{ $t('project.updates.qaCount', items.length) }}</span>
             <button
               v-if="updates.length > 1"
@@ -431,38 +654,77 @@ async function confirmUpdateDelete() {
           </div>
         </div>
 
+        <ProjectQaFilterBar
+          v-if="updates.length > 0"
+          v-model:hide-released="hideReleased"
+          :filter="qaFilter"
+          :updates="visibleUpdates"
+          :members="members"
+          :status-counts="statusCounts"
+          :result-count="filteredItems.length"
+          :show-mine-only="auth.user != null"
+          @patch="patchQaFilter"
+          @reset="resetQaFilter"
+        />
+
         <div v-if="updates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.empty') }}
         </div>
+        <ProjectQaTable
+          v-else-if="qaFilter.view === 'list'"
+          :items="listItems"
+          :updates="updates"
+          :sort="qaFilter.sort"
+          :dir="qaFilter.dir"
+          :filtering="qaFiltering"
+          @sort="onQaSort"
+          @open="openQaFromList"
+          @change-qa-status="onQaStatusChange"
+          @reset="resetQaFilter"
+        />
         <div v-else-if="visibleUpdates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.hiddenNotice', hiddenReleasedCount) }}
         </div>
+        <div v-else-if="shownUpdates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
+          <p>{{ $t('qa.filter.noMatch') }}</p>
+          <button
+            type="button"
+            class="mt-3 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            @click="resetQaFilter"
+          >{{ $t('project.filter.reset') }}</button>
+        </div>
         <div v-else class="flex flex-col gap-3">
           <UpdateAccordion
-            v-for="u in visibleUpdates"
+            v-for="u in shownUpdates"
             :id="`update-${u.id}`"
             :key="u.id"
             :update="u"
-            :items="itemsByUpdate.get(u.id) ?? []"
+            :items="(qaFiltering ? filteredByUpdate : itemsByUpdate).get(u.id) ?? []"
+            :total-count="qaFiltering ? (itemsByUpdate.get(u.id)?.length ?? 0) : undefined"
+            :force-open="qaFiltering"
             :runs="runsByUpdate.get(u.id) ?? []"
-            :default-open="focusUpdateId != null ? u.id === focusUpdateId : u === visibleUpdates[0]"
+            :default-open="focusUpdateId != null ? u.id === focusUpdateId : u === shownUpdates[0]"
             @change-status="onUpdateStatus"
             @add-qa="onAddInlineQa"
             @new-run="onNewRun"
             @edit="openUpdateEdit"
+            @duplicate="openUpdateDuplicate"
             @remove="openUpdateDelete"
             @change-qa-status="onQaStatusChange"
           />
+          <p v-if="noMatchHiddenCount > 0" class="px-1 text-center text-xs text-slate-400 dark:text-slate-500">
+            {{ $t('project.filter.hiddenNoMatch', noMatchHiddenCount) }}
+          </p>
         </div>
       </section>
       </div>
 
       <NewTestRunModal
-        v-if="runModalUpdate"
+        v-if="runModalOpen"
         :open="runModalOpen"
-        :update-id="runModalUpdate.id"
+        :update-id="runModalUpdate?.id"
+        :updates="updates"
         :project-id="project.id"
-        :default-name="$t('project.runs.defaultRunName', { version: runModalUpdate.version })"
         @close="runModalOpen = false; runModalUpdate = null"
         @created="onRunCreated"
       />
@@ -487,6 +749,14 @@ async function confirmUpdateDelete() {
         :update="updateEditTarget"
         @close="updateEditOpen = false; updateEditTarget = null"
         @updated="onUpdateEdited"
+      />
+      <DuplicateUpdateModal
+        :open="updateDuplicateOpen"
+        :update="updateDuplicateTarget"
+        :qa-count="updateDuplicateTarget ? (itemsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
+        :run-count="updateDuplicateTarget ? (runsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
+        @close="updateDuplicateOpen = false; updateDuplicateTarget = null"
+        @duplicated="onUpdateDuplicated"
       />
       <NewProjectModal
         :open="projectEditOpen"

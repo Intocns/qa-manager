@@ -8,6 +8,7 @@ definePageMeta({ layout: 'blank' })
 const route = useRoute()
 const router = useRouter()
 const { t, locale, setLocale } = useI18n()
+useHead({ title: computed(() => t('auth.login.submit')) })
 
 // 로그인 화면(네비바 없음)에도 언어 전환 제공 — 데모 방문자의 첫 화면
 async function toggleLocale() {
@@ -240,7 +241,7 @@ function loginAs(acc: DemoAccount) {
               @click="loginAs(acc)"
             >
               <span class="text-xs font-medium text-gray-700 dark:text-slate-200">{{ acc.label }}</span>
-              <span class="font-mono text-[11px] text-gray-500 dark:text-slate-400">{{ acc.username }} / {{ acc.password }}</span>
+              <span class="font-mono text-2xs text-gray-500 dark:text-slate-400">{{ acc.username }} / {{ acc.password }}</span>
             </button>
           </li>
         </ul>

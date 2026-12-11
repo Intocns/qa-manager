@@ -12,7 +12,9 @@
       "editProject": "Edit project",
       "deleteProject": "Delete project",
       "pin": "Pin to top",
-      "unpin": "Unpin"
+      "unpin": "Unpin",
+      "collapse": "Collapse header",
+      "expand": "Expand header"
     },
     "stats": {
       "title": "QA Overview",
@@ -38,7 +40,10 @@
       "addQa": "Add QA",
       "editUpdate": "Edit update",
       "deleteUpdate": "Delete update",
-      "emptyQa": "No QA items yet."
+      "emptyQa": "No QA items yet.",
+      "matchCount": "{n} of {total} match",
+      "duplicateUpdate": "Duplicate update",
+      "qaSection": "QA items"
     },
     "deleteProject": {
       "title": "Delete project '{name}'?",
@@ -93,7 +98,34 @@
       "colCreated": "Created",
       "closed": "Closed",
       "open": "In progress",
-      "empty": "No test runs yet. Create one from an update on the overview."
+      "empty": "No test runs yet. Create one with [New test run].",
+      "needUpdate": "Create an update (version) first.",
+      "colResult": "Results",
+      "colActions": "More",
+      "deleteConfirm": "Delete the test run \"{name}\"? All results and scenario details are deleted with it. This cannot be undone.",
+      "deleteFailed": "Could not delete the test run."
+    },
+    "filter": {
+      "viewLabel": "View",
+      "viewGrouped": "By update",
+      "viewList": "List",
+      "searchPlaceholder": "Search title, description, people",
+      "reset": "Clear filters",
+      "hiddenNoMatch": "1 update with no matching QA items is hidden. | {n} updates with no matching QA items are hidden."
+    },
+    "duplicateModal": {
+      "title": "Duplicate update",
+      "source": "Source: {version} · {title}",
+      "newVersion": "New version",
+      "scope": "What to copy",
+      "runsAlways": "1 test run is always copied. | {n} test runs are always copied.",
+      "copyTestResults": "Also copy test results",
+      "copyTestResultsHint": "Keeps results, notes and closed state. When off, every run item starts as pending.",
+      "copyQaItems": "Also copy 1 QA item | Also copy {n} QA items",
+      "copyQaItemsHint": "Copies title, description, status, priority, people and attachments into new QA items. Comments, change history and GitHub issue links are not copied.",
+      "submit": "Duplicate",
+      "submitting": "Duplicating…",
+      "failed": "Failed to duplicate the update."
     }
   }
 }

@@ -26,6 +26,10 @@ public interface QaItemRepository extends JpaRepository<QaItem, Long>, JpaSpecif
     @EntityGraph(attributePaths = {"projectUpdate", "tester", "assignee1", "assignee2"})
     Page<QaItem> findAll(Specification<QaItem> spec, Pageable pageable);
 
+    /** 업데이트 복제용 — 한 업데이트의 QA 를 등록 순서대로. */
+    @EntityGraph(attributePaths = {"tester", "assignee1", "assignee2"})
+    List<QaItem> findAllByProjectUpdateIdOrderByIdAsc(Long updateId);
+
     /**
      * 대시보드 집계용 (프로젝트 × 상태 × 우선순위)별 건수.
      * memberId 가 null 이면 전체, 지정하면 해당 멤버가 테스터/담당자인 QA 만 집계한다.

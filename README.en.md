@@ -36,7 +36,7 @@ Real-time notifications, an MS Teams bot, GitHub issue and commit tracking, test
 - **Collaboration** — comments, replies, `@mentions`, emoji reactions, image/PDF attachments
 - **Notifications** — in-app real-time (SSE) plus 1:1 MS Teams bot messages. The notifications page shows the list and the QA item side by side
 - **GitHub integration** — issues created and synced from QA items, commits tracked via `#number` in commit messages
-- **AI tool integration (MCP)** — Claude and other AI tools connect to your account over OAuth to search, create and comment on QA items (off by default)
+- **AI tool integration (MCP)** — Claude and other AI tools connect to your account over OAuth to search, create and comment on QA items, create updates, and manage test cases, flows and runs (off by default)
 - **Search** — one search across QA items, comments, projects, updates and test cases (`⌘K` palette + search page, Korean substring matching)
 - **UI** — project tree sidebar (`⌘B` to collapse), full-screen settings, dark mode, Korean/English
 - **Desktop app** — [qa-manager-desktop](https://github.com/cygnus970209/qa-manager-desktop) (Tauri) with native notifications and auto-update

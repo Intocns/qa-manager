@@ -15,6 +15,11 @@ const router = useRouter()
 const searchApi = useSearch()
 const projectsApi = useProjects()
 const { t } = useI18n()
+// 검색어가 있으면 「검색어 · 검색」 (입력 중이 아니라 실행된 검색어 기준)
+useHead({ title: computed(() => {
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  return q ? `${q} · ${t('shell.search.title')}` : t('shell.search.title')
+}) })
 
 const PAGE_SIZE = 20
 const TYPES: { key: SearchType; label: string; icon: unknown }[] = [
@@ -188,13 +193,13 @@ function open(item: SearchItem) {
               </span>
               <span class="min-w-0 flex-1">
                 <span class="flex flex-wrap items-center gap-2">
-                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ $t(typeMeta(item.type).label) }}</span>
+                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ $t(typeMeta(item.type).label) }}</span>
                   <span v-if="item.type === 'qa'" class="text-xs tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>
                   <span class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100" v-html="highlight(item.title, result.query)" />
                   <StatusBadge v-if="item.status && item.type !== 'test_case'" :status="item.status as any" />
                 </span>
                 <span v-if="item.snippet" class="mt-1 line-clamp-2 block text-xs text-slate-500 dark:text-slate-400" v-html="highlight(item.snippet, result.query)" />
-                <span class="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">
+                <span class="mt-1 block text-2xs text-slate-400 dark:text-slate-500">
                   <template v-if="item.projectName">{{ item.projectName }}</template>
                   <template v-if="item.updatedAt"> · {{ item.updatedAt.slice(0, 10) }}</template>
                 </span>

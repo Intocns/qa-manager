@@ -187,7 +187,7 @@ async function onSubmit() {
             <span class="truncate text-sm text-slate-700 dark:text-slate-200">{{ r.fullName }}</span>
           </label>
         </div>
-        <span class="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">{{ $t('project.projectModal.githubHint') }}</span>
+        <span class="mt-1 block text-2xs text-slate-400 dark:text-slate-500">{{ $t('project.projectModal.githubHint') }}</span>
       </div>
       <p v-if="error" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">{{ error }}</p>
     </form>

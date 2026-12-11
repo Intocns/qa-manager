@@ -16,6 +16,9 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
     /** 활성 멤버 전체 목록. */
     List<TeamMember> findAllByDeletedAtIsNull();
 
+    /** 이름으로 활성 멤버 찾기 — 담당자 id 가 없는 옛 이력(V25 이전)을 되돌릴 때만 쓴다. 동명이인이면 여러 건. */
+    List<TeamMember> findAllByNameAndDeletedAtIsNull(String name);
+
     /** username 중복 검사용. unique 인덱스가 deleted 까지 포함하므로 모든 row 대상. */
     boolean existsByUsername(String username);
 

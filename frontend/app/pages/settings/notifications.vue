@@ -38,7 +38,7 @@ async function sendTest() {
 }
 
 const timeCls = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
-const sectionCls = 'mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500'
+const sectionCls = 'mb-2 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500'
 </script>
 
 <template>

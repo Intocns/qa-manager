@@ -88,7 +88,7 @@ async function onSubmit() {
     // 새 스위트 선택 시 먼저 생성
     let suiteId: number
     if (suiteSel.value === 'new') {
-      const s = await testing.createSuite(props.projectId, newSuiteName.value.trim())
+      const s = await testing.createSuite(props.projectId, { name: newSuiteName.value.trim() })
       suiteId = s.id
     } else {
       suiteId = suiteSel.value
@@ -99,7 +99,7 @@ async function onSubmit() {
       .map(({ p, i }) => ({
         title: pathTitle(p, i).slice(0, 200),
         steps: p.steps,
-        priority: 'medium' as const,
+        priority: 'P1' as const,
       }))
     const created = await testing.bulkCreateCases(props.projectId, { suiteId, flowId: props.flowId, cases })
     emit('created', created.length)
@@ -162,7 +162,7 @@ async function onSubmit() {
             <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200" :title="pathTitle(p, i)">
               {{ pathTitle(p, i) }}
             </span>
-            <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-3xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
               {{ stepCountLabel(p.steps.length) }}
             </span>
           </label>

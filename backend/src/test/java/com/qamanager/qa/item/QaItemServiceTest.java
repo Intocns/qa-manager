@@ -1,5 +1,6 @@
 package com.qamanager.qa.item;
 
+import com.qamanager.common.ApiException;
 import com.qamanager.integration.github.QaGithubIssueRepository;
 import com.qamanager.member.TeamMember;
 import com.qamanager.member.TeamMemberRepository;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -372,6 +374,127 @@ class QaItemServiceTest {
             when(cb.and(byProject, mine)).thenReturn(combined);
 
             assertThat(specCap.getValue().toPredicate(root, query, cb)).isSameAs(combined);
+        }
+    }
+
+    @Nested
+    @DisplayName("revert — 변경 이력 되돌리기")
+    class RevertHistory {
+
+        private static final Long ME = 7L;
+        private QaItem item;
+        private TeamMember me;
+
+        @BeforeEach
+        void setupItem() {
+            item = mock(QaItem.class);
+            lenient().when(item.getId()).thenReturn(1L);
+            lenient().when(item.getProjectUpdate()).thenReturn(update);
+            // 응답(QaDto.Response.from) 변환에 필요한 기본값. 테스트에서 필요하면 다시 스텁한다.
+            lenient().when(item.getStatus()).thenReturn(QaStatus.NEEDS_FIX);
+            lenient().when(item.getPriority()).thenReturn(QaPriority.MEDIUM);
+            me = memberMock(ME, "나");
+            lenient().when(memberRepository.findByIdAndDeletedAtIsNull(ME)).thenReturn(Optional.of(me));
+        }
+
+        private QaHistory history(String field, String oldValue, String newValue, TeamMember by, Long oldRef, Long newRef) {
+            QaHistory h = new QaHistory(item, field, oldValue, newValue, by, oldRef, newRef);
+            lenient().when(historyRepository.findById(5L)).thenReturn(Optional.of(h));
+            return h;
+        }
+
+        @Test
+        @DisplayName("상태를 이전 값으로 돌리고 원래 이력에 되돌림 표시만 남긴다 (새 이력 없음)")
+        void status_revertsAndMarks() {
+            when(item.getStatus()).thenReturn(QaStatus.FIX_DONE);
+            QaHistory h = history("status", "needs_fix", "fix_done", me, null, null);
+
+            service.revert(1L, 5L, ME);
+
+            verify(item).setStatus(QaStatus.NEEDS_FIX);
+            assertThat(h.getRevertedAt()).isNotNull();
+            verify(historyRepository, never()).saveAll(any());
+        }
+
+        @Test
+        @DisplayName("다른 사람이 한 변경은 되돌릴 수 없다")
+        void othersChange_forbidden() {
+            history("status", "needs_fix", "fix_done", memberMock(8L, "남"), null, null);
+
+            assertThatThrownBy(() -> service.revert(1L, 5L, ME))
+                .isInstanceOf(ApiException.class).hasMessageContaining("본인");
+            verify(item, never()).setStatus(any());
+        }
+
+        @Test
+        @DisplayName("그 뒤 값이 또 바뀌었으면 되돌리지 않는다")
+        void changedSince_conflict() {
+            when(item.getStatus()).thenReturn(QaStatus.CONFIRMED);
+            history("status", "needs_fix", "fix_done", me, null, null);
+
+            assertThatThrownBy(() -> service.revert(1L, 5L, ME))
+                .isInstanceOf(ApiException.class).hasMessageContaining("이후에 값이 바뀌었");
+        }
+
+        @Test
+        @DisplayName("이미 되돌린 이력은 다시 되돌릴 수 없다")
+        void alreadyReverted_conflict() {
+            QaHistory h = history("status", "needs_fix", "fix_done", me, null, null);
+            h.markReverted(java.time.LocalDateTime.now());
+
+            assertThatThrownBy(() -> service.revert(1L, 5L, ME))
+                .isInstanceOf(ApiException.class).hasMessageContaining("이미 되돌린");
+        }
+
+        @Test
+        @DisplayName("담당자 이력에 id 가 있으면 동명이인이어도 그 id 로 되돌린다")
+        void memberWithRef_usesId() {
+            TeamMember current = memberMock(5L, "김철수");
+            TeamMember previous = memberMock(8L, "동명");
+            when(item.getTester()).thenReturn(current);
+            when(memberRepository.findByIdAndDeletedAtIsNull(8L)).thenReturn(Optional.of(previous));
+            history("tester", "동명", "김철수", me, 8L, 5L);
+
+            service.revert(1L, 5L, ME);
+
+            verify(item).setTester(previous);
+            verify(memberRepository, never()).findAllByNameAndDeletedAtIsNull(any());
+        }
+
+        @Test
+        @DisplayName("id 가 없는 옛 이력에서 동명이인이면 canRevert=false")
+        void legacyAmbiguousName_notRevertable() {
+            when(qaRepository.findById(1L)).thenReturn(Optional.of(item));
+            TeamMember current = memberMock(5L, "김철수");
+            when(item.getTester()).thenReturn(current);
+            QaHistory h = history("tester", "동명", "김철수", me, null, null);
+            when(historyRepository.findAllByQaItemIdOrderByChangedAtDesc(1L)).thenReturn(List.of(h));
+            List<TeamMember> sameName = List.of(memberMock(8L, "동명"), memberMock(9L, "동명"));
+            when(memberRepository.findAllByNameAndDeletedAtIsNull("동명")).thenReturn(sameName);
+
+            assertThat(service.history(1L, ME)).singleElement()
+                .satisfies(r -> assertThat(r.canRevert()).isFalse());
+        }
+
+        @Test
+        @DisplayName("담당자 변경 이력에 이전/새 멤버 id 를 기록한다")
+        void update_recordsMemberRefs() {
+            when(qaRepository.findById(1L)).thenReturn(Optional.of(item));
+            TeamMember current = memberMock(5L, "김철수");
+            TeamMember next = memberMock(6L, "이영희");
+            when(item.getTester()).thenReturn(current);
+            when(memberRepository.findByIdAndDeletedAtIsNull(6L)).thenReturn(Optional.of(next));
+            QaDto.UpdateRequest req = new QaDto.UpdateRequest(null, null, null, null, null,
+                6L, null, null, null, null, null, null, null);
+
+            service.update(1L, req, ME);
+
+            ArgumentCaptor<List<QaHistory>> cap = ArgumentCaptor.forClass(List.class);
+            verify(historyRepository).saveAll(cap.capture());
+            assertThat(cap.getValue()).singleElement().satisfies(h -> {
+                assertThat(h.getOldRefId()).isEqualTo(5L);
+                assertThat(h.getNewRefId()).isEqualTo(6L);
+            });
         }
     }
 }

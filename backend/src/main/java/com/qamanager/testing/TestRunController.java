@@ -1,5 +1,6 @@
 package com.qamanager.testing;
 
+import com.qamanager.auth.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -7,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,6 +52,12 @@ public class TestRunController {
         return service.updateRun(id, req);
     }
 
+    @PostMapping("/api/test-runs/{id}/duplicate")
+    public TestingDto.RunDetailResponse duplicate(@PathVariable Long id,
+                                                  @RequestBody(required = false) @Valid TestingDto.RunDuplicateRequest req) {
+        return service.duplicateRun(id, req == null ? null : req.name());
+    }
+
     @DeleteMapping("/api/test-runs/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.deleteRun(id);
@@ -59,6 +67,13 @@ public class TestRunController {
     @PatchMapping("/api/test-run-cases/{id}")
     public TestingDto.RunCaseResponse updateRunCase(@PathVariable Long id,
                                                     @RequestBody @Valid TestingDto.RunCaseUpdateRequest req) {
-        return service.updateRunCase(id, req);
+        return service.updateRunCase(id, req, CurrentUser.getIdOrThrow());
+    }
+
+    /** 회차별 시나리오 수행 정보(담당자·확인자·상태·결과·날짜) 전체 교체. */
+    @PutMapping("/api/test-run-suites/{id}")
+    public TestingDto.RunSuiteResponse updateRunSuite(@PathVariable Long id,
+                                                      @RequestBody @Valid TestingDto.RunSuiteUpdateRequest req) {
+        return service.updateRunSuite(id, req);
     }
 }

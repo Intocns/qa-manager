@@ -1,19 +1,18 @@
 # syntax=docker/dockerfile:1.7
 # ────────── Stage 1: build ──────────
-FROM node:22-alpine AS build
+# Node 24 LTS — Nuxt 4.7 은 Node ^22.22.3 / ^24.15.0 이상 필요. node:24 에는 npm 11 이 들어 있어 lockfile 과 맞는다.
+FROM node:24-alpine AS build
 WORKDIR /app
 
 # 의존성 캐싱
-# node:22-alpine 의 npm@10 은 로컬 npm@11 이 쓴 lockfile 을 읽지 못하는 케이스가 있어
-# (hoisting/dedupe 차이로 npm ci 가 "Missing: ..." EUSAGE 실패) npm 메이저를 로컬과 맞춘다.
 COPY package.json package-lock.json ./
-RUN npm install -g npm@^11 --no-fund --no-audit && npm ci
+RUN npm ci
 
 COPY . .
 RUN npm run build
 
 # ────────── Stage 2: runtime ──────────
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 
 # 실행용 비루트 유저

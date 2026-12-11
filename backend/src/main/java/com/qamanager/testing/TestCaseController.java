@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,6 +42,13 @@ public class TestCaseController {
         return service.updateSuite(id, req);
     }
 
+    /** 스위트 안 케이스 순서 — 소속 케이스 id 전부를 새 순서대로 */
+    @PutMapping("/api/test-suites/{id}/case-order")
+    public List<TestingDto.CaseResponse> reorderSuiteCases(@PathVariable Long id,
+                                                           @RequestBody @Valid TestingDto.CaseOrderRequest req) {
+        return service.reorderSuiteCases(id, req.caseIds());
+    }
+
     @DeleteMapping("/api/test-suites/{id}")
     public ResponseEntity<Void> deleteSuite(@PathVariable Long id) {
         service.deleteSuite(id);
@@ -64,6 +72,16 @@ public class TestCaseController {
     public List<TestingDto.CaseResponse> bulkCreateCases(@PathVariable Long projectId,
                                                          @RequestBody @Valid TestingDto.CaseBulkCreateRequest req) {
         return service.bulkCreateCases(projectId, req);
+    }
+
+    @GetMapping("/api/test-cases/{id}/runs")
+    public List<TestingDto.CaseRunHistory> caseRuns(@PathVariable Long id) {
+        return service.listCaseRuns(id);
+    }
+
+    @GetMapping("/api/projects/{projectId}/test-cases/last-results")
+    public List<TestingDto.CaseLastResult> caseLastResults(@PathVariable Long projectId) {
+        return service.listCaseLastResults(projectId);
     }
 
     @PatchMapping("/api/test-cases/{id}")

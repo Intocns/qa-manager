@@ -204,7 +204,7 @@ async function removeGithubApp() {
             >{{ r.fullName }}</a>
             <span
               v-if="r.private"
-              class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
+              class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
             >
               <Lock class="h-3 w-3" /> {{ $t('admin.github.private') }}
             </span>

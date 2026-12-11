@@ -11,11 +11,13 @@ import {
   Trash2,
   X,
 } from '@lucide/vue'
+import AutoTextarea from '~/components/base/AutoTextarea.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import QaRefText from '~/components/base/QaRefText.vue'
 import { attachmentFileName, isPdfUrl, openPdfInNewTab } from '~/utils/attachments'
 import { timeAgo } from '~/utils/format'
-import type { Member, QaComment, QaItem } from '~/types/api'
+import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
+import type { Member, QaComment, QaHistoryEntry, QaItem } from '~/types/api'
 
 const props = defineProps<{
   qaItemId: number
@@ -23,8 +25,12 @@ const props = defineProps<{
   members: Member[]
   /** # 태그 자동완성용 전체 QA 목록 (미전달 시 드롭다운 비활성). */
   qaItems?: QaItem[]
+  /** 변경 이력 — 코멘트와 시간순으로 한 타임라인에 섞어 보여 준다. */
+  history?: QaHistoryEntry[]
+  /** 되돌리기 요청 중인 이력 id (이력 행 버튼 잠금용). */
+  revertingId?: number | null
 }>()
-const emit = defineEmits<{ refreshed: [comments: QaComment[]] }>()
+const emit = defineEmits<{ refreshed: [comments: QaComment[]]; revert: [entry: QaHistoryEntry] }>()
 
 const qaApi = useQa()
 const upload = useUpload()
@@ -48,11 +54,36 @@ const tree = computed(() => {
   return { top, childrenMap }
 })
 
+/* ─── 타임라인: 루트 코멘트 + 변경 이력을 오래된 것부터 ───
+ * 답글은 부모 코멘트 아래에 붙어 있으므로 루트 코멘트의 작성 시각만 순서에 쓴다. */
+const SHOW_HISTORY_KEY = 'qa-detail-show-history'
+const showHistory = ref(true)
+onMounted(() => {
+  const v = localStorage.getItem(SHOW_HISTORY_KEY)
+  if (v !== null) showHistory.value = v === '1'
+})
+watch(showHistory, (v) => localStorage.setItem(SHOW_HISTORY_KEY, v ? '1' : '0'))
+
+interface TimelineNode { key: string; at: number; root?: QaComment; history?: QaHistoryEntry }
+function timeOf(iso: string | null | undefined) {
+  const t = iso ? new Date(iso).getTime() : 0
+  return Number.isNaN(t) ? 0 : t
+}
+const timeline = computed<TimelineNode[]>(() => {
+  const nodes: TimelineNode[] = tree.value.top.map((c) => ({ key: `c-${c.id}`, at: timeOf(c.createdAt), root: c }))
+  if (showHistory.value) {
+    for (const h of props.history ?? []) nodes.push({ key: `h-${h.id}`, at: timeOf(h.changedAt), history: h })
+  }
+  // 같은 시각이면 이력 id 순(한 번의 저장에서 나온 여러 변경이 기록된 순서대로)
+  return nodes.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key, undefined, { numeric: true }))
+})
+
 /* ─── 새 댓글 ─── */
 const newContent = ref('')
 const newImages = ref<string[]>([])
 const newMentionIds = ref<Set<number>>(new Set())
-const newRef = ref<HTMLTextAreaElement | null>(null)
+const newBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const newRef = computed(() => newBox.value?.el ?? null)
 const submitting = ref(false)
 const uploading = ref(false)
 const error = ref<string | null>(null)
@@ -61,7 +92,8 @@ const error = ref<string | null>(null)
 const editingId = ref<number | null>(null)
 const editContent = ref('')
 const editImages = ref<string[]>([])
-const editRef = ref<HTMLTextAreaElement | null>(null)
+const editBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const editRef = computed(() => editBox.value?.el ?? null)
 
 /* ─── 인라인 삭제 확인 ─── */
 const deletingId = ref<number | null>(null)
@@ -71,7 +103,8 @@ const replyToId = ref<number | null>(null)
 const replyContent = ref('')
 const replyImages = ref<string[]>([])
 const replyMentionIds = ref<Set<number>>(new Set())
-const replyRef = ref<HTMLTextAreaElement | null>(null)
+const replyBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const replyRef = computed(() => replyBox.value?.el ?? null)
 
 /* ─── 반응 picker ─── */
 const reactionPickerId = ref<number | null>(null)
@@ -129,16 +162,6 @@ function openLightbox(images: string[], idx: number) {
   lightboxImages.value = images.filter((u) => !isPdfUrl(u))
   lightboxIndex.value = images.slice(0, idx).filter((u) => !isPdfUrl(u)).length
 }
-
-/* ─── 자동 textarea 높이 ─── */
-function autoResize(el: HTMLTextAreaElement | null) {
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
-watch(newContent, () => autoResize(newRef.value))
-watch(editContent, () => autoResize(editRef.value))
-watch(replyContent, () => autoResize(replyRef.value))
 
 /* ─── 바깥 클릭으로 반응 picker / 멘션 드롭다운 닫기 ─── */
 function onDocClick(e: MouseEvent) {
@@ -474,22 +497,28 @@ function memberInitial(name: string) {
 
 <template>
   <section class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-    <header class="border-b border-slate-100 p-4 md:p-5 dark:border-slate-800">
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 md:p-5 dark:border-slate-800">
       <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
         <MessageSquare class="h-4 w-4" /> {{ $t('qa.comments.title') }}
         <span class="ml-1 text-xs font-normal text-slate-400 dark:text-slate-500">{{ $t('qa.comments.count', comments.length) }}</span>
       </h3>
+      <label v-if="history" class="flex cursor-pointer select-none items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <input v-model="showHistory" type="checkbox" class="h-3.5 w-3.5 accent-emerald-600" />
+        {{ $t('qa.comments.showHistory', history.length) }}
+      </label>
     </header>
 
     <!-- 목록 -->
     <div class="max-h-[600px] overflow-y-auto">
-      <div v-if="tree.top.length === 0" class="py-10 text-center">
+      <div v-if="timeline.length === 0" class="py-10 text-center">
         <MessageSquare class="mx-auto mb-2 h-6 w-6 text-slate-300 dark:text-slate-600" />
         <p class="text-sm text-slate-400 dark:text-slate-500">{{ $t('qa.comments.empty') }}</p>
       </div>
 
       <div v-else class="space-y-5 p-4 md:p-5">
-        <div v-for="root in tree.top" :id="`comment-${root.id}`" :key="root.id" class="scroll-mt-6 rounded-lg transition-shadow">
+        <template v-for="{ key, root, history: entry } in timeline" :key="key">
+        <QAHistoryRow v-if="entry" :entry="entry" :reverting-id="revertingId" @revert="emit('revert', $event)" />
+        <div v-else-if="root" :id="`comment-${root.id}`" class="scroll-mt-6 rounded-lg transition-shadow">
           <!-- 루트 댓글 -->
           <div class="flex gap-3">
             <div class="shrink-0">
@@ -498,7 +527,7 @@ function memberInitial(name: string) {
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ root.author.name }}</span>
+                <span class="text-unbump text-sm font-medium text-slate-700 dark:text-slate-200">{{ root.author.name }}</span>
                 <span class="text-xs text-slate-400 dark:text-slate-500">{{ timeAgo(root.createdAt) }}</span>
                 <span v-if="editingId === root.id" class="text-xs font-medium text-emerald-500 dark:text-emerald-400">{{ $t('qa.comments.editing') }}</span>
               </div>
@@ -506,8 +535,8 @@ function memberInitial(name: string) {
               <!-- 수정 모드 -->
               <div v-if="editingId === root.id" class="mt-1">
                 <div class="relative">
-                  <textarea
-                    ref="editRef"
+                  <AutoTextarea
+                    ref="editBox"
                     v-model="editContent"
                     rows="2"
                     :maxlength="MAX_LEN"
@@ -519,7 +548,7 @@ function memberInitial(name: string) {
                   <ul v-if="showQaTag && qaTagMode === 'edit' && filteredQaItems.length > 0" data-qa-tag-list="true" :class="['absolute left-0 z-50 max-h-48 w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900', qaTagAbove ? 'bottom-full mb-1' : 'top-full mt-1']">
                     <li v-for="(qi, i) in filteredQaItems" :key="qi.id">
                       <button type="button" :data-qa-tag-active="i === qaTagIdx" :class="['flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60', i === qaTagIdx ? 'bg-blue-50 dark:bg-blue-500/10' : '']" @click="insertQaTag(qi)">
-                        <span class="shrink-0 font-mono text-[11px] font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
+                        <span class="shrink-0 font-mono text-2xs font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
                         <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ qi.title }}</span>
                         <Check v-if="i === qaTagIdx" class="h-3 w-3 text-blue-500 dark:text-blue-400" />
                       </button>
@@ -532,7 +561,7 @@ function memberInitial(name: string) {
                         <div v-else class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-xs font-medium text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">{{ memberInitial(m.name) }}</div>
                         <div class="min-w-0 flex-1">
                           <span class="block text-sm text-slate-700 dark:text-slate-200">{{ m.name }}</span>
-                          <span class="block text-[10px] text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
+                          <span class="block text-3xs text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
                         </div>
                       </button>
                     </li>
@@ -542,7 +571,7 @@ function memberInitial(name: string) {
                   <div v-for="(img, idx) in editImages" :key="img + idx" class="group relative">
                     <div v-if="isPdfUrl(img)" :title="attachmentFileName(img)" class="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-800 dark:bg-slate-800/50">
                       <FileText class="h-5 w-5 shrink-0 text-rose-500 dark:text-rose-400" />
-                      <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+                      <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
                     </div>
                     <img v-else :src="img" class="h-16 w-16 rounded-lg border border-slate-200 object-cover dark:border-slate-800" />
                     <button type="button" class="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-white opacity-0 transition-opacity group-hover:opacity-100" @click="editImages.splice(idx, 1)">
@@ -564,14 +593,14 @@ function memberInitial(name: string) {
 
               <!-- 표시 모드 -->
               <div v-else>
-                <p class="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p class="text-unbump mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   <QaRefText :text="root.content" :members="members" />
                 </p>
                 <div v-if="root.images.length > 0" class="mt-2 flex flex-wrap gap-2">
                   <template v-for="(img, idx) in root.images" :key="img + idx">
                     <button v-if="isPdfUrl(img)" type="button" :title="attachmentFileName(img)" class="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-800 dark:bg-slate-800/50 transition-colors hover:border-emerald-300 md:h-20 md:w-20" @click="openPdfInNewTab(img)">
                       <FileText class="h-5 w-5 shrink-0 text-rose-500 dark:text-rose-400" />
-                      <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+                      <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
                     </button>
                     <button v-else type="button" class="block cursor-zoom-in" @click="openLightbox(root.images, idx)">
                       <img :src="img" alt="" class="h-16 w-16 rounded-lg border border-slate-200 object-cover dark:border-slate-800 transition-colors hover:border-emerald-300 md:h-20 md:w-20" />
@@ -639,17 +668,17 @@ function memberInitial(name: string) {
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <CornerDownRight class="h-3 w-3 text-slate-300 dark:text-slate-600" />
-                  <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ child.author.name }}</span>
+                  <span class="text-unbump text-sm font-medium text-slate-700 dark:text-slate-200">{{ child.author.name }}</span>
                   <span class="text-xs text-slate-400 dark:text-slate-500">{{ timeAgo(child.createdAt) }}</span>
                 </div>
-                <p class="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p class="text-unbump mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   <QaRefText :text="child.content" :members="members" />
                 </p>
                 <div v-if="child.images.length > 0" class="mt-2 flex flex-wrap gap-2">
                   <template v-for="(img, idx) in child.images" :key="img + idx">
                     <button v-if="isPdfUrl(img)" type="button" :title="attachmentFileName(img)" class="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-800 dark:bg-slate-800/50 transition-colors hover:border-emerald-300" @click="openPdfInNewTab(img)">
                       <FileText class="h-4 w-4 shrink-0 text-rose-500 dark:text-rose-400" />
-                      <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+                      <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
                     </button>
                     <button v-else type="button" class="block cursor-zoom-in" @click="openLightbox(child.images, idx)">
                       <img :src="img" class="h-14 w-14 rounded-lg border border-slate-200 object-cover dark:border-slate-800 transition-colors hover:border-emerald-300" />
@@ -681,8 +710,8 @@ function memberInitial(name: string) {
               </div>
               <div class="min-w-0 flex-1">
                 <div class="relative">
-                  <textarea
-                    ref="replyRef"
+                  <AutoTextarea
+                    ref="replyBox"
                     v-model="replyContent"
                     rows="2"
                     :maxlength="MAX_LEN"
@@ -695,7 +724,7 @@ function memberInitial(name: string) {
                   <ul v-if="showQaTag && qaTagMode === 'reply' && filteredQaItems.length > 0" data-qa-tag-list="true" :class="['absolute left-0 z-50 max-h-48 w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900', qaTagAbove ? 'bottom-full mb-1' : 'top-full mt-1']">
                     <li v-for="(qi, i) in filteredQaItems" :key="qi.id">
                       <button type="button" :data-qa-tag-active="i === qaTagIdx" :class="['flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60', i === qaTagIdx ? 'bg-blue-50 dark:bg-blue-500/10' : '']" @click="insertQaTag(qi)">
-                        <span class="shrink-0 font-mono text-[11px] font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
+                        <span class="shrink-0 font-mono text-2xs font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
                         <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ qi.title }}</span>
                         <Check v-if="i === qaTagIdx" class="h-3 w-3 text-blue-500 dark:text-blue-400" />
                       </button>
@@ -708,7 +737,7 @@ function memberInitial(name: string) {
                         <div v-else class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-xs font-medium text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">{{ memberInitial(m.name) }}</div>
                         <div class="min-w-0 flex-1">
                           <span class="block text-sm text-slate-700 dark:text-slate-200">{{ m.name }}</span>
-                          <span class="block text-[10px] text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
+                          <span class="block text-3xs text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
                         </div>
                       </button>
                     </li>
@@ -718,7 +747,7 @@ function memberInitial(name: string) {
                   <div v-for="(img, idx) in replyImages" :key="img + idx" class="group relative">
                     <div v-if="isPdfUrl(img)" :title="attachmentFileName(img)" class="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-800 dark:bg-slate-800/50">
                       <FileText class="h-4 w-4 shrink-0 text-rose-500 dark:text-rose-400" />
-                      <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+                      <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
                     </div>
                     <img v-else :src="img" class="h-14 w-14 rounded-lg border border-slate-200 object-cover dark:border-slate-800" />
                     <button type="button" class="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-white opacity-0 transition-opacity group-hover:opacity-100" @click="replyImages.splice(idx, 1)">
@@ -740,6 +769,7 @@ function memberInitial(name: string) {
             </div>
           </div>
         </div>
+        </template>
       </div>
     </div>
 
@@ -753,8 +783,8 @@ function memberInitial(name: string) {
           </div>
           <div class="min-w-0 flex-1">
             <div class="relative">
-              <textarea
-                ref="newRef"
+              <AutoTextarea
+                ref="newBox"
                 v-model="newContent"
                 rows="2"
                 :maxlength="MAX_LEN"
@@ -767,7 +797,7 @@ function memberInitial(name: string) {
               <ul v-if="showQaTag && qaTagMode === 'new' && filteredQaItems.length > 0" data-qa-tag-list="true" :class="['absolute left-0 z-50 max-h-48 w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900', qaTagAbove ? 'bottom-full mb-1' : 'top-full mt-1']">
                 <li v-for="(qi, i) in filteredQaItems" :key="qi.id">
                   <button type="button" :data-qa-tag-active="i === qaTagIdx" :class="['flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60', i === qaTagIdx ? 'bg-blue-50 dark:bg-blue-500/10' : '']" @click="insertQaTag(qi)">
-                    <span class="shrink-0 font-mono text-[11px] font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
+                    <span class="shrink-0 font-mono text-2xs font-medium text-blue-500 dark:text-blue-400">#{{ qi.id }}</span>
                     <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ qi.title }}</span>
                     <Check v-if="i === qaTagIdx" class="h-3 w-3 text-blue-500 dark:text-blue-400" />
                   </button>
@@ -780,7 +810,7 @@ function memberInitial(name: string) {
                     <div v-else class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-xs font-medium text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">{{ memberInitial(m.name) }}</div>
                     <div class="min-w-0 flex-1">
                       <span class="block text-sm text-slate-700 dark:text-slate-200">{{ m.name }}</span>
-                      <span class="block text-[10px] text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
+                      <span class="block text-3xs text-slate-400 dark:text-slate-500">{{ m.role ?? '' }}</span>
                     </div>
                     <Check v-if="i === mentionIdx" class="h-3 w-3 text-emerald-500 dark:text-emerald-400" />
                   </button>
@@ -791,7 +821,7 @@ function memberInitial(name: string) {
               <div v-for="(img, idx) in newImages" :key="img + idx" class="group relative">
                 <div v-if="isPdfUrl(img)" :title="attachmentFileName(img)" class="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-1 dark:border-slate-800 dark:bg-slate-800/50">
                   <FileText class="h-5 w-5 shrink-0 text-rose-500 dark:text-rose-400" />
-                  <span class="w-full truncate text-center text-[9px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+                  <span class="w-full truncate text-center text-4xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
                 </div>
                 <img v-else :src="img" class="h-16 w-16 rounded-lg border border-slate-200 object-cover dark:border-slate-800" />
                 <button type="button" class="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-white opacity-0 transition-opacity group-hover:opacity-100" @click="newImages.splice(idx, 1)">

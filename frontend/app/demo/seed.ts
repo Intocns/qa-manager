@@ -137,23 +137,23 @@ function createKoSeed(): DemoState {
         { action: '상품을 장바구니에 담고 결제 화면으로 이동한다', expected: '주문 금액과 결제 수단이 표시된다' },
         { action: '등록된 카드로 결제 버튼을 누른다', expected: '결제가 승인되고 완료 화면이 표시된다' },
         { action: '주문 내역을 확인한다', expected: '주문이 결제 완료 상태로 표시된다' },
-      ], priority: 'critical', origin: 'FLOW', flowId: 1, flowStale: false, createdAt: '2026-04-02T00:00:00', updatedAt: '2026-04-02T00:00:00' },
+      ], priority: 'P0', origin: 'FLOW', flowId: 1, flowStale: false, createdAt: '2026-04-02T00:00:00', updatedAt: '2026-04-02T00:00:00' },
       { id: 2, projectId: 1, suiteId: 1, title: '잔액 부족 카드 결제 거절', precondition: '잔액이 부족한 테스트 카드 보유', steps: [
         { action: '잔액 부족 카드로 결제를 시도한다', expected: '결제가 거절된다' },
         { action: '안내 문구를 확인한다', expected: '"잔액이 부족합니다" 문구가 한국어로 표시된다' },
-      ], priority: 'high', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-02T00:00:00', updatedAt: '2026-04-02T00:00:00' },
+      ], priority: 'P0', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-02T00:00:00', updatedAt: '2026-04-02T00:00:00' },
       { id: 3, projectId: 1, suiteId: 1, title: '간편결제 토스 결제', precondition: '토스 앱이 설치된 기기', steps: [
         { action: '결제 수단에서 토스페이를 선택한다', expected: '토스 앱 인증 화면으로 이동한다' },
         { action: '토스 앱에서 인증을 완료한다', expected: '앱으로 복귀하고 결제 완료 화면이 표시된다' },
-      ], priority: 'medium', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-03T00:00:00', updatedAt: '2026-04-03T00:00:00' },
+      ], priority: 'P1', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-03T00:00:00', updatedAt: '2026-04-03T00:00:00' },
       { id: 4, projectId: 1, suiteId: 2, title: '로그인/로그아웃', precondition: null, steps: [
         { action: '데모 계정으로 로그인한다', expected: '홈 화면으로 이동한다' },
         { action: '설정에서 로그아웃한다', expected: '로그인 화면으로 돌아간다' },
-      ], priority: 'medium', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-03T00:00:00', updatedAt: '2026-04-03T00:00:00' },
+      ], priority: 'P1', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-03T00:00:00', updatedAt: '2026-04-03T00:00:00' },
       { id: 5, projectId: 1, suiteId: 2, title: '다국어 전환', precondition: null, steps: [
         { action: '설정에서 언어를 English 로 변경한다', expected: '모든 화면 텍스트가 영어로 표시된다' },
         { action: '다시 한국어로 변경한다', expected: '텍스트가 한국어로 돌아온다' },
-      ], priority: 'low', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-04T00:00:00', updatedAt: '2026-04-04T00:00:00' },
+      ], priority: 'P2', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-04T00:00:00', updatedAt: '2026-04-04T00:00:00' },
     ],
 
     testFlows: [
@@ -189,15 +189,15 @@ function createKoSeed(): DemoState {
         { action: '상품을 장바구니에 담고 결제 화면으로 이동한다', expected: '주문 금액과 결제 수단이 표시된다' },
         { action: '등록된 카드로 결제 버튼을 누른다', expected: '결제가 승인되고 완료 화면이 표시된다' },
         { action: '주문 내역을 확인한다', expected: '주문이 결제 완료 상태로 표시된다' },
-      ], priority: 'critical', result: 'PASS', note: null, qaItemId: null, executedAt: '2026-04-11T10:20:00' },
+      ], priority: 'P0', result: 'PASS', note: null, qaItemId: null, executedAt: '2026-04-11T10:20:00' },
       { id: 2, runId: 1, caseId: 2, platform: 'ANDROID', sortOrder: 1, title: '잔액 부족 카드 결제 거절', precondition: '잔액이 부족한 테스트 카드 보유', steps: [
         { action: '잔액 부족 카드로 결제를 시도한다', expected: '결제가 거절된다' },
         { action: '안내 문구를 확인한다', expected: '"잔액이 부족합니다" 문구가 한국어로 표시된다' },
-      ], priority: 'high', result: 'FAIL', note: '잔액 부족 문구가 영어로 나옴', qaItemId: 2, executedAt: '2026-04-11T10:35:00' },
+      ], priority: 'P0', result: 'FAIL', note: '잔액 부족 문구가 영어로 나옴', qaItemId: 2, executedAt: '2026-04-11T10:35:00' },
       { id: 3, runId: 1, caseId: 3, platform: 'IOS', sortOrder: 2, title: '간편결제 토스 결제', precondition: '토스 앱이 설치된 기기', steps: [
         { action: '결제 수단에서 토스페이를 선택한다', expected: '토스 앱 인증 화면으로 이동한다' },
         { action: '토스 앱에서 인증을 완료한다', expected: '앱으로 복귀하고 결제 완료 화면이 표시된다' },
-      ], priority: 'medium', result: 'PENDING', note: null, qaItemId: null, executedAt: null },
+      ], priority: 'P1', result: 'PENDING', note: null, qaItemId: null, executedAt: null },
     ],
 
     seq: 100,

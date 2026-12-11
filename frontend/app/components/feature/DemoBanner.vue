@@ -8,7 +8,7 @@ const { enabled: demoEnabled, reset } = useDemo()
     v-if="demoEnabled"
     class="flex items-center justify-center gap-2 bg-amber-400 px-4 py-1.5 text-center text-xs font-medium text-amber-950"
   >
-    <span class="rounded bg-amber-950/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+    <span class="rounded bg-amber-950/15 px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide">
       Demo
     </span>
     <span>{{ $t('demo.banner.message') }}</span>

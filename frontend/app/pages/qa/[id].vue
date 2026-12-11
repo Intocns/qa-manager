@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ArrowLeft, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
 import QAInfoPanel from '~/components/feature/QAInfoPanel.vue'
 import QACommentSection from '~/components/feature/QACommentSection.vue'
-import QAHistoryList from '~/components/feature/QAHistoryList.vue'
 import QANavSidebar from '~/components/feature/QANavSidebar.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
 import { applyQaFilter, emptyQaFilter, loadQaFilter, type QaFilterState } from '~/utils/qaFilter'
@@ -11,7 +10,7 @@ import type { Member, Project, ProjectUpdate, QaComment, QaHistoryEntry, QaItem 
 // 고정 key: 항목 간 이동(/qa/1 → /qa/2)에서 페이지를 리마운트하지 않고 재사용한다.
 // (Nuxt 기본 key 는 파라미터 치환 경로라 이동마다 리마운트 → 사이드바 스크롤/목록이 초기화됨.
 //  아래 watch(qaId) + '최초 1회만 로드' 가드가 재사용 전제의 갱신 로직.)
-definePageMeta({ key: 'qa-detail' })
+definePageMeta({ key: 'qa-detail', wide: true })
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +24,7 @@ const updatesApi = useUpdates()
 const auth = useAuthStore()
 
 const item = ref<QaItem | null>(null)
+useHead({ title: computed(() => (item.value ? `#${item.value.id} ${item.value.title}` : '')) })
 const notifs = useNotificationsStore()
 const sidebar = useSidebarStore()
 
@@ -35,6 +35,8 @@ onBeforeUnmount(() => {
   sidebar.activeProjectId = null
 })
 const history = ref<QaHistoryEntry[]>([])
+/** 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않은 상태 — 본문 대신 안내를 보인다 */
+const noneSelected = ref<'project' | 'update' | null>(null)
 const comments = ref<QaComment[]>([])
 const members = ref<Member[]>([])
 const loading = ref(true)
@@ -60,19 +62,14 @@ const movableUpdates = computed(() => {
   return [...list].sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }))
 })
 
-/* ─── 좌/우 사이드바 접기/펴기 (localStorage 영속) ─── */
+/* ─── 좌측 목록 사이드바 접기/펴기 (localStorage 영속) ─── */
 const LEFT_KEY = 'qa-detail-left-open'
-const RIGHT_KEY = 'qa-detail-right-open'
 const leftOpen = ref(true)
-const rightOpen = ref(true)
 onMounted(() => {
   const l = localStorage.getItem(LEFT_KEY)
-  const r = localStorage.getItem(RIGHT_KEY)
   if (l !== null) leftOpen.value = l === '1'
-  if (r !== null) rightOpen.value = r === '1'
 })
 watch(leftOpen, (v) => localStorage.setItem(LEFT_KEY, v ? '1' : '0'))
-watch(rightOpen, (v) => localStorage.setItem(RIGHT_KEY, v ? '1' : '0'))
 
 /** 사이드바 목록을 받는 중(수동 새로고침·범위 변경) — 새로고침 아이콘 스핀 */
 const sideRefreshing = ref(false)
@@ -238,6 +235,21 @@ async function onUpdated(next: QaItem) {
   allItems.value = allItems.value.map((q) => (q.id === next.id ? next : q))
 }
 
+/* ─── 변경 이력 되돌리기: 되돌릴 수 있는지는 서버가 이력마다 canRevert 로 알려준다 ─── */
+const { alertDialog } = useAppDialog()
+const revertingId = ref<number | null>(null)
+async function onRevert(h: QaHistoryEntry) {
+  if (!h.canRevert || revertingId.value != null) return
+  revertingId.value = h.id
+  try {
+    await onUpdated(await qaApi.revertHistory(qaId.value, h.id))
+  } catch (e: any) {
+    await alertDialog({ message: e?.data?.message ?? t('qa.history.revertFailed') })
+  } finally {
+    revertingId.value = null
+  }
+}
+
 function onRemoved() {
   allItems.value = allItems.value.filter((q) => q.id !== qaId.value)
   router.push('/')
@@ -264,7 +276,7 @@ function goNext() {
 </script>
 
 <template>
-  <section>
+  <section class="text-bump">
     <div class="mb-3 flex items-center justify-between">
       <button class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100" type="button" @click="router.back()">
         <ArrowLeft class="h-3.5 w-3.5" /> {{ $t('qa.detail.back') }}
@@ -314,6 +326,7 @@ function goNext() {
               :refreshing="sideRefreshing"
               @update:order="navIds = $event"
               @update:scope="onSideScope"
+              @update:none-selected="noneSelected = $event"
               @refresh="refreshSidebar"
             />
           </div>
@@ -328,12 +341,12 @@ function goNext() {
         @click="leftOpen = true"
       >
         <ChevronRight class="h-3.5 w-3.5" />
-        <span class="text-[10px] [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
+        <span class="text-3xs [writing-mode:vertical-rl]">{{ $t('qa.detail.listLabel') }}</span>
       </button>
 
       <div class="min-w-0 flex-1">
-    <div v-if="loading" class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <div class="space-y-6 lg:col-span-2">
+    <div v-if="loading">
+      <div class="space-y-6">
         <!-- QA Info Panel skeleton -->
         <div class="animate-pulse space-y-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-5">
           <div class="flex items-start justify-between">
@@ -376,55 +389,31 @@ function goNext() {
           </div>
         </div>
       </div>
-      <div>
-        <!-- History skeleton -->
-        <div class="animate-pulse space-y-3 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-5">
-          <div class="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
-          <div v-for="i in 4" :key="i" class="space-y-1.5 border-l-2 border-slate-100 pl-3 dark:border-slate-800">
-            <div class="h-3 w-3/4 rounded bg-slate-100 dark:bg-slate-800/60" />
-            <div class="h-3 w-1/3 rounded bg-slate-100 dark:bg-slate-800/60" />
-          </div>
-        </div>
-      </div>
     </div>
     <div v-else-if="error" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</div>
     <template v-else-if="item">
-      <div class="flex flex-col gap-6 lg:flex-row">
-        <div class="min-w-0 flex-1 space-y-6">
+      <!-- 사이드바에서 프로젝트·업데이트(버전)를 하나도 고르지 않았을 때 -->
+      <div
+        v-if="noneSelected"
+        class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-900"
+      >
+        <ListFilter class="mb-3 h-6 w-6 text-slate-300 dark:text-slate-600" />
+        <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedTitle' : 'qa.detail.noUpdateSelectedTitle') }}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $t(noneSelected === 'project' ? 'qa.detail.noProjectSelectedDesc' : 'qa.detail.noUpdateSelectedDesc') }}</p>
+      </div>
+      <!-- 변경 이력은 코멘트 타임라인에 섞여 있어 별도 패널이 없다 — 본문이 남는 폭을 모두 쓴다. -->
+      <div v-else class="space-y-6">
           <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="newQaOpen = true" />
           <QACommentSection
             :qa-item-id="item.id"
             :comments="comments"
             :members="members"
             :qa-items="allItems"
+            :history="history"
+            :reverting-id="revertingId"
             @refreshed="comments = $event"
+            @revert="onRevert"
           />
-        </div>
-        <!-- 접힘 상태: 본문 우측에 얇은 펼치기 핸들 -->
-        <button
-          v-show="!rightOpen"
-          type="button"
-          :title="$t('qa.detail.expandHistory')"
-          class="hidden h-16 shrink-0 flex-col items-center justify-center gap-1 self-start rounded-md border border-slate-200 bg-white px-1.5 text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200 lg:flex lg:sticky lg:top-6"
-          @click="rightOpen = true"
-        >
-          <ChevronLeft class="h-3.5 w-3.5" />
-          <span class="text-[10px] [writing-mode:vertical-rl]">{{ $t('qa.detail.historyLabel') }}</span>
-        </button>
-        <aside v-show="rightOpen" class="relative w-full shrink-0 lg:w-80">
-          <div class="lg:sticky lg:top-6">
-            <!-- 박스 좌측 가장자리에 붙은 접기 핸들 -->
-            <button
-              type="button"
-              :title="$t('qa.detail.collapseHistory')"
-              class="absolute -left-3 top-3 z-10 hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200 lg:flex"
-              @click="rightOpen = false"
-            >
-              <ChevronRight class="h-3.5 w-3.5" />
-            </button>
-            <QAHistoryList :entries="history" />
-          </div>
-        </aside>
       </div>
 
       <NewQAModal

@@ -204,7 +204,7 @@ const codeBoxClass = 'min-w-0 flex-1 select-all break-all rounded-lg border bord
             <Plug class="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
             <!-- 앱이 밝힌 이름 — 텍스트로만 -->
             <span class="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200" :title="c.clientName">{{ c.clientName }}</span>
-            <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">{{ scopeLabel(c.scopes) }}</span>
+            <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-2xs font-medium text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">{{ scopeLabel(c.scopes) }}</span>
             <span class="text-xs text-slate-500 dark:text-slate-400">{{ $t('mcp.connections.connectedAt', { date: formatDate(c.createdAt) }) }}</span>
             <span class="text-xs text-slate-500 dark:text-slate-400">{{ c.lastUsedAt ? $t('mcp.connections.lastUsed', { when: timeAgo(c.lastUsedAt) }) : $t('mcp.connections.neverUsed') }}</span>
             <button

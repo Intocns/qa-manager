@@ -3,10 +3,24 @@
     "suite": {
       "unsorted": "Unsorted",
       "add": "Add suite",
-      "namePlaceholder": "Type a suite name and press Enter",
-      "rename": "Rename",
       "deleteTitle": "Delete this suite?",
-      "deleteMessage": "Its test cases will move to Unsorted. Continue?"
+      "deleteMessage": "Its test cases will move to Unsorted. Continue?",
+      "edit": "Edit scenario",
+      "editTitle": "Suite (scenario) details",
+      "createTitle": "New suite (scenario)",
+      "nameLabel": "Scenario title",
+      "codeLabel": "Scenario ID",
+      "codePlaceholder": "e.g. SCAN-ENTRY-001",
+      "categoryLabel": "Category",
+      "expectedResultLabel": "Expected result",
+      "platformsLabel": "Default OS",
+      "platformsHint": "These OSes are checked by default when creating a test run.",
+      "priorityLabel": "Scenario priority",
+      "priorityNone": "None",
+      "preconditionLabel": "Precondition",
+      "preconditionHint": "Applies before every test case in this scenario. Case-specific preconditions go on the case.",
+      "dragHandle": "Drag to reorder",
+      "reorderFailed": "Failed to save the order."
     },
     "list": {
       "newCase": "New Case",
@@ -19,7 +33,10 @@
       "flowStaleBadge": "Flow changed",
       "empty": "No test cases yet.",
       "emptyHint": "Create a new case to get started.",
-      "loadFailed": "Failed to load the list."
+      "loadFailed": "Failed to load the list.",
+      "colLastResult": "Latest result",
+      "colLastTested": "Last tested",
+      "changedSinceRun": "Changed since the last test run."
     },
     "modal": {
       "createTitle": "New Test Case",
@@ -38,7 +55,43 @@
       "stepsRequired": "At least one step with an action is required.",
       "saveFailed": "Failed to save.",
       "stepImage": "Reference image",
-      "imageUploadFailed": "Failed to upload the image."
+      "imageUploadFailed": "Failed to upload the image.",
+      "testDataPlaceholder": "Accounts, input values, etc. (optional)"
+    },
+    "filter": {
+      "searchPlaceholder": "Search title, TC ID, screen ID, steps",
+      "allOrigins": "All origins",
+      "originManual": "Written manually",
+      "originFlow": "Generated from flow",
+      "staleOnly": "Flow changed only",
+      "reset": "Clear filters",
+      "noMatch": "No test cases match the current filters."
+    },
+    "fields": {
+      "code": "TC ID",
+      "screenId": "Screen ID",
+      "requirementId": "Requirement ID",
+      "categoryMid": "Subcategory",
+      "categorySub": "Detail",
+      "testData": "Test data"
+    },
+    "panel": {
+      "discardConfirm": "You have unsaved changes. Discard them?",
+      "saved": "Saved",
+      "unsaved": "Unsaved",
+      "titleRequired": "Enter a title.",
+      "titlePlaceholder": "Untitled",
+      "empty": "Empty",
+      "tab": {
+        "content": "Content",
+        "history": "Run history"
+      },
+      "historyFailed": "Could not load run history.",
+      "historyEmpty": "No test run includes this case yet.",
+      "latestResult": "Latest result",
+      "runCount": "{n} runs",
+      "snapshotChanged": "Run with an earlier version of this case.",
+      "resize": "Resize panel (drag or ←/→, double-click to reset)"
     }
   }
 }

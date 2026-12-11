@@ -449,7 +449,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
         class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
         @paste="onPaste"
       />
-      <p v-else class="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
+      <p v-else class="text-unbump whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
         <QaRefText v-if="item.description" :text="item.description" />
         <template v-else>—</template>
       </p>
@@ -540,7 +540,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
             @click="openPdfInNewTab(img)"
           >
             <FileText class="h-7 w-7 shrink-0 text-rose-500 dark:text-rose-400" />
-            <span class="w-full truncate text-center text-[10px] leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
+            <span class="w-full truncate text-center text-3xs leading-tight text-slate-500 dark:text-slate-400">{{ attachmentFileName(img) }}</span>
           </button>
           <button
             v-else
@@ -553,7 +553,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
           <button
             v-if="editing"
             type="button"
-            class="absolute right-0 top-0 m-0.5 rounded bg-black/60 px-1 text-[10px] text-white"
+            class="absolute right-0 top-0 m-0.5 rounded bg-black/60 px-1 text-3xs text-white"
             @click.stop="removeImage(i)"
           >×</button>
         </div>
@@ -585,7 +585,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
             :href="c.htmlUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-emerald-50 hover:text-emerald-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-400"
+            class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-600 hover:bg-emerald-50 hover:text-emerald-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-400"
           >{{ c.shortSha }}</a>
           <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200" :title="c.message">{{ commitTitle(c.message) }}</span>
           <span class="hidden shrink-0 items-center gap-1.5 text-xs text-slate-400 sm:flex dark:text-slate-500">
@@ -598,7 +598,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
     </div>
 
     <!-- 생성/수정 날짜 (보조 정보, 본문 하단) -->
-    <div class="mt-4 text-[11px] text-slate-400 dark:text-slate-500">
+    <div class="mt-4 text-2xs text-slate-400 dark:text-slate-500">
       {{ $t('qa.info.dates', { created: item.createdAt?.slice(0, 10) ?? '', updated: item.updatedAt?.slice(0, 10) ?? '' }) }}
     </div>
 

@@ -35,16 +35,40 @@ public class TestCase extends BaseEntity {
     @Column(name = "suite_id")
     private Long suiteId;
 
+    /** 스위트 안 순서 (오름차순) */
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
+    /** TC ID (사람이 읽는 번호) */
+    @Column(name = "code", length = 50)
+    private String code;
+
     @Column(name = "title", nullable = false, length = 200)
     private String title;
+
+    @Column(name = "category_mid", length = 100)
+    private String categoryMid;
+
+    @Column(name = "category_sub", length = 100)
+    private String categorySub;
+
+    @Column(name = "screen_id", length = 100)
+    private String screenId;
+
+    /** 요구사항 ID (정책 원장 번호 등) */
+    @Column(name = "requirement_id", length = 100)
+    private String requirementId;
 
     @Column(name = "precondition", columnDefinition = "TEXT")
     private String precondition;
 
+    @Column(name = "test_data", columnDefinition = "TEXT")
+    private String testData;
+
     @Column(name = "steps_json", nullable = false, columnDefinition = "LONGTEXT")
     private String stepsJson;
 
-    /** QaPriority code (low/medium/high/critical) — QA 항목과 동일 어휘. */
+    /** 중요도 P0/P1/P2 ({@link TestPriority}). */
     @Column(name = "priority", nullable = false, length = 20)
     private String priority;
 
@@ -77,6 +101,21 @@ public class TestCase extends BaseEntity {
         if (precondition != null) this.precondition = precondition.isBlank() ? null : precondition;
         if (stepsJson != null) this.stepsJson = stepsJson;
         if (priority != null) this.priority = priority;
+    }
+
+    /** 통합테스트 양식 정보. null 은 유지, 빈 문자열은 지운다. */
+    public void updateDetails(String code, String categoryMid, String categorySub,
+                              String screenId, String requirementId, String testData) {
+        if (code != null) this.code = Texts.blankToNull(code);
+        if (categoryMid != null) this.categoryMid = Texts.blankToNull(categoryMid);
+        if (categorySub != null) this.categorySub = Texts.blankToNull(categorySub);
+        if (screenId != null) this.screenId = Texts.blankToNull(screenId);
+        if (requirementId != null) this.requirementId = Texts.blankToNull(requirementId);
+        if (testData != null) this.testData = Texts.blankToNull(testData);
+    }
+
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     public void markFlowStale(boolean stale) {

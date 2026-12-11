@@ -11,7 +11,7 @@ QA Manager 를 호스트 환경 또는 Docker Compose 로 배포하는 방법.
 | MariaDB 11+ | docker compose 사용 시 자동 제공 |
 | Redis 7+ | 토큰 블랙리스트 · OTP 저장. docker compose 사용 시 자동 제공 |
 | JDK 25 | 호스트 직접 실행 시만 필요 |
-| Node ≥ 22.12 | 호스트 직접 실행 시만 필요 |
+| Node ≥ 24.15 | 호스트 직접 실행 시만 필요 (이미지는 node:24-alpine) |
 | AWS S3 버킷 + IAM 키 | 첨부 이미지 업로드. `s3:PutObject` 권한 필요 |
 | 도메인 / TLS 인증서 | 운영 시 Nginx / Caddy / Cloudflare 등으로 별도 처리 |
 

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,39 +18,92 @@ public class TestingDto {
 
     /* ─────────────── Suite ─────────────── */
 
-    public record SuiteResponse(Long id, Long projectId, String name, int sortOrder) {
+    public record SuiteResponse(
+        Long id, Long projectId, String name, int sortOrder,
+        String code, String category, String categoryMid, String screenId, String requirementId,
+        String priority, String precondition, String expectedResult, List<String> platforms
+    ) {
         public static SuiteResponse from(TestSuite s) {
-            return new SuiteResponse(s.getId(), s.getProjectId(), s.getName(), s.getSortOrder());
+            List<String> platforms = s.getPlatforms() == null ? List.of() : List.of(s.getPlatforms().split(","));
+            return new SuiteResponse(s.getId(), s.getProjectId(), s.getName(), s.getSortOrder(),
+                s.getCode(), s.getCategory(), s.getCategoryMid(), s.getScreenId(), s.getRequirementId(),
+                s.getPriority(), s.getPrecondition(), s.getExpectedResult(), platforms);
         }
     }
 
-    public record SuiteCreateRequest(@NotBlank @Size(max = 100) String name) {}
+    /** 시나리오 양식 필드는 모두 선택. 문자열은 null 이면 유지, 빈 문자열이면 지운다. platforms 는 null 이면 유지. */
+    public record SuiteCreateRequest(
+        @NotBlank @Size(max = 100) String name,
+        @Size(max = 50) String code, @Size(max = 100) String category, @Size(max = 100) String categoryMid,
+        @Size(max = 100) String screenId, @Size(max = 100) String requirementId,
+        String priority, String precondition, String expectedResult, List<String> platforms
+    ) {}
 
-    public record SuiteUpdateRequest(@Size(max = 100) String name, Integer sortOrder) {}
+    public record SuiteUpdateRequest(
+        @Size(max = 100) String name, Integer sortOrder,
+        @Size(max = 50) String code, @Size(max = 100) String category, @Size(max = 100) String categoryMid,
+        @Size(max = 100) String screenId, @Size(max = 100) String requirementId,
+        String priority, String precondition, String expectedResult, List<String> platforms
+    ) {}
+
+    /** 스위트 안 케이스 순서 — 스위트에 속한 케이스 id 전부, 새 순서대로 */
+    public record CaseOrderRequest(@NotNull List<Long> caseIds) {}
 
     /* ─────────────── Case ─────────────── */
+
+    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목 */
+    public record CaseRunItem(
+        Long runCaseId, String platform, String result, Long executedBy, LocalDateTime executedAt,
+        String note, Long qaItemId
+    ) {
+        static CaseRunItem from(TestRunCase c) {
+            return new CaseRunItem(c.getId(), c.getPlatform(), c.getResult(), c.getExecutedBy(), c.getExecutedAt(),
+                c.getNote(), c.getQaItemId());
+        }
+    }
+
+    /** 케이스 수행 이력 — 런 단위. snapshotChanged: 런에 복사된 제목·스텝이 지금 케이스와 다름 */
+    public record CaseRunHistory(
+        Long runId, String runName, Long updateId, String updateVersion, String updateTitle,
+        LocalDateTime runCreatedAt, LocalDateTime closedAt, boolean snapshotChanged, List<CaseRunItem> items
+    ) {}
+
+    /** 케이스별 가장 최근 런의 플랫폼별 결과와, 모든 런을 통틀어 마지막으로 수행한 시각 (목록 「최근 결과」·「최근 테스트」 열) */
+    public record CaseLastResult(Long caseId, Long runId, String runName, List<String> results, LocalDateTime lastExecutedAt,
+                                 boolean changedSinceRun) {}
 
     public record CaseResponse(
         Long id, Long projectId, Long suiteId,
         String title, String precondition, JsonNode steps,
         String priority, String origin, Long flowId, boolean flowStale,
+        String code, String categoryMid, String categorySub, String screenId, String requirementId, String testData,
         LocalDateTime createdAt, LocalDateTime updatedAt
     ) {}
 
+    /** priority: P0/P1/P2 (예전 low~critical 도 받아서 변환). 양식 필드는 모두 선택. */
     public record CaseCreateRequest(
         Long suiteId,
         @NotBlank @Size(max = 200) String title,
         String precondition,
         @NotNull JsonNode steps,
-        String priority
-    ) {}
+        String priority,
+        @Size(max = 50) String code, @Size(max = 100) String categoryMid, @Size(max = 100) String categorySub,
+        @Size(max = 100) String screenId, @Size(max = 100) String requirementId, String testData
+    ) {
+        CaseCreateRequest withSuiteId(Long suiteId) {
+            return new CaseCreateRequest(suiteId, title, precondition, steps, priority,
+                code, categoryMid, categorySub, screenId, requirementId, testData);
+        }
+    }
 
     public record CaseUpdateRequest(
         Long suiteId,
         @Size(max = 200) String title,
         String precondition,
         JsonNode steps,
-        String priority
+        String priority,
+        @Size(max = 50) String code, @Size(max = 100) String categoryMid, @Size(max = 100) String categorySub,
+        @Size(max = 100) String screenId, @Size(max = 100) String requirementId, String testData
     ) {}
 
     /** 플로우 경로에서 생성한 케이스 일괄 등록. */
@@ -75,7 +129,7 @@ public class TestingDto {
 
     /* ─────────────── Run ─────────────── */
 
-    public record RunStats(long total, long pass, long fail, long blocked, long skip, long pending) {}
+    public record RunStats(long total, long pass, long fail, long blocked, long skip, long nt, long na, long pending) {}
 
     public record RunResponse(Long id, Long updateId, String name, LocalDateTime closedAt,
                               LocalDateTime createdAt, RunStats stats) {}
@@ -89,13 +143,39 @@ public class TestingDto {
 
     public record RunUpdateRequest(@NotNull Boolean closed) {}
 
+    /** 런 복제 — 이름을 비우면 「원본 이름 (복제)」 */
+    public record RunDuplicateRequest(@Size(max = 150) String name) {}
+
     public record RunCaseResponse(
-        Long id, Long runId, Long caseId, String platform, int sortOrder,
+        Long id, Long runId, Long runSuiteId, Long caseId, String platform, int sortOrder,
         String title, String precondition, JsonNode steps, String priority,
-        String result, String note, Long qaItemId, LocalDateTime executedAt
+        String code, String categoryMid, String categorySub, String screenId, String requirementId, String testData,
+        String result, String note, Long qaItemId, LocalDateTime executedAt, Long executedBy
     ) {}
 
-    public record RunDetailResponse(RunResponse run, List<RunCaseResponse> cases) {}
+    /** 회차(런)별 시나리오 수행 정보. 멤버는 id 만 — 이름은 프론트의 멤버 목록으로 그린다. */
+    public record RunSuiteResponse(
+        Long id, Long runId, Long suiteId, int sortOrder, String code, String name, String category,
+        String priority, String precondition, String expectedResult,
+        Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result, String note,
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt
+    ) {
+        public static RunSuiteResponse from(TestRunSuite s) {
+            return new RunSuiteResponse(s.getId(), s.getRunId(), s.getSuiteId(), s.getSortOrder(), s.getCode(),
+                s.getName(), s.getCategory(), s.getPriority(), s.getPrecondition(), s.getExpectedResult(),
+                s.getOwnerMainId(), s.getOwnerSubId(), s.getReviewerId(),
+                s.getStatus(), s.getResult(), s.getNote(), s.getStartedAt(), s.getCompletedAt(), s.getReviewedAt());
+        }
+    }
+
+    /** 전체 교체 — 보낸 값 그대로 저장(null 은 비움). status·result 는 필수. */
+    public record RunSuiteUpdateRequest(
+        Long ownerMainId, Long ownerSubId, Long reviewerId,
+        @NotBlank String status, @NotBlank String result, String note,
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt
+    ) {}
+
+    public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases) {}
 
     public record RunCaseUpdateRequest(String result, String note, Long qaItemId) {}
 }

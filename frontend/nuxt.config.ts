@@ -83,6 +83,12 @@ export default defineNuxtConfig({
         { name: 'robots', content: 'noindex, nofollow, noarchive, nosnippet, noimageindex' },
         { name: 'googlebot', content: 'noindex, nofollow, noarchive, nosnippet, noimageindex' },
       ],
+      link: [
+        // SVG 안의 prefers-color-scheme 로 라이트/다크 분기. SVG 미지원 브라우저는 ico(라이트)
+        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }, // 180
+      ],
     },
   },
 

@@ -50,7 +50,10 @@
       "low": "낮음",
       "medium": "보통",
       "high": "높음",
-      "critical": "긴급"
+      "critical": "긴급",
+      "P0": "P0",
+      "P1": "P1",
+      "P2": "P2"
     },
     "accountRole": {
       "admin": "관리자",
@@ -79,7 +82,8 @@
       "notSelected": "선택 안함",
       "searchPlaceholder": "검색...",
       "clearSelection": "선택 해제",
-      "noResults": "결과 없음"
+      "noResults": "결과 없음",
+      "andMore": "{label} 외 {n}개"
     }
   }
 }
