@@ -202,15 +202,22 @@ class McpToolRegistryTest {
         tools = new java.util.ArrayList<>(tools);
         tools.addAll(TestingToolsTest.tools(new TestingToolsConfig(
                 mock(com.qamanager.testing.TestingService.class), mock(ProjectUpdateService.class))));
+        tools.addAll(QaToolsTest.tools(new QaToolsConfig(qaItemService, mock(QaCommentService.class),
+                mock(TeamMemberRepository.class))));
+        tools.addAll(UpdateToolsTest.tools(new UpdateToolsConfig(mock(ProjectUpdateService.class),
+                mock(com.qamanager.projectupdate.UpdateDuplicateService.class))));
 
         McpToolRegistry registry = new McpToolRegistry(tools, JsonMapper.builder().build());
 
         List<String> names = registry.tools().stream().map(McpTool::name).toList();
-        assertThat(names).hasSize(21);
-        assertThat(new HashSet<>(names)).hasSize(21).contains(
+        assertThat(names).hasSize(34);
+        assertThat(new HashSet<>(names)).hasSize(34).contains(
                 "list_projects", "list_updates", "list_members", "search_qa",
                 "find_qa_by_text", "get_qa", "list_comments", "create_qa", "add_comment",
-                "create_update", "create_test_cases", "create_test_run", "record_test_result", "reorder_suite_cases")
+                "create_update", "create_test_cases", "create_test_run", "record_test_result", "reorder_suite_cases",
+                "update_qa", "delete_qa", "list_qa_history", "revert_qa_history", "get_qa_dashboard_stats",
+                "update_comment", "delete_comment", "toggle_comment_reaction",
+                "update_update", "delete_update", "duplicate_update", "reorder_updates")
             .doesNotContain("list_test_flows", "get_test_flow", "create_test_flow", "update_test_flow");
         assertThat(registry.tools()).allSatisfy(tool -> {
             assertThat(tool.scope()).isIn("qa:read", "qa:write");

@@ -6,7 +6,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 
 ## 1. 무엇을 할 수 있나
 
-서버 이름은 `qa-manager`, 도구는 28개입니다(QA·댓글 9개, 업데이트 생성 1개, 테스트 18개). 범위(scope) `qa:read` 는 조회 도구, `qa:write` 는 등록·수정 도구에 필요합니다. 연결 시 범위를 지정하지 않으면 둘 다 부여됩니다.
+서버 이름은 `qa-manager`, 도구는 41개입니다(QA·댓글 17개, 업데이트 5개, 테스트 19개). 테스트 플로우는 화면에서 비활성이라 도구도 등록하지 않습니다. 범위(scope) `qa:read` 는 조회 도구, `qa:write` 는 등록·수정 도구에 필요합니다. 연결 시 범위를 지정하지 않으면 둘 다 부여됩니다.
 
 | 도구 | 범위 | 하는 일 | 주요 인자 |
 |---|---|---|---|
@@ -19,10 +19,23 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `list_comments` | `qa:read` | QA 의 댓글·답글 | `qaId` |
 | `create_qa` | `qa:write` | QA 등록 (테스터는 연결한 본인) | `updateId` `title` `description?` `category?` `priority?` `status?` `assignee1Id?` `assignee2Id?` `createGithubIssue?` |
 | `add_comment` | `qa:write` | 댓글·답글 등록 + 멘션 | `qaId` `content` `parentId?` `mentionMemberIds?` |
+| `update_qa` | `qa:write` | QA 수정 — 상태·우선순위·담당자·테스터(0 이면 해제)·제목·설명·분류·업데이트 이동 (보낸 항목만) | `qaId` `status?` `priority?` `assignee1Id?` `assignee2Id?` `testerId?` `title?` `description?` `category?` `updateId?` |
+| `delete_qa` | `qa:write` | QA 삭제 (댓글·이력 함께) | `qaId` |
+| `list_qa_history` | `qa:read` | QA 변경 이력, 최신부터 (`canRevert` 표시) | `qaId` |
+| `revert_qa_history` | `qa:write` | 본인 변경 이력 한 건 되돌리기 | `qaId` `historyId` |
+| `get_qa_dashboard_stats` | `qa:read` | QA 현황 집계 (대시보드와 같은 숫자) | `mine?` |
+| `update_comment` | `qa:write` | 본인 댓글 본문 수정 (이미지 유지) | `commentId` `content` |
+| `delete_comment` | `qa:write` | 본인 댓글 삭제 | `commentId` |
+| `toggle_comment_reaction` | `qa:write` | 댓글 이모지 반응 달기 / 떼기 | `commentId` `emoji` |
 | `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 | `projectId` `version` `title` `description?` `status?` |
+| `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·설명·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
+| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` |
+| `reorder_updates` | `qa:write` | 업데이트 노출 순서 변경 (프로젝트의 업데이트 id 전부) | `projectId` `updateIds[]` |
+| `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께) | `updateId` |
 | `list_test_suites` | `qa:read` | 테스트 스위트(시나리오) 목록 — 중요도·사전조건·예상결과 포함 | `projectId` |
 | `list_test_cases` | `qa:read` | 테스트 케이스 목록(스텝 포함, 스위트 안 순서), 스위트·제목으로 거르기 | `projectId` `suiteId?` `text?` `limit?` `offset?` |
 | `list_test_case_runs` | `qa:read` | 케이스가 들어간 런별 결과 (최신 런부터) | `caseId` |
+| `list_test_case_last_results` | `qa:read` | 케이스별 최근 런 결과·마지막 수행 시각 (목록 화면의 최근 결과) | `projectId` |
 | `create_test_suite` | `qa:write` | 테스트 스위트(시나리오) 생성 | `projectId` `name` `code?` `category?` `priority?` `precondition?` `expectedResult?` `platforms?` |
 | `update_test_suite` | `qa:write` | 스위트 수정 (보낸 항목만, `""` 은 지움) | `suiteId` `name?` `priority?` `precondition?` `expectedResult?` 등 |
 | `reorder_suite_cases` | `qa:write` | 스위트 안 케이스 순서 변경 (소속 케이스 id 전부를 새 순서대로) | `suiteId` `caseIds[]` |

@@ -413,11 +413,11 @@ class TestingToolsTest {
     }
 
     @Test
-    void 테스트_도구는_12개이고_읽기_쓰기_범위가_맞다() {
+    void 테스트_도구는_13개이고_읽기_쓰기_범위가_맞다() {
         List<McpTool> tools = tools(config);
-        assertThat(tools).hasSize(12);
+        assertThat(tools).hasSize(13);
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:read")).extracting(McpTool::name)
-                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases",
+                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases", "list_test_case_last_results",
                         "list_test_runs", "get_test_run");
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:write")).extracting(McpTool::name)
                 .containsExactlyInAnyOrder("create_update", "create_test_suite", "reorder_suite_cases", "create_test_cases",
@@ -426,7 +426,7 @@ class TestingToolsTest {
     }
 
     static List<McpTool> tools(TestingToolsConfig c) {
-        return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.reorderSuiteCasesTool(), c.listTestCasesTool(),
+        return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.reorderSuiteCasesTool(), c.listTestCasesTool(), c.listTestCaseLastResultsTool(),
                 c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestRunsTool(), c.getTestRunTool(),
                 c.createTestRunTool(), c.recordTestResultTool(), c.closeTestRunTool());
     }
