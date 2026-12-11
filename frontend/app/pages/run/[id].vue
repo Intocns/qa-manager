@@ -36,6 +36,7 @@ const projectsApi = useProjects()
 const membersApi = useMembers()
 
 const detail = ref<TestRunDetail | null>(null)
+useHead({ title: computed(() => detail.value?.run.name ?? '') })
 const update = ref<ProjectUpdate | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)

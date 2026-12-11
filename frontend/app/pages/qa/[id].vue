@@ -24,6 +24,7 @@ const updatesApi = useUpdates()
 const auth = useAuthStore()
 
 const item = ref<QaItem | null>(null)
+useHead({ title: computed(() => (item.value ? `#${item.value.id} ${item.value.title}` : '')) })
 const notifs = useNotificationsStore()
 const sidebar = useSidebarStore()
 

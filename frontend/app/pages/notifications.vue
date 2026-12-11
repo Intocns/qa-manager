@@ -20,6 +20,7 @@ const projectsApi = useProjects()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+useHead({ title: computed(() => t('shell.notifications.title')) })
 const isDesktop = useMediaQuery('(min-width: 768px)')
 
 type Filter = 'all' | 'unread' | 'mentions'

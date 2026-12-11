@@ -1,6 +1,9 @@
 <script setup lang="ts">
 /** 설정 화면 제목 + 한 줄 설명 */
-defineProps<{ title: string; subtitle?: string }>()
+const props = defineProps<{ title: string; subtitle?: string }>()
+// 설정 화면 탭 타이틀: 「항목 · 설정」
+const { t } = useI18n()
+useHead({ title: computed(() => `${props.title} · ${t('shell.settings.title')}`) })
 </script>
 
 <template>

@@ -32,6 +32,7 @@ const qaPage = ref<QaPage | null>(null)
 const pageNum = ref(0)
 const pageSize = ref(10)
 const { t } = useI18n()
+useHead({ title: computed(() => t('dashboard.header.title')) })
 const pageSizeOptions = computed(() => [10, 50, 100].map((n) => ({ value: n, label: t('dashboard.qaList.pageSizeOption', { n }) })))
 
 // 대시보드 수치는 집계 API 사용.
