@@ -22,12 +22,16 @@ export function useTesting() {
   return {
     /* ── Suites ── */
     listSuites: (projectId: number) => api<TestSuite[]>(`/api/projects/${projectId}/test-suites`),
-    createSuite: (projectId: number, name: string) =>
-      api<TestSuite>(`/api/projects/${projectId}/test-suites`, { method: 'POST', body: { name } }),
+    createSuite: (projectId: number, body: Partial<Omit<TestSuite, 'id' | 'projectId' | 'sortOrder'>> & { name: string }) =>
+      api<TestSuite>(`/api/projects/${projectId}/test-suites`, { method: 'POST', body }),
     /** 양식 문자열 필드는 빈 문자열이면 지운다 */
     updateSuite: (id: number, body: Partial<Pick<TestSuite, 'name' | 'sortOrder' | 'code' | 'category' | 'categoryMid'
-      | 'screenId' | 'requirementId' | 'expectedResult' | 'platforms'>>) =>
+      | 'screenId' | 'requirementId' | 'expectedResult' | 'platforms'>>
+      & { priority?: TestSuite['priority'] | ''; precondition?: string }) =>
       api<TestSuite>(`/api/test-suites/${id}`, { method: 'PATCH', body }),
+    /** 스위트 안 케이스 순서 — 소속 케이스 id 전부를 새 순서대로 */
+    reorderSuiteCases: (id: number, caseIds: number[]) =>
+      api<TestCase[]>(`/api/test-suites/${id}/case-order`, { method: 'PUT', body: { caseIds } }),
     removeSuite: (id: number) => api(`/api/test-suites/${id}`, { method: 'DELETE' }),
 
     /* ── Cases ── */

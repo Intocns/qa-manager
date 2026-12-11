@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from '@lucide/vue'
+import AutoTextarea from '~/components/base/AutoTextarea.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import QaRefText from '~/components/base/QaRefText.vue'
 import { attachmentFileName, isPdfUrl, openPdfInNewTab } from '~/utils/attachments'
@@ -81,7 +82,8 @@ const timeline = computed<TimelineNode[]>(() => {
 const newContent = ref('')
 const newImages = ref<string[]>([])
 const newMentionIds = ref<Set<number>>(new Set())
-const newRef = ref<HTMLTextAreaElement | null>(null)
+const newBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const newRef = computed(() => newBox.value?.el ?? null)
 const submitting = ref(false)
 const uploading = ref(false)
 const error = ref<string | null>(null)
@@ -90,7 +92,8 @@ const error = ref<string | null>(null)
 const editingId = ref<number | null>(null)
 const editContent = ref('')
 const editImages = ref<string[]>([])
-const editRef = ref<HTMLTextAreaElement | null>(null)
+const editBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const editRef = computed(() => editBox.value?.el ?? null)
 
 /* ─── 인라인 삭제 확인 ─── */
 const deletingId = ref<number | null>(null)
@@ -100,7 +103,8 @@ const replyToId = ref<number | null>(null)
 const replyContent = ref('')
 const replyImages = ref<string[]>([])
 const replyMentionIds = ref<Set<number>>(new Set())
-const replyRef = ref<HTMLTextAreaElement | null>(null)
+const replyBox = ref<InstanceType<typeof AutoTextarea> | null>(null)
+const replyRef = computed(() => replyBox.value?.el ?? null)
 
 /* ─── 반응 picker ─── */
 const reactionPickerId = ref<number | null>(null)
@@ -158,16 +162,6 @@ function openLightbox(images: string[], idx: number) {
   lightboxImages.value = images.filter((u) => !isPdfUrl(u))
   lightboxIndex.value = images.slice(0, idx).filter((u) => !isPdfUrl(u)).length
 }
-
-/* ─── 자동 textarea 높이 ─── */
-function autoResize(el: HTMLTextAreaElement | null) {
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
-watch(newContent, () => autoResize(newRef.value))
-watch(editContent, () => autoResize(editRef.value))
-watch(replyContent, () => autoResize(replyRef.value))
 
 /* ─── 바깥 클릭으로 반응 picker / 멘션 드롭다운 닫기 ─── */
 function onDocClick(e: MouseEvent) {
@@ -541,8 +535,8 @@ function memberInitial(name: string) {
               <!-- 수정 모드 -->
               <div v-if="editingId === root.id" class="mt-1">
                 <div class="relative">
-                  <textarea
-                    ref="editRef"
+                  <AutoTextarea
+                    ref="editBox"
                     v-model="editContent"
                     rows="2"
                     :maxlength="MAX_LEN"
@@ -716,8 +710,8 @@ function memberInitial(name: string) {
               </div>
               <div class="min-w-0 flex-1">
                 <div class="relative">
-                  <textarea
-                    ref="replyRef"
+                  <AutoTextarea
+                    ref="replyBox"
                     v-model="replyContent"
                     rows="2"
                     :maxlength="MAX_LEN"
@@ -789,8 +783,8 @@ function memberInitial(name: string) {
           </div>
           <div class="min-w-0 flex-1">
             <div class="relative">
-              <textarea
-                ref="newRef"
+              <AutoTextarea
+                ref="newBox"
                 v-model="newContent"
                 rows="2"
                 :maxlength="MAX_LEN"

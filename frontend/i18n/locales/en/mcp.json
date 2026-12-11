@@ -46,6 +46,7 @@
       "write": "Write"
     },
     "consent": {
+      "tabTitle": "Authorize app",
       "heading": "\"{client}\" wants to connect to your account",
       "account": "As {name} ({username})",
       "scopeRead": "View projects, QAs, comments and tests (cases, flows, runs)",

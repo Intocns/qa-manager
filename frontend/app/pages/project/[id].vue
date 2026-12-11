@@ -71,6 +71,14 @@ const activeTab = computed<ProjectTab>(() => {
   const tab = route.query.tab
   return tab === 'tests' ? 'tests' : tab === 'runs' ? 'runs' : 'qa'
 })
+// 「프로젝트 이름」, 하위 메뉴면 「메뉴 · 프로젝트 이름」 (사이드바 메뉴 이름과 같은 문구)
+useHead({ title: computed(() => {
+  const name = project.value?.name
+  if (!name) return ''
+  if (activeTab.value === 'tests') return `${t('shell.sidebar.menu.testCases')} · ${name}`
+  if (activeTab.value === 'runs') return `${t('shell.sidebar.menu.testRuns')} · ${name}`
+  return name
+}) })
 /** 검색 결과(업데이트)에서 들어온 경우 — 그 업데이트를 펼치고 스크롤 */
 const focusUpdateId = computed(() => (typeof route.query.update === 'string' ? Number(route.query.update) : null))
 watch([loading, focusUpdateId], ([isLoading, id]) => {

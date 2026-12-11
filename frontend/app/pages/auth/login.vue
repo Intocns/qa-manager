@@ -8,6 +8,7 @@ definePageMeta({ layout: 'blank' })
 const route = useRoute()
 const router = useRouter()
 const { t, locale, setLocale } = useI18n()
+useHead({ title: computed(() => t('auth.login.submit')) })
 
 // 로그인 화면(네비바 없음)에도 언어 전환 제공 — 데모 방문자의 첫 화면
 async function toggleLocale() {

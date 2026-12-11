@@ -127,12 +127,16 @@ class TestingToolsTest {
     @Test
     void create_test_suite_와_create_test_cases_는_통합테스트_양식_필드를_넘긴다() {
         config.createTestSuiteTool().call(args("projectId", 1, "name", "플로팅 진입", "code", "스캔-진입-001",
-                "category", "진입·공통", "expectedResult", "펼쳐진다", "platforms", List.of("IOS", "ANDROID")), ME);
+                "category", "진입·공통", "priority", "P0", "precondition", "로그인 상태", "expectedResult", "펼쳐진다",
+                "platforms", List.of("IOS", "ANDROID")), ME);
         ArgumentCaptor<TestingDto.SuiteCreateRequest> suite = ArgumentCaptor.forClass(TestingDto.SuiteCreateRequest.class);
         verify(testing).createSuite(eq(1L), suite.capture());
         assertThat(suite.getValue().code()).isEqualTo("스캔-진입-001");
         assertThat(suite.getValue().category()).isEqualTo("진입·공통");
         assertThat(suite.getValue().platforms()).containsExactly("IOS", "ANDROID");
+        assertThat(List.of(suite.getValue().priority(), suite.getValue().precondition())).containsExactly("P0", "로그인 상태");
+        assertThatThrownBy(() -> config.createTestSuiteTool().call(args("projectId", 1, "name", "x", "priority", "CRITICAL"), ME))
+                .isInstanceOf(McpToolException.class);
 
         config.createTestCasesTool().call(args("projectId", 1, "suiteId", 10, "cases", List.of(
                 Map.of("title", "버튼 노출", "priority", "P0", "code", "TC-001", "categoryMid", "앱 홈",
@@ -158,6 +162,19 @@ class TestingToolsTest {
 
         assertThatThrownBy(() -> config.updateTestSuiteTool().call(args("suiteId", 3), ME))
                 .isInstanceOf(McpToolException.class).hasMessageContaining("바꿀 항목이 없습니다");
+
+        config.updateTestSuiteTool().call(args("suiteId", 4, "priority", "", "precondition", "로그인 상태"), ME);
+        verify(testing).updateSuite(eq(4L), captor.capture());
+        assertThat(captor.getValue().priority()).isEmpty(); // 빈 문자열 = 지움
+        assertThat(captor.getValue().precondition()).isEqualTo("로그인 상태");
+    }
+
+    @Test
+    void reorder_suite_cases_는_케이스_id_순서를_그대로_넘긴다() {
+        config.reorderSuiteCasesTool().call(args("suiteId", 3, "caseIds", List.of(12, 10, 11)), ME);
+        verify(testing).reorderSuiteCases(3L, List.of(12L, 10L, 11L));
+        assertThatThrownBy(() -> config.reorderSuiteCasesTool().call(args("suiteId", 3, "caseIds", List.of()), ME))
+                .isInstanceOf(McpToolException.class);
     }
 
     @Test
@@ -172,7 +189,7 @@ class TestingToolsTest {
 
     @Test
     void update_test_run_suite_는_안_보낸_항목을_지금_값으로_채운다() {
-        when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null,
+        when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null, null, null, null,
                 11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null));
 
         config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "status", "DONE", "ownerSubId", 0,
@@ -396,20 +413,20 @@ class TestingToolsTest {
     }
 
     @Test
-    void 테스트_도구는_11개이고_읽기_쓰기_범위가_맞다() {
+    void 테스트_도구는_13개이고_읽기_쓰기_범위가_맞다() {
         List<McpTool> tools = tools(config);
-        assertThat(tools).hasSize(11);
+        assertThat(tools).hasSize(13);
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:read")).extracting(McpTool::name)
-                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases",
+                .containsExactlyInAnyOrder("list_test_suites", "list_test_cases", "list_test_case_last_results",
                         "list_test_runs", "get_test_run");
         assertThat(tools).filteredOn(t -> t.scope().equals("qa:write")).extracting(McpTool::name)
-                .containsExactlyInAnyOrder("create_update", "create_test_suite", "create_test_cases", "update_test_case",
-                        "create_test_run", "record_test_result", "close_test_run");
+                .containsExactlyInAnyOrder("create_update", "create_test_suite", "reorder_suite_cases", "create_test_cases",
+                        "update_test_case", "create_test_run", "record_test_result", "close_test_run");
         assertThat(tools).noneMatch(t -> t.name().startsWith("delete"));
     }
 
     static List<McpTool> tools(TestingToolsConfig c) {
-        return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.listTestCasesTool(),
+        return List.of(c.createUpdateTool(), c.listTestSuitesTool(), c.createTestSuiteTool(), c.reorderSuiteCasesTool(), c.listTestCasesTool(), c.listTestCaseLastResultsTool(),
                 c.createTestCasesTool(), c.updateTestCaseTool(), c.listTestRunsTool(), c.getTestRunTool(),
                 c.createTestRunTool(), c.recordTestResultTool(), c.closeTestRunTool());
     }

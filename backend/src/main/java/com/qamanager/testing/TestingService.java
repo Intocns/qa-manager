@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +67,7 @@ public class TestingService {
         int order = suiteRepository.findByProjectIdOrderBySortOrderAscIdAsc(projectId).size();
         TestSuite s = new TestSuite(projectId, req.name().trim(), order);
         s.updateDetails(req.code(), req.category(), req.categoryMid(), req.screenId(), req.requirementId(),
-            req.expectedResult(), platformsCsv(req.platforms()));
+            suitePriority(req.priority()), req.precondition(), req.expectedResult(), platformsCsv(req.platforms()));
         return TestingDto.SuiteResponse.from(suiteRepository.save(s));
     }
 
@@ -76,8 +77,28 @@ public class TestingService {
             .orElseThrow(() -> ApiException.notFound("테스트 스위트를 찾을 수 없습니다."));
         s.update(req.name(), req.sortOrder());
         s.updateDetails(req.code(), req.category(), req.categoryMid(), req.screenId(), req.requirementId(),
-            req.expectedResult(), platformsCsv(req.platforms()));
+            suitePriority(req.priority()), req.precondition(), req.expectedResult(), platformsCsv(req.platforms()));
         return TestingDto.SuiteResponse.from(s);
+    }
+
+    /** 스위트 안 케이스 순서 바꾸기. 스위트가 쓰던 sort_order 값들을 새 순서대로 다시 나눠 준다. */
+    @Transactional
+    public List<TestingDto.CaseResponse> reorderSuiteCases(Long suiteId, List<Long> caseIds) {
+        if (!suiteRepository.existsById(suiteId)) throw ApiException.notFound("테스트 스위트를 찾을 수 없습니다.");
+        List<TestCase> cases = caseRepository.findBySuiteId(suiteId);
+        Map<Long, TestCase> byId = new HashMap<>();
+        cases.forEach(c -> byId.put(c.getId(), c));
+        if (caseIds.size() != byId.size() || !new HashSet<>(caseIds).equals(byId.keySet())) {
+            throw ApiException.badRequest("스위트의 전체 케이스 목록과 일치하지 않습니다.");
+        }
+        List<Integer> slots = cases.stream().map(TestCase::getSortOrder).sorted().toList();
+        List<TestingDto.CaseResponse> out = new ArrayList<>();
+        for (int i = 0; i < caseIds.size(); i++) {
+            TestCase c = byId.get(caseIds.get(i));
+            c.changeSortOrder(slots.get(i));
+            out.add(toCaseResponse(c));
+        }
+        return out;
     }
 
     @Transactional
@@ -90,7 +111,7 @@ public class TestingService {
     /* ─────────────── Case ─────────────── */
 
     public List<TestingDto.CaseResponse> listCases(Long projectId) {
-        return caseRepository.findByProjectIdOrderByIdAsc(projectId).stream().map(this::toCaseResponse).toList();
+        return caseRepository.findByProjectIdOrderBySortOrderAscIdAsc(projectId).stream().map(this::toCaseResponse).toList();
     }
 
     @Transactional
@@ -119,10 +140,13 @@ public class TestingService {
             .orElseThrow(() -> ApiException.notFound("테스트 케이스를 찾을 수 없습니다."));
         String stepsJson = req.steps() != null ? writeSteps(req.steps()) : null;
         String priority = req.priority() != null ? normalizePriority(req.priority()) : null;
+        Long prevSuiteId = c.getSuiteId();
         c.update(req.suiteId(), req.title(), req.precondition(), stepsJson, priority);
         c.updateDetails(req.code(), req.categoryMid(), req.categorySub(), req.screenId(), req.requirementId(), req.testData());
         // 사용자가 직접 손본 케이스는 stale 표시를 해제한다 (검토 완료로 간주).
         if (stepsJson != null || req.title() != null) c.markFlowStale(false);
+        // 다른 스위트로 옮기면 그 스위트의 맨 뒤로
+        if (!Objects.equals(prevSuiteId, c.getSuiteId())) c.changeSortOrder(caseRepository.maxSortOrder(c.getProjectId()) + 1);
         return toCaseResponse(c);
     }
 
@@ -363,7 +387,18 @@ public class TestingService {
             req.precondition() != null && !req.precondition().isBlank() ? req.precondition() : null,
             writeSteps(req.steps()), normalizePriority(req.priority()), origin, flowId);
         c.updateDetails(req.code(), req.categoryMid(), req.categorySub(), req.screenId(), req.requirementId(), req.testData());
+        c.changeSortOrder(caseRepository.maxSortOrder(projectId) + 1); // 새 케이스는 맨 뒤
         return c;
+    }
+
+    /** 스위트 중요도 — null 은 유지, 빈 문자열은 지움, 그 외는 TC 와 같은 P0/P1/P2 */
+    private String suitePriority(String value) {
+        if (value == null || value.isBlank()) return value;
+        try {
+            return TestPriority.normalize(value);
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("올바르지 않은 시나리오 중요도입니다: " + value);
+        }
     }
 
     private String writeSteps(JsonNode steps) {

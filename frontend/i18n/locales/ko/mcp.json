@@ -46,6 +46,7 @@
       "write": "쓰기"
     },
     "consent": {
+      "tabTitle": "앱 연결 승인",
       "heading": "\"{client}\" 이(가) 내 계정에 연결하려고 합니다",
       "account": "{name} ({username}) 계정으로",
       "scopeRead": "프로젝트·QA·댓글·테스트(케이스·플로우·런) 조회",

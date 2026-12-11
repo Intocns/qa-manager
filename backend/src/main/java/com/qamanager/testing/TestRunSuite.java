@@ -13,7 +13,7 @@ import java.time.LocalDate;
 
 /**
  * 회차(런)별 시나리오 수행 정보. 담당자·상태·결과는 회차마다 다르므로 스위트가 아니라 런 × 스위트 단위로 둔다.
- * code/name/category 는 런 생성 시점의 스위트 스냅샷 — 원본 스위트가 바뀌거나 지워져도 남는다.
+ * code/name/category/priority/precondition/expectedResult 는 런 생성 시점의 스위트 스냅샷 — 원본 스위트가 바뀌거나 지워져도 남는다.
  */
 @Getter
 @Entity
@@ -44,6 +44,15 @@ public class TestRunSuite extends BaseEntity {
 
     @Column(name = "category", length = 100)
     private String category;
+
+    @Column(name = "priority", length = 20)
+    private String priority;
+
+    @Column(name = "precondition", columnDefinition = "TEXT")
+    private String precondition;
+
+    @Column(name = "expected_result", columnDefinition = "TEXT")
+    private String expectedResult;
 
     @Column(name = "owner_main_id")
     private Long ownerMainId;
@@ -81,6 +90,9 @@ public class TestRunSuite extends BaseEntity {
         this.code = source.getCode();
         this.name = source.getName();
         this.category = source.getCategory();
+        this.priority = source.getPriority();
+        this.precondition = source.getPrecondition();
+        this.expectedResult = source.getExpectedResult();
     }
 
     /** 다른 런으로 복제. keepResult 가 아니면 담당자만 가져가고 상태·결과·날짜는 처음으로. */
@@ -92,6 +104,9 @@ public class TestRunSuite extends BaseEntity {
         copy.code = src.code;
         copy.name = src.name;
         copy.category = src.category;
+        copy.priority = src.priority;
+        copy.precondition = src.precondition;
+        copy.expectedResult = src.expectedResult;
         copy.ownerMainId = src.ownerMainId;
         copy.ownerSubId = src.ownerSubId;
         copy.reviewerId = src.reviewerId;

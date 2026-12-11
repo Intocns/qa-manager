@@ -96,7 +96,8 @@ public class TestingToolsConfig {
     @Bean
     McpTool listTestSuitesTool() {
         return new FunctionalTool("list_test_suites", SCOPE_READ,
-                "프로젝트의 테스트 스위트(케이스 묶음) 목록. 케이스를 스위트에 넣을 때 필요한 suiteId 를 여기서 얻는다.",
+                "프로젝트의 테스트 스위트(통합테스트 시나리오) 목록 — 시나리오 중요도(P0~P2) · 공통 사전조건 · 예상결과 포함. "
+                        + "케이스를 스위트에 넣을 때 필요한 suiteId 를 여기서 얻는다.",
                 object(List.of("projectId"), "projectId", integer("프로젝트 id")),
                 (args, memberId) -> testing.listSuites(args.requireLong("projectId")));
     }
@@ -114,6 +115,8 @@ public class TestingToolsConfig {
                         "categoryMid", string("중분류", FIELD_MAX),
                         "screenId", string("화면 ID", FIELD_MAX),
                         "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "priority", oneOf("시나리오 중요도. 업데이트에서 빈 문자열이면 지움", PRIORITIES),
+                        "precondition", string("시나리오 공통 사전조건 — 소속 TC 모두에 앞서 적용", TEXT_MAX),
                         "expectedResult", string("시나리오 예상결과", TEXT_MAX),
                         "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
                 (args, memberId) -> testing.createSuite(args.requireLong("projectId"),
@@ -123,6 +126,8 @@ public class TestingToolsConfig {
                                 args.optString("categoryMid", FIELD_MAX),
                                 args.optString("screenId", FIELD_MAX),
                                 args.optString("requirementId", FIELD_MAX),
+                                args.optOneOf("priority", PRIORITIES),
+                                args.optString("precondition", TEXT_MAX),
                                 args.optString("expectedResult", TEXT_MAX),
                                 args.optStringList("platforms", PLATFORMS))));
     }
@@ -140,6 +145,8 @@ public class TestingToolsConfig {
                         "categoryMid", string("중분류", FIELD_MAX),
                         "screenId", string("화면 ID", FIELD_MAX),
                         "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "priority", oneOf("시나리오 중요도. 업데이트에서 빈 문자열이면 지움", PRIORITIES),
+                        "precondition", string("시나리오 공통 사전조건 — 소속 TC 모두에 앞서 적용", TEXT_MAX),
                         "expectedResult", string("시나리오 예상결과", TEXT_MAX),
                         "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
                 (args, memberId) -> {
@@ -150,15 +157,35 @@ public class TestingToolsConfig {
                             clearable(args, "categoryMid", FIELD_MAX),
                             clearable(args, "screenId", FIELD_MAX),
                             clearable(args, "requirementId", FIELD_MAX),
+                            clearablePriority(args),
+                            clearable(args, "precondition", TEXT_MAX),
                             clearable(args, "expectedResult", TEXT_MAX),
                             args.has("platforms") ? args.optStringList("platforms", PLATFORMS) : null);
                     if (req.name() == null && req.code() == null && req.category() == null && req.categoryMid() == null
-                            && req.screenId() == null && req.requirementId() == null && req.expectedResult() == null
+                            && req.screenId() == null && req.requirementId() == null && req.priority() == null && req.precondition() == null
+                            && req.expectedResult() == null
                             && req.platforms() == null) {
                         throw new McpToolException("바꿀 항목이 없습니다. name, code, category, categoryMid, screenId, "
-                                + "requirementId, expectedResult, platforms 중 하나 이상을 보내세요.");
+                                + "requirementId, priority, precondition, expectedResult, platforms 중 하나 이상을 보내세요.");
                     }
                     return testing.updateSuite(args.requireLong("suiteId"), req);
+                });
+    }
+
+    @Bean
+    McpTool reorderSuiteCasesTool() {
+        return new FunctionalTool("reorder_suite_cases", SCOPE_WRITE,
+                "테스트 스위트 안 케이스 순서를 바꾼다. 스위트에 속한 케이스 id 를 빠짐없이 새 순서대로 보낸다 "
+                        + "(list_test_cases 에 suiteId 를 주면 지금 순서와 id 를 얻는다). 이후 만드는 테스트 런도 이 순서를 따른다.",
+                object(List.of("suiteId", "caseIds"),
+                        "suiteId", integer("스위트 id"),
+                        "caseIds", array("스위트의 케이스 id 전부, 새 순서대로", Map.of("type", "integer"))),
+                (args, memberId) -> {
+                    List<Long> caseIds = args.optLongList("caseIds", MAX_RUN_CASES);
+                    if (caseIds.isEmpty()) {
+                        throw new McpToolException("caseIds 은(는) 필수이고 케이스가 하나 이상 있어야 합니다.");
+                    }
+                    return testing.reorderSuiteCases(args.requireLong("suiteId"), caseIds);
                 });
     }
 
@@ -178,7 +205,7 @@ public class TestingToolsConfig {
     @Bean
     McpTool listTestCasesTool() {
         return new FunctionalTool("list_test_cases", SCOPE_READ,
-                "프로젝트의 테스트 케이스 목록(스텝 포함). suiteId 로 스위트를, text 로 제목을 걸러낼 수 있다. "
+                "프로젝트의 테스트 케이스 목록(스텝 포함). 스위트 안 순서대로 온다. suiteId 로 스위트를, text 로 제목을 걸러낼 수 있다. "
                         + "결과의 total 이 items 수보다 크면 offset 을 늘려 다음 쪽을 가져온다.",
                 object(List.of("projectId"),
                         "projectId", integer("프로젝트 id"),
@@ -209,7 +236,7 @@ public class TestingToolsConfig {
     McpTool createTestCasesTool() {
         Map<String, Object> caseSchema = object(List.of("title", "steps"),
                 "title", string("케이스 제목", TITLE_MAX),
-                "precondition", string("사전 조건", TEXT_MAX),
+                "precondition", string("이 케이스만의 사전 조건 — 시나리오 공통 조건은 스위트 precondition 에", TEXT_MAX),
                 "steps", TestingToolInputs.stepsSchema("스텝 목록(1개 이상)"),
                 "priority", oneOf("중요도(기본 P1)", PRIORITIES),
                 "suiteId", integer("이 케이스만 다른 스위트에 넣을 때"),
@@ -267,7 +294,7 @@ public class TestingToolsConfig {
                 object(List.of("caseId"),
                         "caseId", integer("테스트 케이스 id"),
                         "title", string("제목", TITLE_MAX),
-                        "precondition", string("사전 조건", TEXT_MAX),
+                        "precondition", string("이 케이스만의 사전 조건 — 시나리오 공통 조건은 스위트 precondition 에", TEXT_MAX),
                         "steps", TestingToolInputs.stepsSchema("새 스텝 목록(전체 교체)"),
                         "priority", oneOf("중요도", PRIORITIES),
                         "suiteId", integer("옮길 스위트 id. 0 이면 미분류로"),
@@ -316,6 +343,15 @@ public class TestingToolsConfig {
     }
 
     @Bean
+    McpTool listTestCaseLastResultsTool() {
+        return new FunctionalTool("list_test_case_last_results", SCOPE_READ,
+                "프로젝트 케이스별 가장 최근 런의 플랫폼별 결과와 마지막 수행 시각 (목록 화면의 「최근 결과」「최근 테스트」). "
+                        + "changedSinceRun 이 true 면 그 런 이후 케이스 내용이 바뀌었다. 한 케이스의 전체 이력은 list_test_case_runs.",
+                object(List.of("projectId"), "projectId", integer("프로젝트 id")),
+                (args, memberId) -> testing.listCaseLastResults(args.requireLong("projectId")));
+    }
+
+    @Bean
     McpTool deleteTestCaseTool() {
         return new FunctionalTool("delete_test_case", SCOPE_WRITE,
                 "테스트 케이스 하나를 지운다. 되돌릴 수 없다. 이미 만든 테스트 런의 실행 항목은 당시 내용 그대로 남는다. "
@@ -332,6 +368,12 @@ public class TestingToolsConfig {
     private static String clearable(McpToolArgs args, String key, int maxLen) {
         String value = args.optString(key, maxLen);
         return value == null && args.has(key) ? "" : value;
+    }
+
+    /** 스위트 중요도 — 빈 문자열은 지움, 그 외는 P0/P1/P2 만 */
+    private static String clearablePriority(McpToolArgs args) {
+        String value = clearable(args, "priority", CODE_MAX);
+        return value == null || value.isEmpty() ? value : args.optOneOf("priority", PRIORITIES);
     }
 
     /* ─────────────── 플로우 ─────────────── */
@@ -427,7 +469,7 @@ public class TestingToolsConfig {
     @Bean
     McpTool getTestRunTool() {
         return new FunctionalTool("get_test_run", SCOPE_READ,
-                "테스트 런 하나의 집계와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
+                "테스트 런 하나의 집계, 시나리오(suites — 중요도·사전조건·예상결과·담당자·상태)와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
                         + "결과를 기록할 때 필요한 runCaseId 는 여기 cases 의 id 다. result 로 특정 결과만 볼 수 있다.",
                 object(List.of("runId"),
                         "runId", integer("테스트 런 id"),
@@ -446,7 +488,8 @@ public class TestingToolsConfig {
     @Bean
     McpTool createTestRunTool() {
         return new FunctionalTool("create_test_run", SCOPE_WRITE,
-                "업데이트에 테스트 런을 만든다. 고른 케이스의 현재 내용이 런에 복사된다. "
+                "업데이트에 테스트 런을 만든다. 고른 케이스와 그 스위트(시나리오 중요도·사전조건·예상결과)의 현재 내용이 런에 복사된다. "
+                        + "런 안 순서는 caseIds 순서이니 list_test_cases 순서대로 넘긴다. "
                         + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다.",
                 object(List.of("updateId", "name", "caseIds"),
                         "updateId", integer("업데이트 id"),

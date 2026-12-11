@@ -3,18 +3,24 @@
     "suite": {
       "unsorted": "미분류",
       "add": "스위트 추가",
-      "namePlaceholder": "스위트 이름 입력 후 Enter",
       "deleteTitle": "스위트를 삭제하시겠습니까?",
       "deleteMessage": "소속 케이스는 미분류로 이동합니다. 계속하시겠습니까?",
       "edit": "시나리오 정보 수정",
       "editTitle": "스위트(시나리오) 정보",
+      "createTitle": "새 스위트(시나리오)",
       "nameLabel": "시나리오 제목",
       "codeLabel": "시나리오 ID",
       "codePlaceholder": "예: 스캔-진입-001",
       "categoryLabel": "대분류",
       "expectedResultLabel": "예상결과",
       "platformsLabel": "기본 수행 OS",
-      "platformsHint": "테스트 런을 만들 때 이 OS가 기본으로 체크됩니다."
+      "platformsHint": "테스트 런을 만들 때 이 OS가 기본으로 체크됩니다.",
+      "priorityLabel": "시나리오 중요도",
+      "priorityNone": "미지정",
+      "preconditionLabel": "사전조건",
+      "preconditionHint": "이 시나리오의 모든 TC에 앞서 적용됩니다. TC별 사전조건은 TC에 적습니다.",
+      "dragHandle": "끌어서 순서 변경",
+      "reorderFailed": "순서를 저장하지 못했습니다."
     },
     "list": {
       "newCase": "새 케이스",

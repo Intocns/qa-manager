@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, ImagePlus, LoaderCircle, Plus, Trash2, X } from '@lucide/vue'
+import AutoTextarea from '~/components/base/AutoTextarea.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
@@ -113,30 +114,6 @@ function resizeByKey(e: KeyboardEvent) {
   else return
   e.preventDefault()
 }
-
-/** 내용에 맞춰 늘어나는 textarea (field-sizing 미지원 웹뷰 대비). 숨은 탭에서는 건너뛴다. */
-// height:auto 로 잠깐 접히는 순간 스크롤 영역이 짧아져 스크롤 위치가 위로 튄다 → 위치를 되돌린다.
-// 컴포넌트가 다시 그려질 때마다 모든 칸을 다시 재지 않도록, 값이 바뀐 칸만 잰다.
-function fitHeight(el: HTMLTextAreaElement & { _fitValue?: string }) {
-  if (el._fitValue === el.value) return
-  el._fitValue = el.value
-  const scroller = el.closest('.overflow-y-auto')
-  const top = scroller?.scrollTop ?? 0
-  el.style.height = 'auto'
-  if (el.scrollHeight > 0) {
-    // data-max-rows 가 있으면 그 줄 수까지만 늘리고, 넘치면 칸 안에서 스크롤
-    const maxRows = Number(el.dataset.maxRows) || 0
-    const cs = getComputedStyle(el)
-    const max = maxRows > 0
-      ? parseFloat(cs.lineHeight) * maxRows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
-      : Infinity
-    const h = el.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
-    el.style.height = `${Math.min(h, max)}px`
-    el.style.overflowY = h > max ? 'auto' : 'hidden'
-  } else el._fitValue = undefined // 숨은 탭: 보일 때 다시 잰다
-  if (scroller) scroller.scrollTop = top
-}
-const vAutosize = { mounted: fitHeight, updated: fitHeight }
 
 /* ─── 스텝 편집 ─── */
 function addStep() {
@@ -356,9 +333,8 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
     <!-- 패널 안에서만 스크롤 — 끝에 닿아도 뒤 페이지로 넘어가지 않는다 -->
     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-10 pt-5">
       <!-- 제목 -->
-      <textarea
+      <AutoTextarea
         v-model="form.title"
-        v-autosize
         rows="1"
         maxlength="200"
         :placeholder="$t('testcase.panel.titlePlaceholder')"
@@ -410,11 +386,11 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
       <div v-show="tab === 'content'" class="mt-5 space-y-5">
         <label class="block">
           <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.modal.preconditionLabel') }}</span>
-          <textarea v-model="form.precondition" v-autosize data-max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.preconditionPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
+          <AutoTextarea v-model="form.precondition" :max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.preconditionPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
         </label>
         <label class="block">
           <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.fields.testData') }}</span>
-          <textarea v-model="form.testData" v-autosize data-max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.testDataPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
+          <AutoTextarea v-model="form.testData" :max-rows="10" rows="2" maxlength="2000" :placeholder="$t('testcase.modal.testDataPlaceholder')" :class="['mt-1 resize-none', boxCls]" />
         </label>
 
         <!-- 스텝 -->
@@ -424,8 +400,8 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
             <div v-for="(step, i) in form.steps" :key="i" class="flex items-start gap-2">
               <span class="mt-2 w-5 shrink-0 text-right text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ i + 1 }}</span>
               <div class="min-w-0 flex-1 space-y-1.5">
-                <textarea v-model="step.action" v-autosize rows="1" maxlength="500" :placeholder="$t('testcase.modal.actionPlaceholder')" :class="['resize-none overflow-hidden', boxCls]" />
-                <textarea v-model="step.expected" v-autosize rows="1" maxlength="500" :placeholder="$t('testcase.modal.expectedPlaceholder')" :class="['resize-none overflow-hidden', boxCls]" />
+                <AutoTextarea v-model="step.action" rows="1" maxlength="500" :placeholder="$t('testcase.modal.actionPlaceholder')" :class="['resize-none overflow-hidden', boxCls]" />
+                <AutoTextarea v-model="step.expected" rows="1" maxlength="500" :placeholder="$t('testcase.modal.expectedPlaceholder')" :class="['resize-none overflow-hidden', boxCls]" />
                 <div v-if="step.image" class="relative inline-block">
                   <img
                     :src="step.image"

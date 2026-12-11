@@ -3,18 +3,24 @@
     "suite": {
       "unsorted": "Unsorted",
       "add": "Add suite",
-      "namePlaceholder": "Type a suite name and press Enter",
       "deleteTitle": "Delete this suite?",
       "deleteMessage": "Its test cases will move to Unsorted. Continue?",
       "edit": "Edit scenario",
       "editTitle": "Suite (scenario) details",
+      "createTitle": "New suite (scenario)",
       "nameLabel": "Scenario title",
       "codeLabel": "Scenario ID",
       "codePlaceholder": "e.g. SCAN-ENTRY-001",
       "categoryLabel": "Category",
       "expectedResultLabel": "Expected result",
       "platformsLabel": "Default OS",
-      "platformsHint": "These OSes are checked by default when creating a test run."
+      "platformsHint": "These OSes are checked by default when creating a test run.",
+      "priorityLabel": "Scenario priority",
+      "priorityNone": "None",
+      "preconditionLabel": "Precondition",
+      "preconditionHint": "Applies before every test case in this scenario. Case-specific preconditions go on the case.",
+      "dragHandle": "Drag to reorder",
+      "reorderFailed": "Failed to save the order."
     },
     "list": {
       "newCase": "New Case",

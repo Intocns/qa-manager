@@ -53,6 +53,7 @@
       "caseListTitle": "Cases",
       "emptyCases": "This run has no cases.",
       "selectCase": "Select a case from the list.",
+      "suitePrecondition": "Scenario precondition",
       "precondition": "Precondition",
       "steps": "Test Steps",
       "stepNo": "#",
@@ -115,7 +116,9 @@
         "blocked": "Block",
         "other": "Skip·NT·NA",
         "tcRate": "TC rate"
-      }
+      },
+      "precondition": "Scenario precondition",
+      "expectedResult": "Scenario expected result"
     },
     "report": {
       "combined": "Per TC",

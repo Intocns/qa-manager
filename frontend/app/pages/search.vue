@@ -15,6 +15,11 @@ const router = useRouter()
 const searchApi = useSearch()
 const projectsApi = useProjects()
 const { t } = useI18n()
+// 검색어가 있으면 「검색어 · 검색」 (입력 중이 아니라 실행된 검색어 기준)
+useHead({ title: computed(() => {
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  return q ? `${q} · ${t('shell.search.title')}` : t('shell.search.title')
+}) })
 
 const PAGE_SIZE = 20
 const TYPES: { key: SearchType; label: string; icon: unknown }[] = [

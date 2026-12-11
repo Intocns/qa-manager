@@ -8,6 +8,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const mcp = useMcp()
 const { t } = useI18n()
+useHead({ title: computed(() => t('mcp.consent.tabTitle')) })
 const { enabled: demoEnabled } = useDemo()
 
 // request 는 한 번 읽어 고정한다 (로그에 남기지 않는다).

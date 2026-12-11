@@ -486,6 +486,10 @@ export interface TestSuite extends TestDetailFields {
   sortOrder: number
   /** 대분류 */
   category?: string | null
+  /** 시나리오 중요도 — TC 와 같은 P0/P1/P2 */
+  priority?: TestCasePriority | null
+  /** 시나리오 공통 사전조건 — 소속 TC 의 사전조건보다 먼저 적용 */
+  precondition?: string | null
   expectedResult?: string | null
   /** 기본 수행 OS — 런 생성 시 기본 체크 */
   platforms?: TestPlatform[]
@@ -655,6 +659,10 @@ export interface TestRunSuite {
   code: string | null
   name: string
   category: string | null
+  /** 시나리오 중요도·사전조건·예상결과 — 런 생성 시점 스냅샷 */
+  priority: TestCasePriority | null
+  precondition: string | null
+  expectedResult: string | null
   ownerMainId: number | null
   ownerSubId: number | null
   reviewerId: number | null
