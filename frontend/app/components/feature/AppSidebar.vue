@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {
   ArrowUpDown, Bell, Check, ChevronDown, ClipboardList, Folder, Home, LayoutDashboard, LogOut,
-  Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Play, Plus, Search, Settings, ShieldCheck, Sun,
+  Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Play, Plus, Search, Settings, Sun,
   UserRound, Users, X,
 } from '@lucide/vue'
+import AppLogo from '~/components/base/AppLogo.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import ReorderProjectModal from '~/components/feature/ReorderProjectModal.vue'
 import type { Project } from '~/types/api'
@@ -174,7 +175,7 @@ const menuBase = 'flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transi
 const menuIdle = 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
 const menuActive = 'bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
 const rowBase = 'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-slate-800'
-const subBase = 'ml-[18px] flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors'
+const subBase = 'ml-4.5 flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors'
 const stripBase = 'relative flex h-10 w-10 items-center justify-center rounded-md transition-colors'
 const stripIdle = 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
 const stripActive = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'
@@ -188,7 +189,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
     class="flex h-full w-14 shrink-0 flex-col items-center border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
   >
     <NuxtLink to="/" class="flex h-header w-full shrink-0 items-center justify-center border-b border-slate-200 dark:border-slate-800" :title="$t('common.appName')">
-      <ShieldCheck class="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+      <AppLogo class="h-5 w-5 shrink-0 text-slate-800 dark:text-white" />
     </NuxtLink>
     <div class="flex min-h-0 flex-1 flex-col items-center gap-1 py-3">
       <button type="button" :class="[stripBase, stripIdle, 'h-8']" :title="$t('shell.sidebar.expand')" @click="sidebar.toggle()">
@@ -196,20 +197,20 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
       </button>
       <div class="my-1 h-px w-6 bg-slate-200 dark:bg-slate-800" />
       <NuxtLink to="/" :class="[stripBase, route.path === '/' ? stripActive : stripIdle]" :title="$t('shell.nav.dashboard')">
-        <LayoutDashboard class="h-[18px] w-[18px]" />
+        <LayoutDashboard class="h-4.5 w-4.5" />
       </NuxtLink>
       <NuxtLink to="/notifications" :class="[stripBase, route.path.startsWith('/notifications') ? stripActive : stripIdle]" :title="$t('shell.nav.notifications')">
-        <Bell class="h-[18px] w-[18px]" />
+        <Bell class="h-4.5 w-4.5" />
         <span
           v-if="notifs.unreadCount > 0"
           class="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-3xs font-medium text-white"
         >{{ notifs.unreadCount }}</span>
       </NuxtLink>
       <NuxtLink to="/search" :class="[stripBase, route.path.startsWith('/search') ? stripActive : stripIdle]" :title="$t('shell.nav.search')">
-        <Search class="h-[18px] w-[18px]" />
+        <Search class="h-4.5 w-4.5" />
       </NuxtLink>
       <NuxtLink v-if="isAdmin" to="/admin" :class="[stripBase, route.path.startsWith('/admin') ? stripActive : stripIdle]" :title="$t('shell.nav.admin')">
-        <Users class="h-[18px] w-[18px]" />
+        <Users class="h-4.5 w-4.5" />
       </NuxtLink>
       <div class="my-1 h-px w-6 bg-slate-200 dark:bg-slate-800" />
       <div ref="popoverRef" class="relative">
@@ -219,7 +220,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
           :title="$t('shell.sidebar.projects')"
           @click="popoverOpen = !popoverOpen"
         >
-          <Folder class="h-[18px] w-[18px]" />
+          <Folder class="h-4.5 w-4.5" />
         </button>
         <div
           v-if="popoverOpen"
@@ -242,7 +243,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
                 <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
                 <span
                   v-if="badge(p) > 0"
-                  class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                  class="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
                 >{{ badge(p) }}</span>
               </NuxtLink>
             </template>
@@ -276,7 +277,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
   >
     <div class="flex h-header shrink-0 items-center gap-2 border-b border-slate-200 pl-4 pr-3 dark:border-slate-800">
       <NuxtLink to="/" class="flex min-w-0 flex-1 items-center gap-2">
-        <ShieldCheck class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <AppLogo class="h-5 w-5 shrink-0 text-slate-800 dark:text-white" />
         <span class="truncate text-sm font-semibold tracking-tight">{{ $t('common.appName') }}</span>
       </NuxtLink>
       <button v-if="mode === 'drawer'" type="button" :class="iconBtn" :title="$t('shell.sidebar.closeMenu')" @click="sidebar.mobileOpen = false">
@@ -297,7 +298,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         <span class="flex-1 truncate">{{ $t('shell.nav.notifications') }}</span>
         <span
           v-if="notifs.unreadCount > 0"
-          class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
+          class="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
         >{{ notifs.unreadCount }}</span>
       </NuxtLink>
       <NuxtLink to="/search" :class="[menuBase, route.path.startsWith('/search') ? menuActive : menuIdle]">
@@ -363,18 +364,18 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
             </button>
             <span
               v-else-if="badge(p) > 0"
-              class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+              class="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-50 px-1.5 text-2xs font-medium text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
               :title="$t('shell.sidebar.newNotifications', { n: badge(p) })"
             >{{ badge(p) }}</span>
           </div>
-          <div v-if="p.id === currentProjectId && !treeCollapsed" class="mb-1.5 ml-[23px] mt-0.5 flex flex-col gap-0.5 border-l border-slate-200 dark:border-slate-800">
+          <div v-if="p.id === currentProjectId && !treeCollapsed" class="mb-1.5 ml-5.75 mt-0.5 flex flex-col gap-0.5 border-l border-slate-200 dark:border-slate-800">
             <NuxtLink
               v-for="s in subItems"
               :key="s.key"
               :to="subTo(p.id, s.key)"
               :class="[subBase, activeSub === s.key ? menuActive : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800']"
             >
-              <component :is="s.icon" :class="['h-[15px] w-[15px] shrink-0', activeSub === s.key ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
+              <component :is="s.icon" :class="['h-3.75 w-3.75 shrink-0', activeSub === s.key ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
               <span class="truncate">{{ $t(s.label) }}</span>
             </NuxtLink>
           </div>

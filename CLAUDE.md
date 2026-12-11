@@ -23,6 +23,7 @@
 | 다크모드 글자색 | `dark:text-slate-100` ~ `dark:text-slate-500` | `tailwind.css` 에서 중앙 오버라이드 (제목 → 희미 순) |
 | 다크모드 배경 | `dark:bg-slate-950` | `#0b1120` |
 | 높이 | `h-header` (`theme(spacing.header)`) | 53px — 상단 헤더 공통 |
+| 간격·크기 | `*-3.75` / `*-4.5` / `*-5.75` | 15 / 18 / 23px — 사이드바 하위 메뉴 아이콘 / 메뉴 아이콘·카운트 배지 / 하위 메뉴 들여쓰기 |
 | 최대폭 | `max-w-content` | 1400px — `definePageMeta({ wide: true })` 페이지는 최대폭 없이 `xl`(1280px) 이상에서 좌우 여백 `px-20`(5rem) |
 
 - 다크모드 글자 톤을 바꿀 때는 컴포넌트를 고치지 말고 `tailwind.css` 의 오버라이드 값만 바꾼다. 카드 배경 `#0f172a` 대비율을 주석에 함께 갱신한다.
