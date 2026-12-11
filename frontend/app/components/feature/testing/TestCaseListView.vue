@@ -6,6 +6,7 @@ import AppTooltip from '~/components/base/AppTooltip.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { combineResults } from '~/utils/testRunMetrics'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import ExpandableText from '~/components/base/ExpandableText.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseDetailPanel from '~/components/feature/testing/TestCaseDetailPanel.vue'
 import TestSuiteEditModal from '~/components/feature/testing/TestSuiteEditModal.vue'
@@ -120,6 +121,30 @@ function openFromQuery() {
   if (selected.value !== 'all' && selected.value !== (target.suiteId ?? 'none')) selectSuite(target.suiteId ?? 'none')
   showPanel('edit', target)
 }
+
+/* ── 선택한 스위트의 시나리오 정보 (검색 바 아래 읽기 전용) ── */
+const PLATFORM_LABELS: Record<string, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
+const selectedSuite = computed(() => (typeof selected.value === 'number' ? suites.value.find((s) => s.id === selected.value) ?? null : null))
+/** 짧은 항목 — 빈 값은 '—' 로 표시 */
+const suiteMeta = computed(() => {
+  const s = selectedSuite.value
+  if (!s) return []
+  return [
+    { label: t('testcase.suite.categoryLabel'), value: s.category },
+    { label: t('testcase.fields.categoryMid'), value: s.categoryMid },
+    { label: t('testcase.fields.screenId'), value: s.screenId },
+    { label: t('testcase.fields.requirementId'), value: s.requirementId },
+    { label: t('testcase.suite.platformsLabel'), value: (s.platforms ?? []).map((p) => PLATFORM_LABELS[p] ?? p).join(', ') },
+  ]
+})
+const suiteTexts = computed(() => {
+  const s = selectedSuite.value
+  if (!s) return []
+  return [
+    { label: t('testcase.suite.preconditionLabel'), value: s.precondition },
+    { label: t('testcase.suite.expectedResultLabel'), value: s.expectedResult },
+  ]
+})
 
 const sortedSuites = computed(() => [...suites.value].sort((a, b) => a.sortOrder - b.sortOrder))
 /** 대분류별로 묶은 스위트. 대분류가 하나도 없으면 그룹 하나(제목 없음)로 그대로 보인다. */
@@ -379,6 +404,45 @@ function onSaved(saved: TestCase) {
           <Plus class="h-3.5 w-3.5" /> {{ $t('testcase.list.newCase') }}
         </button>
       </div>
+
+      <!-- 선택한 스위트의 시나리오 정보 (읽기 전용 — 수정은 사이드바 연필) -->
+      <section v-if="selectedSuite" class="border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40">
+        <div class="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <!-- 제목 -->
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+            <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-2xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">{{ $t('testcase.suite.editTitle') }}</span>
+            <span v-if="selectedSuite.code" class="text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ selectedSuite.code }}</span>
+            <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ selectedSuite.name }}</h2>
+          </div>
+          <!-- 짧은 항목 — 비어 있어도 자리를 지켜 스위트를 바꿔도 같은 위치에서 읽힌다 -->
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div v-for="m in suiteMeta" :key="m.label" class="min-w-0">
+              <dt class="text-2xs font-medium text-slate-400 dark:text-slate-500">{{ m.label }}</dt>
+              <dd class="mt-0.5 truncate text-sm text-slate-700 dark:text-slate-200" :title="m.value || undefined">{{ m.value || '—' }}</dd>
+            </div>
+            <div class="min-w-0">
+              <dt class="text-2xs font-medium text-slate-400 dark:text-slate-500">{{ $t('testcase.suite.priorityLabel') }}</dt>
+              <dd class="mt-0.5">
+                <PriorityBadge v-if="selectedSuite.priority" :priority="selectedSuite.priority" />
+                <span v-else class="text-sm text-slate-700 dark:text-slate-200">—</span>
+              </dd>
+            </div>
+          </dl>
+          <!-- 긴 글 -->
+          <dl
+            v-if="selectedSuite.precondition || selectedSuite.expectedResult"
+            class="grid border-t border-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-slate-100 dark:border-slate-800 sm:dark:divide-slate-800"
+          >
+            <div v-for="f in suiteTexts" :key="f.label" class="px-4 py-3">
+              <dt class="mb-1 text-2xs font-medium text-slate-400 dark:text-slate-500">{{ f.label }}</dt>
+              <dd class="text-sm text-slate-700 dark:text-slate-200">
+                <ExpandableText v-if="f.value" :key="selectedSuite.id" :text="f.value" :lines="3" text-class="text-slate-700 dark:text-slate-200" />
+                <span v-else>—</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
 
       <div v-if="loading" class="px-5 py-12 text-center text-sm text-slate-400 dark:text-slate-500">
         {{ $t('common.state.loading') }}
