@@ -175,6 +175,38 @@ class TestingServiceTest {
         assertThat(rs.getNote()).isEqualTo("결함 2건");
     }
 
+    @Test
+    void 스위트_안_순서를_바꾸면_쓰던_순번을_새_순서대로_나눠_갖는다() {
+        TestCase a = testCase(1L, 10L);
+        TestCase b = testCase(2L, 10L);
+        TestCase c = testCase(3L, 10L);
+        a.changeSortOrder(4);
+        b.changeSortOrder(7);
+        c.changeSortOrder(9);
+        when(suiteRepository.existsById(10L)).thenReturn(true);
+        when(caseRepository.findBySuiteId(10L)).thenReturn(List.of(a, b, c));
+
+        service.reorderSuiteCases(10L, List.of(3L, 1L, 2L));
+
+        assertThat(List.of(c.getSortOrder(), a.getSortOrder(), b.getSortOrder())).containsExactly(4, 7, 9);
+        assertThatThrownBy(() -> service.reorderSuiteCases(10L, List.of(1L, 2L)))
+            .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void 스위트_중요도는_정해진_값만_받는다() {
+        TestSuite s = suite(10L, "진입", 0);
+        when(suiteRepository.findById(10L)).thenReturn(Optional.of(s));
+
+        service.updateSuite(10L, new TestingDto.SuiteUpdateRequest(null, null, null, null, null, null, null,
+            "p0", "로그인 상태", null, null));
+        assertThat(s.getPriority()).isEqualTo("P0");
+        assertThat(s.getPrecondition()).isEqualTo("로그인 상태");
+
+        assertThatThrownBy(() -> service.updateSuite(10L, new TestingDto.SuiteUpdateRequest(null, null, null, null,
+            null, null, null, "P3", null, null, null))).isInstanceOf(ApiException.class);
+    }
+
     private static TestSuite suite(Long id, String name, int order) {
         return withId(new TestSuite(1L, name, order), id);
     }

@@ -21,13 +21,13 @@ public class TestingDto {
     public record SuiteResponse(
         Long id, Long projectId, String name, int sortOrder,
         String code, String category, String categoryMid, String screenId, String requirementId,
-        String expectedResult, List<String> platforms
+        String priority, String precondition, String expectedResult, List<String> platforms
     ) {
         public static SuiteResponse from(TestSuite s) {
             List<String> platforms = s.getPlatforms() == null ? List.of() : List.of(s.getPlatforms().split(","));
             return new SuiteResponse(s.getId(), s.getProjectId(), s.getName(), s.getSortOrder(),
                 s.getCode(), s.getCategory(), s.getCategoryMid(), s.getScreenId(), s.getRequirementId(),
-                s.getExpectedResult(), platforms);
+                s.getPriority(), s.getPrecondition(), s.getExpectedResult(), platforms);
         }
     }
 
@@ -36,15 +36,18 @@ public class TestingDto {
         @NotBlank @Size(max = 100) String name,
         @Size(max = 50) String code, @Size(max = 100) String category, @Size(max = 100) String categoryMid,
         @Size(max = 100) String screenId, @Size(max = 100) String requirementId,
-        String expectedResult, List<String> platforms
+        String priority, String precondition, String expectedResult, List<String> platforms
     ) {}
 
     public record SuiteUpdateRequest(
         @Size(max = 100) String name, Integer sortOrder,
         @Size(max = 50) String code, @Size(max = 100) String category, @Size(max = 100) String categoryMid,
         @Size(max = 100) String screenId, @Size(max = 100) String requirementId,
-        String expectedResult, List<String> platforms
+        String priority, String precondition, String expectedResult, List<String> platforms
     ) {}
+
+    /** 스위트 안 케이스 순서 — 스위트에 속한 케이스 id 전부, 새 순서대로 */
+    public record CaseOrderRequest(@NotNull List<Long> caseIds) {}
 
     /* ─────────────── Case ─────────────── */
 

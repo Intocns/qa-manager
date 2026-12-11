@@ -9,7 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** 프로젝트별 테스트 케이스 묶음(폴더 1단계). */
+/** 통합테스트 시나리오 — 소속 TC 를 순서대로 묶는다. */
 @Getter
 @Entity
 @Table(name = "test_suite")
@@ -45,6 +45,14 @@ public class TestSuite extends BaseEntity {
     @Column(name = "requirement_id", length = 100)
     private String requirementId;
 
+    /** 시나리오 중요도 P0/P1/P2 ({@link TestPriority}, TC 와 같은 어휘). 미지정이면 null */
+    @Column(name = "priority", length = 20)
+    private String priority;
+
+    /** 시나리오 공통 사전조건 — 소속 TC 의 사전조건보다 먼저 적용 */
+    @Column(name = "precondition", columnDefinition = "TEXT")
+    private String precondition;
+
     @Column(name = "expected_result", columnDefinition = "TEXT")
     private String expectedResult;
 
@@ -67,12 +75,15 @@ public class TestSuite extends BaseEntity {
 
     /** 시나리오 양식 정보. null 은 유지, 빈 문자열은 지운다. platforms 는 검증된 쉼표 구분 값. */
     public void updateDetails(String code, String category, String categoryMid, String screenId,
-                              String requirementId, String expectedResult, String platforms) {
+                              String requirementId, String priority, String precondition,
+                              String expectedResult, String platforms) {
         if (code != null) this.code = Texts.blankToNull(code);
         if (category != null) this.category = Texts.blankToNull(category);
         if (categoryMid != null) this.categoryMid = Texts.blankToNull(categoryMid);
         if (screenId != null) this.screenId = Texts.blankToNull(screenId);
         if (requirementId != null) this.requirementId = Texts.blankToNull(requirementId);
+        if (priority != null) this.priority = Texts.blankToNull(priority);
+        if (precondition != null) this.precondition = Texts.blankToNull(precondition);
         if (expectedResult != null) this.expectedResult = Texts.blankToNull(expectedResult);
         if (platforms != null) this.platforms = Texts.blankToNull(platforms);
     }

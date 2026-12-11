@@ -114,6 +114,8 @@ public class TestingToolsConfig {
                         "categoryMid", string("중분류", FIELD_MAX),
                         "screenId", string("화면 ID", FIELD_MAX),
                         "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "priority", oneOf("시나리오 중요도. 업데이트에서 빈 문자열이면 지움", PRIORITIES),
+                        "precondition", string("시나리오 공통 사전조건 — 소속 TC 모두에 앞서 적용", TEXT_MAX),
                         "expectedResult", string("시나리오 예상결과", TEXT_MAX),
                         "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
                 (args, memberId) -> testing.createSuite(args.requireLong("projectId"),
@@ -123,6 +125,8 @@ public class TestingToolsConfig {
                                 args.optString("categoryMid", FIELD_MAX),
                                 args.optString("screenId", FIELD_MAX),
                                 args.optString("requirementId", FIELD_MAX),
+                                args.optString("priority", CODE_MAX),
+                                args.optString("precondition", TEXT_MAX),
                                 args.optString("expectedResult", TEXT_MAX),
                                 args.optStringList("platforms", PLATFORMS))));
     }
@@ -140,6 +144,8 @@ public class TestingToolsConfig {
                         "categoryMid", string("중분류", FIELD_MAX),
                         "screenId", string("화면 ID", FIELD_MAX),
                         "requirementId", string("요구사항 ID", FIELD_MAX),
+                        "priority", oneOf("시나리오 중요도. 업데이트에서 빈 문자열이면 지움", PRIORITIES),
+                        "precondition", string("시나리오 공통 사전조건 — 소속 TC 모두에 앞서 적용", TEXT_MAX),
                         "expectedResult", string("시나리오 예상결과", TEXT_MAX),
                         "platforms", array("기본 수행 OS", Map.of("type", "string", "enum", PLATFORMS))),
                 (args, memberId) -> {
@@ -150,13 +156,16 @@ public class TestingToolsConfig {
                             clearable(args, "categoryMid", FIELD_MAX),
                             clearable(args, "screenId", FIELD_MAX),
                             clearable(args, "requirementId", FIELD_MAX),
+                            clearable(args, "priority", CODE_MAX),
+                            clearable(args, "precondition", TEXT_MAX),
                             clearable(args, "expectedResult", TEXT_MAX),
                             args.has("platforms") ? args.optStringList("platforms", PLATFORMS) : null);
                     if (req.name() == null && req.code() == null && req.category() == null && req.categoryMid() == null
-                            && req.screenId() == null && req.requirementId() == null && req.expectedResult() == null
+                            && req.screenId() == null && req.requirementId() == null && req.priority() == null && req.precondition() == null
+                            && req.expectedResult() == null
                             && req.platforms() == null) {
                         throw new McpToolException("바꿀 항목이 없습니다. name, code, category, categoryMid, screenId, "
-                                + "requirementId, expectedResult, platforms 중 하나 이상을 보내세요.");
+                                + "requirementId, priority, precondition, expectedResult, platforms 중 하나 이상을 보내세요.");
                     }
                     return testing.updateSuite(args.requireLong("suiteId"), req);
                 });

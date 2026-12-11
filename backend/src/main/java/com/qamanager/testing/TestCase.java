@@ -35,6 +35,10 @@ public class TestCase extends BaseEntity {
     @Column(name = "suite_id")
     private Long suiteId;
 
+    /** 스위트 안 순서 (오름차순) */
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     /** TC ID (사람이 읽는 번호) */
     @Column(name = "code", length = 50)
     private String code;
@@ -108,6 +112,10 @@ public class TestCase extends BaseEntity {
         if (screenId != null) this.screenId = Texts.blankToNull(screenId);
         if (requirementId != null) this.requirementId = Texts.blankToNull(requirementId);
         if (testData != null) this.testData = Texts.blankToNull(testData);
+    }
+
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     public void markFlowStale(boolean stale) {
