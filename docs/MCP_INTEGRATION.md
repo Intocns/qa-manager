@@ -6,7 +6,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 
 ## 1. 무엇을 할 수 있나
 
-서버 이름은 `qa-manager`, 도구는 24개입니다(QA·댓글 9개, 업데이트 생성 1개, 테스트 14개). 범위(scope) `qa:read` 는 조회 도구, `qa:write` 는 등록·수정 도구에 필요합니다. 연결 시 범위를 지정하지 않으면 둘 다 부여됩니다.
+서버 이름은 `qa-manager`, 도구는 28개입니다(QA·댓글 9개, 업데이트 생성 1개, 테스트 18개). 범위(scope) `qa:read` 는 조회 도구, `qa:write` 는 등록·수정 도구에 필요합니다. 연결 시 범위를 지정하지 않으면 둘 다 부여됩니다.
 
 | 도구 | 범위 | 하는 일 | 주요 인자 |
 |---|---|---|---|
@@ -20,15 +20,21 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `create_qa` | `qa:write` | QA 등록 (테스터는 연결한 본인) | `updateId` `title` `description?` `category?` `priority?` `status?` `assignee1Id?` `assignee2Id?` `createGithubIssue?` |
 | `add_comment` | `qa:write` | 댓글·답글 등록 + 멘션 | `qaId` `content` `parentId?` `mentionMemberIds?` |
 | `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 | `projectId` `version` `title` `description?` `status?` |
-| `list_test_suites` | `qa:read` | 테스트 스위트 목록 | `projectId` |
-| `list_test_cases` | `qa:read` | 테스트 케이스 목록(스텝 포함), 스위트·제목으로 거르기 | `projectId` `suiteId?` `text?` `limit?` `offset?` |
-| `create_test_suite` | `qa:write` | 테스트 스위트 생성 | `projectId` `name` |
+| `list_test_suites` | `qa:read` | 테스트 스위트(시나리오) 목록 — 중요도·사전조건·예상결과 포함 | `projectId` |
+| `list_test_cases` | `qa:read` | 테스트 케이스 목록(스텝 포함, 스위트 안 순서), 스위트·제목으로 거르기 | `projectId` `suiteId?` `text?` `limit?` `offset?` |
+| `list_test_case_runs` | `qa:read` | 케이스가 들어간 런별 결과 (최신 런부터) | `caseId` |
+| `create_test_suite` | `qa:write` | 테스트 스위트(시나리오) 생성 | `projectId` `name` `code?` `category?` `priority?` `precondition?` `expectedResult?` `platforms?` |
+| `update_test_suite` | `qa:write` | 스위트 수정 (보낸 항목만, `""` 은 지움) | `suiteId` `name?` `priority?` `precondition?` `expectedResult?` 등 |
+| `reorder_suite_cases` | `qa:write` | 스위트 안 케이스 순서 변경 (소속 케이스 id 전부를 새 순서대로) | `suiteId` `caseIds[]` |
+| `delete_test_suite` | `qa:write` | 스위트 삭제 (소속 케이스는 미분류로) | `suiteId` |
 | `create_test_cases` | `qa:write` | 테스트 케이스 일괄 등록 (한 번에 최대 50건) | `projectId` `cases[]` `suiteId?` |
 | `update_test_case` | `qa:write` | 테스트 케이스 수정 (보낸 항목만) | `caseId` `title?` `precondition?` `steps?` `priority?` `suiteId?` |
+| `delete_test_case` | `qa:write` | 테스트 케이스 삭제 (런 기록은 남음) | `caseId` |
 | `list_test_runs` | `qa:read` | 테스트 런 목록과 결과 집계 | `updateId` 또는 `projectId` |
-| `get_test_run` | `qa:read` | 런 상세(실행 항목별 결과·메모·연결 QA) | `runId` `result?` |
-| `create_test_run` | `qa:write` | 업데이트에 테스트 런 생성 | `updateId` `name` `caseIds[]` `platforms?` |
+| `get_test_run` | `qa:read` | 런 상세(시나리오 중요도·사전조건·예상결과, 실행 항목별 결과·메모·연결 QA) | `runId` `result?` |
+| `create_test_run` | `qa:write` | 업데이트에 테스트 런 생성 (런 안 순서 = `caseIds` 순서) | `updateId` `name` `caseIds[]` `platforms?` |
 | `record_test_result` | `qa:write` | 실행 항목에 결과·메모·QA 연결 기록 | `runCaseId` `result?` `note?` `qaItemId?` |
+| `update_test_run_suite` | `qa:write` | 런 시나리오의 담당자·확인자·상태·결과·날짜·비고 수정 | `runSuiteId` 등 |
 | `close_test_run` | `qa:write` | 런 종료 / 다시 열기 | `runId` `closed?` |
 | `duplicate_test_run` | `qa:write` | 런을 결과까지 그대로 복제 (복제본은 열린 상태) | `runId` `name?` |
 | `delete_test_run` | `qa:write` | 런 삭제 (실행 항목·결과 함께 삭제) | `runId` |
@@ -36,6 +42,8 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 - `search_qa` 의 `mine=true` 는 내가 테스터이거나 담당자인 QA 만 돌려줍니다.
 - `create_qa` 의 `priority` 기본값은 `medium`, `status` 기본값은 `needs_fix` 입니다. `createGithubIssue=true` 면 프로젝트에 연결된 GitHub repo 에 이슈도 만듭니다.
 - `add_comment` 의 `mentionMemberIds`(최대 20명)는 `list_members` 로 찾은 id 를 넘깁니다. 존재하지 않거나 비활성인 id 가 하나라도 있으면 댓글을 등록하지 않고 오류를 돌려줍니다. 본문에 `@이름` 이 없으면 앞에 자동으로 붙습니다. 알림은 웹과 같은 경로라, 작성자 본인 · 그 QA 의 테스터·담당자 · 부모 댓글 작성자에게는 멘션 알림 대신 댓글·답글 알림이 갑니다.
+- 스위트는 통합테스트 시나리오입니다. `priority` 는 TC 와 같은 `P0` · `P1` · `P2`, `precondition` 은 소속 케이스 모두에 앞서 적용되는 공통 사전조건입니다(케이스의 `precondition` 은 그 케이스만의 조건). 런을 만들 때 시나리오의 중요도·사전조건·예상결과도 런에 복사됩니다.
+- 새로 만들거나 다른 스위트로 옮긴 케이스는 그 스위트의 맨 뒤에 놓입니다.
 - 테스트 케이스의 스텝은 `{action, expected}` 목록입니다. `update_test_case` 에 `steps` 를 보내면 스텝 전체가 바뀌고, 화면에서 스텝에 붙인 참고 이미지는 사라집니다.
 - 플로우 `graph` 는 `{nodes, edges}` 전체를 보내며 보낸 내용으로 통째로 바뀝니다. 노드 종류는 `start` · `end` · `screen` · `action` · `decision` 이고 `start` 와 `end` 가 하나 이상 있어야 합니다. `position` 을 빼면 왼쪽에서 오른쪽으로 자동 배치합니다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지됩니다. 그래프가 바뀌면 그 플로우에서 만든 케이스에 "원본 변경" 표시가 붙습니다.
 - `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다.

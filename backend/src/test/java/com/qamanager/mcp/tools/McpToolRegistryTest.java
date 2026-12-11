@@ -206,11 +206,11 @@ class McpToolRegistryTest {
         McpToolRegistry registry = new McpToolRegistry(tools, JsonMapper.builder().build());
 
         List<String> names = registry.tools().stream().map(McpTool::name).toList();
-        assertThat(names).hasSize(20);
-        assertThat(new HashSet<>(names)).hasSize(20).contains(
+        assertThat(names).hasSize(21);
+        assertThat(new HashSet<>(names)).hasSize(21).contains(
                 "list_projects", "list_updates", "list_members", "search_qa",
                 "find_qa_by_text", "get_qa", "list_comments", "create_qa", "add_comment",
-                "create_update", "create_test_cases", "create_test_run", "record_test_result")
+                "create_update", "create_test_cases", "create_test_run", "record_test_result", "reorder_suite_cases")
             .doesNotContain("list_test_flows", "get_test_flow", "create_test_flow", "update_test_flow");
         assertThat(registry.tools()).allSatisfy(tool -> {
             assertThat(tool.scope()).isIn("qa:read", "qa:write");
