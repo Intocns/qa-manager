@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '~/components/base/AppSelect.vue'
+import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import type { Member, TestRunCase, TestRunSuite, TestRunSuiteResult, TestRunSuiteStatus } from '~/types/api'
 import { runMetrics } from '~/utils/testRunMetrics'
 
@@ -68,9 +69,21 @@ const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 tex
 <template>
   <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
     <p v-if="suite.category" class="text-xs text-slate-400 dark:text-slate-500">{{ suite.category }}</p>
-    <h2 class="text-base font-semibold text-slate-800 dark:text-slate-100">
-      <span v-if="suite.code" class="mr-1.5 text-sm font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>{{ suite.name }}
-    </h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">
+        <span v-if="suite.code" class="mr-1.5 text-sm font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>{{ suite.name }}
+      </h2>
+      <PriorityBadge v-if="suite.priority" :priority="suite.priority" />
+    </div>
+
+    <!-- 시나리오 사전조건·예상결과 (런 생성 시점 스냅샷) -->
+    <div v-for="f in [
+      { k: 'precondition', v: suite.precondition },
+      { k: 'expectedResult', v: suite.expectedResult },
+    ].filter((x) => x.v)" :key="f.k" class="mt-4">
+      <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t(`testrun.suite.${f.k}`) }}</span>
+      <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ f.v }}</p>
+    </div>
 
     <!-- 소속 TC 집계 (플랫폼 결과를 TC 단위로 합친 값) -->
     <dl class="mt-4 grid grid-cols-3 gap-2 text-center sm:grid-cols-6">

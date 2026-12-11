@@ -53,6 +53,11 @@ const cases = computed(() => {
 })
 const selectedId = ref<number | null>(null)
 const selectedCase = computed(() => cases.value.find((c) => c.id === selectedId.value) ?? null)
+/** 선택 케이스가 속한 런 시나리오 — 시나리오 사전조건을 TC 사전조건 앞에 보인다 */
+const selectedCaseSuite = computed(() => {
+  const id = selectedCase.value?.runSuiteId
+  return id != null ? runSuites.value.find((s) => s.id === id) ?? null : null
+})
 /** 시나리오 헤더를 누르면 가운데에 시나리오 패널. 케이스를 고르면 해제된다. */
 const selectedSuiteId = ref<number | null>(null)
 const selectedSuite = computed(() => runSuites.value.find((s) => s.id === selectedSuiteId.value) ?? null)
@@ -614,6 +619,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <!-- 종료된 런 안내 -->
             <div v-if="isClosed" class="mt-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
               <Lock class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.detail.closedNotice') }}
+            </div>
+
+            <!-- 시나리오 사전조건 (소속 TC 공통) -->
+            <div v-if="selectedCaseSuite?.precondition" class="mt-4">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.suitePrecondition') }}</span>
+              <p class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">{{ selectedCaseSuite.precondition }}</p>
             </div>
 
             <!-- 사전 조건 -->

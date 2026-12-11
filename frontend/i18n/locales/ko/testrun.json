@@ -53,6 +53,7 @@
       "caseListTitle": "케이스",
       "emptyCases": "이 런에 포함된 케이스가 없습니다.",
       "selectCase": "좌측 목록에서 케이스를 선택하세요.",
+      "suitePrecondition": "시나리오 사전조건",
       "precondition": "사전 조건",
       "steps": "테스트 스텝",
       "stepNo": "#",
@@ -115,7 +116,9 @@
         "blocked": "Block",
         "other": "Skip·NT·NA",
         "tcRate": "수행률"
-      }
+      },
+      "precondition": "시나리오 사전조건",
+      "expectedResult": "시나리오 예상결과"
     },
     "report": {
       "combined": "TC 합산",
