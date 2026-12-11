@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ShieldCheck, Check } from '@lucide/vue'
+import { Check } from '@lucide/vue'
+import AppLogo from '~/components/base/AppLogo.vue'
 import type { OAuthPendingView } from '~/types/api'
 
 definePageMeta({ layout: 'blank' })
@@ -62,7 +63,7 @@ const hasWrite = computed(() => view.value?.scopes.includes('qa:write') ?? false
   <div class="flex min-h-screen items-center justify-center px-4">
     <div class="w-full max-w-sm rounded-xl border border-gray-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="mb-6 flex items-center gap-2">
-        <ShieldCheck class="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+        <AppLogo class="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <h1 class="text-lg font-semibold tracking-tight">QA Manager</h1>
       </div>
 

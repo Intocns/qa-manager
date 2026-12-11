@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ShieldCheck, Mail, ArrowLeft, Globe, Sun, Moon } from '@lucide/vue'
+import { Mail, ArrowLeft, Globe, Sun, Moon } from '@lucide/vue'
+import AppLogo from '~/components/base/AppLogo.vue'
 import type { ApiErrorBody } from '~/types/api'
 import type { DemoAccount } from '~/composables/useDemo'
 
@@ -184,7 +185,7 @@ function loginAs(acc: DemoAccount) {
     </div>
     <div class="w-full max-w-sm rounded-xl border border-gray-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div class="mb-6 flex items-center gap-2">
-        <ShieldCheck class="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+        <AppLogo class="h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <h1 class="text-lg font-semibold tracking-tight">{{ $t('auth.login.title') }}</h1>
       </div>
 
