@@ -836,7 +836,7 @@ const ROUTES: Route[] = [
       const maxOrder = db.state.testSuites
         .filter((s) => s.projectId === projectId)
         .reduce((mx, s) => Math.max(mx, s.sortOrder), -1)
-      const suite: DemoTestSuite = { id: db.nextId(), projectId, name: String(body?.name ?? ''), sortOrder: maxOrder + 1 }
+      const suite: DemoTestSuite = { ...body, id: db.nextId(), projectId, name: String(body?.name ?? ''), sortOrder: maxOrder + 1 }
       db.state.testSuites.push(suite)
       db.save()
       return suite
@@ -851,8 +851,27 @@ const ROUTES: Route[] = [
       if (!suite) throw TESTING_NOT_FOUND()
       if (typeof body?.name === 'string') suite.name = body.name
       if (typeof body?.sortOrder === 'number') suite.sortOrder = body.sortOrder
+      for (const k of ['code', 'category', 'categoryMid', 'screenId', 'requirementId', 'priority', 'precondition', 'expectedResult'] as const) {
+        if (typeof body?.[k] === 'string') (suite as unknown as Record<string, unknown>)[k] = body[k] === '' ? null : body[k]
+      }
+      if (Array.isArray(body?.platforms)) suite.platforms = body.platforms
       db.save()
       return suite
+    },
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/test-suites\/(\d+)\/case-order$/,
+    handler: ({ params, body, db }) => {
+      requireUser(db)
+      // 데모: 고른 순서대로 해당 스위트 케이스를 배열 안 같은 자리들에 다시 놓는다
+      const ids: number[] = body?.caseIds ?? []
+      const slots = db.state.testCases.flatMap((c, i) => (c.suiteId === Number(params[0]) ? [i] : []))
+      const byId = new Map(db.state.testCases.map((c) => [c.id, c]))
+      const moved = ids.map((id) => byId.get(id)!).filter(Boolean)
+      slots.forEach((slot, i) => { if (moved[i]) db.state.testCases[slot] = moved[i] })
+      db.save()
+      return moved
     },
   },
   {

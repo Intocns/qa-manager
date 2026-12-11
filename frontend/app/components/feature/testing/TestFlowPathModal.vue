@@ -88,7 +88,7 @@ async function onSubmit() {
     // 새 스위트 선택 시 먼저 생성
     let suiteId: number
     if (suiteSel.value === 'new') {
-      const s = await testing.createSuite(props.projectId, newSuiteName.value.trim())
+      const s = await testing.createSuite(props.projectId, { name: newSuiteName.value.trim() })
       suiteId = s.id
     } else {
       suiteId = suiteSel.value

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ClipboardList, Pencil, Plus, Search, Trash2, TriangleAlert, X } from '@lucide/vue'
+import draggable from 'vuedraggable'
+import { ClipboardList, GripVertical, Pencil, Plus, Search, Trash2, TriangleAlert, X } from '@lucide/vue'
+import { sortableOptions } from '~/utils/sortable'
 import AppTooltip from '~/components/base/AppTooltip.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { combineResults } from '~/utils/testRunMetrics'
@@ -144,38 +146,43 @@ const filtered = computed(() => sortTestCases(
   filter.value.dir,
 ))
 
-/** 동적 인라인 입력 자동 포커스용 함수 ref */
-function focusOnMount(el: unknown) {
-  ;(el as HTMLInputElement | null)?.focus()
-}
+/* ── 스위트 안 케이스 순서 — 스위트 하나를 기본 정렬·필터 없이 볼 때만 끌어서 바꾼다 ── */
+const canReorder = computed(() => typeof selected.value === 'number' && filter.value.sort === 'default' && !filtering.value)
+const reorderError = ref(false)
 
-/* ── 스위트 추가 (인라인 입력) ── */
-const addingSuite = ref(false)
-const newSuiteName = ref('')
-const suiteBusy = ref(false)
-
-async function submitNewSuite() {
-  const name = newSuiteName.value.trim()
-  if (name === '' || suiteBusy.value) return
-  suiteBusy.value = true
+async function onReorder(next: TestCase[]) {
+  const suiteId = selected.value
+  if (typeof suiteId !== 'number') return
+  const prev = cases.value
+  // 이 스위트 케이스가 있던 자리들에 새 순서대로 다시 놓는다 (다른 스위트 케이스 위치는 그대로)
+  let k = 0
+  cases.value = prev.map((c) => (c.suiteId === suiteId ? next[k++]! : c))
+  reorderError.value = false
   try {
-    const created = await testing.createSuite(props.projectId, name)
-    suites.value.push(created)
-    addingSuite.value = false
-    newSuiteName.value = ''
+    await testing.reorderSuiteCases(suiteId, next.map((c) => c.id))
   } catch (e) {
-    console.error('createSuite failed', e)
-  } finally {
-    suiteBusy.value = false
+    console.error('reorderSuiteCases failed', e)
+    cases.value = prev
+    reorderError.value = true
   }
 }
 
-/* ── 스위트(시나리오) 정보 수정 ── */
+/* ── 스위트(시나리오) 만들기·정보 수정 — 같은 모달 ── */
 const editingSuite = ref<TestSuite | null>(null)
+const creatingSuite = ref(false)
 
-function onSuiteSaved(updated: TestSuite) {
-  const i = suites.value.findIndex((s) => s.id === updated.id)
-  if (i >= 0) suites.value[i] = updated
+function closeSuiteModal() {
+  editingSuite.value = null
+  creatingSuite.value = false
+}
+
+function onSuiteSaved(saved: TestSuite) {
+  const i = suites.value.findIndex((s) => s.id === saved.id)
+  if (i >= 0) suites.value[i] = saved
+  else {
+    suites.value.push(saved)
+    selectSuite(saved.id) // 새 스위트로 이동해 바로 케이스를 담을 수 있게
+  }
 }
 
 /* ── 스위트 삭제 ── */
@@ -246,8 +253,9 @@ function onRowClick(c: TestCase) {
 
 function onSaved(saved: TestCase) {
   const i = cases.value.findIndex((c) => c.id === saved.id)
-  if (i >= 0) cases.value[i] = saved
-  else cases.value.unshift(saved)
+  // 새 케이스·다른 스위트로 옮긴 케이스는 서버에서 맨 뒤 순서가 된다
+  if (i >= 0 && cases.value[i]!.suiteId === saved.suiteId) cases.value[i] = saved
+  else cases.value = [...cases.value.filter((c) => c.id !== saved.id), saved]
   showPanel('edit', saved) // 새로 만든 케이스는 그대로 편집 패널로 이어진다
 }
 </script>
@@ -256,6 +264,16 @@ function onSaved(saved: TestCase) {
   <div class="flex overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
     <!-- 스위트 사이드바 -->
     <aside class="flex w-56 shrink-0 flex-col border-r border-slate-100 dark:border-slate-800">
+      <!-- 스위트 추가 -->
+      <div class="border-b border-slate-100 p-2 dark:border-slate-800">
+        <button
+          type="button"
+          class="inline-flex w-full items-center gap-1 rounded-md px-2.5 py-1.5 text-sm text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
+          @click="creatingSuite = true"
+        >
+          <Plus class="h-3.5 w-3.5" /> {{ $t('testcase.suite.add') }}
+        </button>
+      </div>
       <nav class="flex-1 space-y-0.5 overflow-y-auto p-2">
         <button
           type="button"
@@ -322,30 +340,6 @@ function onSaved(saved: TestCase) {
         </div>
         </template>
       </nav>
-
-      <!-- 스위트 추가 -->
-      <div class="border-t border-slate-100 p-2 dark:border-slate-800">
-        <input
-          v-if="addingSuite"
-          :ref="focusOnMount"
-          v-model="newSuiteName"
-          type="text"
-          maxlength="100"
-          :placeholder="$t('testcase.suite.namePlaceholder')"
-          class="w-full rounded-md border border-emerald-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-emerald-500/50 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
-          @keydown.enter.prevent="submitNewSuite"
-          @keydown.esc="addingSuite = false; newSuiteName = ''"
-          @blur="addingSuite = false; newSuiteName = ''"
-        />
-        <button
-          v-else
-          type="button"
-          class="inline-flex w-full items-center gap-1 rounded-md px-2.5 py-1.5 text-sm text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
-          @click="addingSuite = true"
-        >
-          <Plus class="h-3.5 w-3.5" /> {{ $t('testcase.suite.add') }}
-        </button>
-      </div>
     </aside>
 
     <!-- 케이스 테이블 -->
@@ -401,6 +395,7 @@ function onSaved(saved: TestCase) {
         <table class="w-full text-left">
           <thead>
             <tr class="border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50">
+              <th v-if="canReorder" class="w-0 py-3.5 pl-3" />
               <SortableTh class="w-full" :label="$t('testcase.list.colTitle')" :active="filter.sort === 'title'" :dir="filter.dir" @sort="onSort('title')" />
               <SortableTh :label="$t('testcase.list.colSteps')" :active="filter.sort === 'steps'" :dir="filter.dir" @sort="onSort('steps')" />
               <SortableTh :label="$t('testcase.list.colPriority')" :active="filter.sort === 'priority'" :dir="filter.dir" @sort="onSort('priority')" />
@@ -410,10 +405,16 @@ function onSaved(saved: TestCase) {
               <th class="whitespace-nowrap px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.list.colActions') }}</th>
             </tr>
           </thead>
-          <tbody>
+          <draggable
+            tag="tbody"
+            :model-value="filtered"
+            item-key="id"
+            v-bind="sortableOptions"
+            :disabled="!canReorder"
+            @update:model-value="onReorder"
+          >
+            <template #item="{ element: c }">
             <tr
-              v-for="c in filtered"
-              :key="c.id"
               :class="[
                 'cursor-pointer border-b border-slate-50 transition dark:border-slate-800',
                 panelMode === 'edit' && panelCase?.id === c.id
@@ -422,6 +423,15 @@ function onSaved(saved: TestCase) {
               ]"
               @click="onRowClick(c)"
             >
+              <td v-if="canReorder" class="py-4 pl-3" @click.stop>
+                <button
+                  type="button"
+                  class="drag-handle cursor-grab text-slate-300 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:text-slate-400"
+                  :title="$t('testcase.suite.dragHandle')"
+                >
+                  <GripVertical class="h-4 w-4" />
+                </button>
+              </td>
               <td class="px-5 py-4">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <AppTooltip
@@ -469,8 +479,10 @@ function onSaved(saved: TestCase) {
                 </div>
               </td>
             </tr>
+            </template>
+            <template #footer>
             <tr v-if="filtered.length === 0">
-              <td colspan="7" class="px-5 py-14 text-center">
+              <td :colspan="canReorder ? 8 : 7" class="px-5 py-14 text-center">
                 <ClipboardList class="mx-auto mb-2 h-7 w-7 text-slate-300 dark:text-slate-600" />
                 <template v-if="filtering">
                   <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ $t('testcase.filter.noMatch') }}</p>
@@ -493,13 +505,21 @@ function onSaved(saved: TestCase) {
                 </template>
               </td>
             </tr>
-          </tbody>
+            </template>
+          </draggable>
         </table>
+        <p v-if="reorderError" class="border-t border-slate-100 px-5 py-2 text-xs text-red-600 dark:border-slate-800 dark:text-red-400">{{ $t('testcase.suite.reorderFailed') }}</p>
       </div>
     </div>
 
     <!-- 스위트 편집 모달 · 케이스 상세 패널 -->
-    <TestSuiteEditModal :open="editingSuite != null" :suite="editingSuite" @close="editingSuite = null" @saved="onSuiteSaved" />
+    <TestSuiteEditModal
+      :open="editingSuite != null || creatingSuite"
+      :suite="editingSuite"
+      :project-id="projectId"
+      @close="closeSuiteModal"
+      @saved="onSuiteSaved"
+    />
     <!-- body 로 옮겨야 화면 기준으로 고정된다 (조상의 overflow·transform 영향 없음). 열고 닫을 때 오른쪽에서 밀려 나온다. -->
     <Teleport to="body">
       <Transition
