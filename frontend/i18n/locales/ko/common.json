@@ -84,6 +84,25 @@
       "clearSelection": "선택 해제",
       "noResults": "결과 없음",
       "andMore": "{label} 외 {n}개"
+    },
+    "editor": {
+      "toolbar": "서식",
+      "heading": "제목",
+      "subheading": "소제목",
+      "bold": "굵게",
+      "italic": "기울임",
+      "strike": "취소선",
+      "code": "코드",
+      "link": "링크",
+      "linkUrl": "링크 주소",
+      "bulletList": "글머리 기호 목록",
+      "orderedList": "번호 목록",
+      "taskList": "체크리스트",
+      "quote": "인용",
+      "codeBlock": "코드 블록",
+      "undo": "실행 취소",
+      "redo": "다시 실행",
+      "overLimit": "{n} / {max} — 글자 수를 줄여 주세요. 서식 기호도 글자 수에 포함됩니다."
     }
   }
 }

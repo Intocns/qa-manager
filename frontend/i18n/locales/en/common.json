@@ -84,6 +84,25 @@
       "clearSelection": "Clear selection",
       "noResults": "No results",
       "andMore": "{label} +{n}"
+    },
+    "editor": {
+      "toolbar": "Formatting",
+      "heading": "Heading",
+      "subheading": "Subheading",
+      "bold": "Bold",
+      "italic": "Italic",
+      "strike": "Strikethrough",
+      "code": "Code",
+      "link": "Link",
+      "linkUrl": "Link URL",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "taskList": "Checklist",
+      "quote": "Quote",
+      "codeBlock": "Code block",
+      "undo": "Undo",
+      "redo": "Redo",
+      "overLimit": "{n} / {max} — too long. Formatting characters count too."
     }
   }
 }

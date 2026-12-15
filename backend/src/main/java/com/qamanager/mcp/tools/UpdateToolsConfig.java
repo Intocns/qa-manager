@@ -39,12 +39,12 @@ public class UpdateToolsConfig {
     @Bean
     McpTool updateUpdateTool() {
         return new FunctionalTool("update_update", SCOPE_WRITE,
-                "업데이트(버전) 하나를 고친다 — 버전·제목·설명·상태. 보낸 항목만 바뀐다. updateId 는 list_updates 로 찾는다.",
+                "업데이트(버전) 하나를 고친다 — 버전·제목·내용·상태. 보낸 항목만 바뀐다. updateId 는 list_updates 로 찾는다.",
                 object(List.of("updateId"),
                         "updateId", integer("업데이트 id"),
                         "version", string("버전 (예: 1.2.0)", VERSION_MAX),
                         "title", string("제목", TITLE_MAX),
-                        "description", string("설명", TEXT_MAX),
+                        "description", string("내용 (Markdown)", TEXT_MAX),
                         "status", oneOf("상태", UPDATE_STATUSES)),
                 (args, memberId) -> {
                     UpdateDto.UpdateRequest req = new UpdateDto.UpdateRequest(
@@ -80,7 +80,7 @@ public class UpdateToolsConfig {
                         "updateId", integer("복제할 업데이트 id"),
                         "version", string("새 버전", VERSION_MAX),
                         "title", string("새 제목", TITLE_MAX),
-                        "description", string("새 설명", TEXT_MAX),
+                        "description", string("새 내용 (Markdown, 생략하면 원본 내용)", TEXT_MAX),
                         "copyQaItems", bool("QA 도 복사 (기본 false)"),
                         "copyTestResults", bool("테스트 결과까지 복사 (기본 false)")),
                 (args, memberId) -> duplicates.duplicate(args.requireLong("updateId"), new UpdateDto.DuplicateRequest(

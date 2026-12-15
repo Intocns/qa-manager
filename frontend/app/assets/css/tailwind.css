@@ -156,3 +156,84 @@ html.dark .dark\:bg-blue-500\/10 {
     --font-bump: 0rem;
   }
 }
+
+/* 리치 텍스트 본문(업데이트 내용) — 편집기와 표시 화면이 같은 모양을 쓴다.
+ * 글자색은 감싼 요소를 따른다 (RichTextEditor · RichTextView) */
+@layer components {
+  .rich-text {
+    @apply break-words;
+  }
+  .rich-text > * + *,
+  .rich-text .ProseMirror > * + * {
+    @apply mt-2;
+  }
+  .rich-text :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-semibold;
+  }
+  .rich-text h1 {
+    @apply text-lg;
+  }
+  .rich-text h2 {
+    @apply text-base;
+  }
+  .rich-text :is(ul, ol) {
+    @apply pl-5;
+  }
+  .rich-text ul {
+    @apply list-disc;
+  }
+  .rich-text ol {
+    @apply list-decimal;
+  }
+  .rich-text ul[data-type='taskList'] {
+    @apply list-none pl-0;
+  }
+  .rich-text ul[data-type='taskList'] li {
+    @apply flex items-start gap-2;
+  }
+  .rich-text ul[data-type='taskList'] li > div {
+    @apply min-w-0 flex-1;
+  }
+  .rich-text ul[data-type='taskList'] input {
+    @apply h-3.5 w-3.5 accent-emerald-600;
+  }
+  /* 읽기 화면의 체크박스는 상태 표시만 한다 */
+  .rich-text [contenteditable='false'] input[type='checkbox'] {
+    @apply pointer-events-none;
+  }
+  .rich-text blockquote {
+    @apply border-l-4 border-slate-200 pl-3 opacity-80 dark:border-slate-700;
+  }
+  .rich-text a {
+    @apply cursor-pointer text-emerald-600 underline underline-offset-2 dark:text-emerald-500;
+  }
+  .rich-text code {
+    @apply rounded bg-slate-200/60 px-1 py-0.5 font-mono text-xs dark:bg-slate-800;
+  }
+  .rich-text pre {
+    @apply overflow-x-auto rounded-md bg-slate-100 px-3 py-2 dark:bg-slate-800;
+  }
+  .rich-text pre code {
+    @apply bg-transparent p-0;
+  }
+  .rich-text hr {
+    @apply border-slate-200 dark:border-slate-700;
+  }
+  .rich-text img {
+    @apply h-auto max-w-full rounded-md;
+  }
+  .rich-text .tableWrapper {
+    @apply overflow-x-auto;
+  }
+  .rich-text :is(th, td) {
+    @apply border border-slate-200 px-2 py-1 text-left align-top dark:border-slate-700;
+  }
+  /* 접힌 본문의 아래쪽을 흐리게 — 배경색과 무관하게 동작한다 */
+  .rich-text-fade {
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+  .rich-text p.is-editor-empty:first-child::before {
+    @apply pointer-events-none float-left h-0 text-slate-400 dark:text-slate-500;
+    content: attr(data-placeholder);
+  }
+}

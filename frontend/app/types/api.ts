@@ -173,11 +173,15 @@ export interface ProjectUpdateRequest {
 /* ─────────────── ProjectUpdate (버전) ─────────────── */
 export type UpdateStatus = 'in_progress' | 'testing' | 'released'
 
+/** 업데이트 내용(Markdown) 최대 글자 수 — 백엔드 UpdateDto 의 description 제한과 같다 */
+export const UPDATE_CONTENT_MAX = 4000
+
 export interface ProjectUpdate {
   id: number
   projectId: number
   version: string
   title: string
+  /** 화면 이름은 '내용'. Markdown 으로 저장한다. */
   description: string | null
   status: UpdateStatus
   createdAt: string | null
@@ -197,7 +201,7 @@ export type UpdatePatchRequest = Partial<UpdateCreateRequest>
 export interface UpdateDuplicateRequest {
   version: string
   title: string
-  /** 생략하면 원본 설명을 쓴다. */
+  /** 생략하면 원본 내용을 쓴다. */
   description?: string
   /** QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결 제외). */
   copyQaItems: boolean

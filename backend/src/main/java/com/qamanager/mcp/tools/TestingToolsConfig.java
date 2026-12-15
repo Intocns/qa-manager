@@ -78,7 +78,7 @@ public class TestingToolsConfig {
                         "projectId", integer("프로젝트 id"),
                         "version", string("버전 (예: 1.2.0)", VERSION_MAX),
                         "title", string("제목", TITLE_MAX),
-                        "description", string("설명", TEXT_MAX),
+                        "description", string("내용 (Markdown)", TEXT_MAX),
                         "status", oneOf("상태(기본 in_progress)", UPDATE_STATUSES)),
                 (args, memberId) -> {
                     Long projectId = args.requireLong("projectId");
