@@ -11,8 +11,10 @@ import type {
   TestCaseCreateRequest,
   TestCasePriority,
   TestCaseUpdateRequest,
+  TestPlatform,
   TestRunCaseResult,
   TestRunItemRequest,
+  TestSuiteOwner,
   TestTodo,
   UpdateCreateRequest,
   UpdatePatchRequest,
@@ -20,6 +22,8 @@ import type {
 import { useNuxtApp } from '#app'
 import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestRunSuite, DemoTestSuite, DemoUpdate } from './types'
 import { DemoDb, getDemoDb } from './db'
+import { PLATFORM_KEYS, PLATFORM_LABELS, platformKey, platformKeysOf, platformOf } from '~/utils/testRunMetrics'
+import { activePlatforms, ownersFromRun } from '~/utils/testRunSetup'
 
 /** ofetch 와 유사한 에러 객체. composable 들이 e.data(ApiErrorBody) / e.status 를 읽는다. */
 function apiError(status: number, code: string, message: string, details?: unknown) {
@@ -167,16 +171,38 @@ function requireAdmin(db: DemoDb) {
 }
 
 /* ─────────────── 테스트 담당자 (백엔드 TestAssignmentService 와 같은 규칙) ─────────────── */
+/** 요청의 OS별 담당자(정)를 시나리오에 넣는다. 0·없음은 해제, 시나리오에 없는 OS는 건너뛴다 */
+function setOwners(db: DemoDb, suite: DemoTestRunSuite, owners: TestSuiteOwner[]) {
+  const keys = db.suitePlatforms(suite.id)
+  const next = { ...suite.owners }
+  for (const o of owners) {
+    const key = platformKey(o.platform)
+    if (!keys.includes(key)) continue
+    if (o.memberId) next[key] = o.memberId
+    else delete next[key]
+  }
+  suite.owners = next
+}
+
 function notifyAssigned(db: DemoDb, runId: number, changes: { before: DemoTestRunSuite; after: DemoTestRunSuite }[]) {
   const run = db.state.testRuns.find((r) => r.id === runId)
   for (const m of db.state.members) {
     if (!run || m.id === db.state.currentUserId) continue
-    const isOwner = (s: DemoTestRunSuite) => s.ownerMainId === m.id || s.ownerSubId === m.id
-    const owned = changes.filter((c) => isOwner(c.after) && !isOwner(c.before))
-    const review = changes.filter((c) => c.after.reviewerId === m.id && c.before.reviewerId !== m.id)
-    const names = changes.filter((c) => owned.includes(c) || review.includes(c)).map((c) => c.after.name)
+    let owner = false
+    let reviewer = false
+    const names: string[] = []
+    for (const { before, after } of changes) {
+      const owned = PLATFORM_KEYS.filter((k) => after.owners[k] === m.id && before.owners[k] !== m.id && before.ownerSubId !== m.id)
+      const sub = after.ownerSubId === m.id && before.ownerSubId !== m.id && !Object.values(before.owners).includes(m.id)
+      const review = after.reviewerId === m.id && before.reviewerId !== m.id
+      if (owned.length === 0 && !sub && !review) continue
+      owner ||= owned.length > 0 || sub
+      reviewer ||= review
+      const os = owned.flatMap((k) => (k === 'COMMON' ? [] : [PLATFORM_LABELS[k]]))
+      names.push(os.length > 0 ? `${after.name} (${os.join('·')})` : after.name)
+    }
     if (names.length === 0) continue
-    const role = owned.length > 0 && review.length > 0 ? '담당자·확인자' : owned.length > 0 ? '담당자' : '확인자'
+    const role = owner && reviewer ? '담당자·확인자' : owner ? '담당자' : '확인자'
     db.state.notifications.push({
       id: db.nextId(), recipientId: m.id, type: 'test_run', title: run.name,
       message: names.length === 1
@@ -196,20 +222,22 @@ function demoTestTodos(db: DemoDb, me: number): TestTodo[] {
     .flatMap((run) => db.runSuites(run.id).flatMap((s): TestTodo[] => {
       const update = db.state.updates.find((u) => u.id === run.updateId)
       const project = db.state.projects.find((p) => p.id === update?.projectId)
-      const cases = db.state.testRunCases.filter((c) => c.runSuiteId === s.id).sort((a, b) => a.sortOrder - b.sortOrder)
-      const pending = cases.filter((c) => c.result === 'PENDING')
-      const toTest = pending.length > 0 || s.status === 'RETEST'
-      const toReview = cases.length > 0 && pending.length === 0 && s.result === 'PENDING'
-      const role = toTest && s.ownerMainId === me ? 'OWNER_MAIN'
-        : toReview && s.reviewerId === me ? 'REVIEWER'
-          : toTest && s.ownerSubId === me ? 'OWNER_SUB' : null
+      const all = db.state.testRunCases.filter((c) => c.runSuiteId === s.id).sort((a, b) => a.sortOrder - b.sortOrder)
+      const mine = all.filter((c) => s.owners[platformKey(c.platform)] === me)
+      const hasPending = (cs: DemoTestRunCase[]) => cs.some((c) => c.result === 'PENDING')
+      const retest = s.status === 'RETEST'
+      const role = mine.length > 0 && (retest || hasPending(mine)) ? 'OWNER_MAIN'
+        : all.length > 0 && !hasPending(all) && s.result === 'PENDING' && s.reviewerId === me ? 'REVIEWER'
+          : (retest || hasPending(all)) && s.ownerSubId === me ? 'OWNER_SUB' : null
       if (!role || !update || !project) return []
+      const cases = role === 'OWNER_MAIN' ? mine : all // 담당자(정)는 맡은 OS만
+      const pending = cases.filter((c) => c.result === 'PENDING')
       return [{
         runSuiteId: s.id, runId: run.id, runName: run.name, updateVersion: update.version, projectId: project.id, projectName: project.name,
         suiteCode: s.code, suiteName: s.name, role, status: s.status, total: cases.length, executed: cases.length - pending.length,
         fail: cases.filter((c) => c.result === 'FAIL').length,
-        remaining: [...new Set(pending.map((c) => c.platform))]
-          .map((platform) => ({ platform, count: pending.filter((c) => c.platform === platform).length })),
+        remaining: platformKeysOf(pending)
+          .map((k) => ({ platform: platformOf(k), count: pending.filter((c) => platformKey(c.platform) === k).length })),
         nextRunCaseId: pending[0]?.id ?? null,
       }]
     }))
@@ -1182,7 +1210,13 @@ const ROUTES: Route[] = [
       const items: TestRunItemRequest[] = Array.isArray(body?.items) ? body.items : []
       const caseIds = items.map((i) => i.caseId)
       // 같은 시나리오의 담당자·확인자를 이전 런에서 이어받는다
-      const ownersOf = (suiteId: number) => db.state.testRunSuites.find((x) => x.runId === body?.ownersFromRunId && x.suiteId === suiteId)
+      const sources = body?.ownersFromRunId ? db.runSuites(Number(body.ownersFromRunId)) : []
+      const inherited = ownersFromRun(sources.map((x) => db.runSuiteDto(x)))
+      const picked: { suiteId: number; platform: TestPlatform | null; memberId: number }[] = body?.owners ?? []
+      const suiteOrder: number[] = body?.suiteOrder ?? []
+      const rank = (id: number) => (suiteOrder.includes(id) ? suiteOrder.indexOf(id) : suiteOrder.length)
+      const plan = new Map(items.map((i) => [i.caseId, i.platforms]))
+      const changes: { before: DemoTestRunSuite; after: DemoTestRunSuite }[] = []
       const run: DemoTestRun = {
         id: db.nextId(),
         updateId,
@@ -1191,19 +1225,28 @@ const ROUTES: Route[] = [
         createdAt: db.nowIso(),
       }
       db.state.testRuns.unshift(run)
-      // 케이스가 속한 스위트마다 런 시나리오를 만든다 (담당자는 비어 있음)
+      // 케이스가 속한 스위트마다 런 시나리오를 만든다
       const runSuiteOf = new Map<number, number>()
       db.state.testSuites
         .filter((s) => db.state.testCases.some((c) => c.suiteId === s.id && caseIds.includes(c.id)))
-        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .sort((a, b) => rank(a.id) - rank(b.id) || a.sortOrder - b.sortOrder)
         .forEach((s, i) => {
+          const source = sources.find((x) => x.suiteId === s.id)
+          const keys = activePlatforms(db.state.testCases.filter((c) => c.suiteId === s.id && plan.has(c.id)).map((c) => c.id), plan)
+          const base = inherited.get(s.id) ?? {}
           const rs: DemoTestRunSuite = {
             id: db.nextId(), runId: run.id, suiteId: s.id, sortOrder: i, code: s.code ?? null, name: s.name, category: s.category ?? null,
             priority: s.priority ?? null, precondition: s.precondition ?? null, expectedResult: s.expectedResult ?? null,
-            ownerMainId: ownersOf(s.id)?.ownerMainId ?? null, ownerSubId: ownersOf(s.id)?.ownerSubId ?? null,
-            reviewerId: ownersOf(s.id)?.reviewerId ?? null, status: 'NOT_STARTED', result: 'PENDING', note: null,
+            owners: Object.fromEntries(keys.filter((k) => base[k]).map((k) => [k, base[k]!])),
+            ownerSubId: source?.ownerSubId ?? null, reviewerId: source?.reviewerId ?? null, status: 'NOT_STARTED', result: 'PENDING', note: null,
             startedAt: null, completedAt: null, reviewedAt: null,
           }
+          const before = { ...rs, owners: { ...rs.owners } }
+          for (const o of picked.filter((x) => x.suiteId === s.id)) {
+            if (o.memberId) rs.owners[platformKey(o.platform)] = o.memberId
+            else delete rs.owners[platformKey(o.platform)]
+          }
+          changes.push({ before, after: rs })
           db.state.testRunSuites.push(rs)
           runSuiteOf.set(s.id, rs.id)
         })
@@ -1233,6 +1276,7 @@ const ROUTES: Route[] = [
           db.state.testRunCases.push(rc)
         }
       }
+      notifyAssigned(db, run.id, changes)
       db.save()
       return db.runDetailDto(run)
     },
@@ -1314,12 +1358,16 @@ const ROUTES: Route[] = [
       if (!suite) throw TESTING_NOT_FOUND()
       requireOpenRun(db, suite.runId)
       const before = { ...suite }
-      for (const k of ['ownerMainId', 'ownerSubId', 'reviewerId', 'status', 'result', 'note', 'startedAt', 'completedAt', 'reviewedAt'] as const) {
+      if (body?.owners) {
+        suite.owners = {}
+        setOwners(db, suite, body.owners)
+      }
+      for (const k of ['ownerSubId', 'reviewerId', 'status', 'result', 'note', 'startedAt', 'completedAt', 'reviewedAt'] as const) {
         Object.assign(suite, { [k]: body?.[k] ?? null })
       }
       notifyAssigned(db, suite.runId, [{ before, after: suite }])
       db.save()
-      return suite
+      return db.runSuiteDto(suite)
     },
   },
   {
@@ -1332,14 +1380,18 @@ const ROUTES: Route[] = [
       const suites = db.state.testRunSuites.filter((s) => s.runId === runId && (body?.runSuiteIds ?? []).includes(s.id))
       const changes = suites.map((suite) => {
         const before = { ...suite }
-        for (const k of ['ownerMainId', 'ownerSubId', 'reviewerId'] as const) {
+        if (body?.ownerMainId != null) {
+          setOwners(db, suite, db.suitePlatforms(suite.id).map((k) => ({ platform: platformOf(k), memberId: body.ownerMainId })))
+        }
+        if (body?.owners) setOwners(db, suite, body.owners)
+        for (const k of ['ownerSubId', 'reviewerId'] as const) {
           if (body?.[k] != null) suite[k] = body[k] === 0 ? null : body[k]
         }
         return { before, after: suite }
       })
       notifyAssigned(db, runId, changes)
       db.save()
-      return suites
+      return suites.map((s) => db.runSuiteDto(s))
     },
   },
   { method: 'GET', pattern: /^\/api\/me\/test-todos$/, handler: ({ db }) => demoTestTodos(db, requireUser(db).id) },

@@ -132,10 +132,16 @@ public class TestingDto {
 
     public record RunStats(long total, long pass, long fail, long blocked, long skip, long nt, long na, long pending) {}
 
-    /** ownerMainIds: 시나리오 담당자(정) — 시나리오 순서, 중복 없음. unassignedSuites: 담당자(정)가 없는 시나리오 수 */
+    /** OS별 결과 집계 — platform null 은 OS 구분 없는 공통 항목 */
+    public record PlatformStats(String platform, RunStats stats) {}
+
+    /**
+     * ownerMainIds: 담당자(정) — 시나리오·OS 순서, 중복 없음. unassignedSuites: 담당자(정)가 없는 OS가 있는 시나리오 수.
+     * platformStats: OS별 집계. OS 구분이 없는 런은 비어 있다.
+     */
     public record RunResponse(Long id, Long updateId, String name, LocalDateTime closedAt,
                               LocalDateTime createdAt, RunStats stats,
-                              List<Long> ownerMainIds, long unassignedSuites) {}
+                              List<Long> ownerMainIds, long unassignedSuites, List<PlatformStats> platformStats) {}
 
     /**
      * 런 생성 — 실행할 케이스는 items(케이스마다 플랫폼)나 caseIds + platforms(모든 케이스에 같은 플랫폼) 중 하나로만 보낸다.
@@ -148,12 +154,18 @@ public class TestingDto {
         List<String> platforms,
         List<@NotNull @Valid RunItemRequest> items,
         /** 이 런에서 같은 시나리오의 담당자·확인자를 이어받는다 (상태·결과·날짜·비고는 비움) */
-        Long ownersFromRunId
+        Long ownersFromRunId,
+        /** 시나리오 × OS 담당자(정). 보낸 조합은 ownersFromRunId 보다 우선하고 memberId 0 은 미지정 */
+        List<@NotNull @Valid RunOwnerRequest> owners,
+        /** 런 안 시나리오 순서(원본 스위트 id). 생략하거나 빠진 시나리오는 프로젝트 순서로 뒤에 붙는다 */
+        List<@NotNull Long> suiteOrder
     ) {
         public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms) {
-            this(name, caseIds, platforms, null, null);
+            this(name, caseIds, platforms, null, null, null, null);
         }
     }
+
+    public record RunOwnerRequest(@NotNull Long suiteId, String platform, @NotNull Long memberId) {}
 
     public record RunItemRequest(@NotNull Long caseId, List<String> platforms) {}
 
@@ -169,31 +181,46 @@ public class TestingDto {
         String result, String note, Long qaItemId, LocalDateTime executedAt, Long executedBy
     ) {}
 
-    /** 회차(런)별 시나리오 수행 정보. 멤버는 id 만 — 이름은 프론트의 멤버 목록으로 그린다. */
+    /** OS 하나의 담당자(정). platform null = 공통. 응답의 memberId null 은 미지정, 요청에서는 null·0 이 해제. */
+    public record SuiteOwner(String platform, Long memberId) {}
+
+    /**
+     * 회차(런)별 시나리오 수행 정보. 멤버는 id 만 — 이름은 프론트의 멤버 목록으로 그린다.
+     * owners: 실행 항목이 있는 OS마다 담당자(정). ownerMainId: 모든 OS의 담당자(정)가 같은 사람일 때만 값이 있다.
+     */
     public record RunSuiteResponse(
         Long id, Long runId, Long suiteId, int sortOrder, String code, String name, String category,
         String priority, String precondition, String expectedResult,
         Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result, String note,
-        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<SuiteOwner> owners
     ) {
-        public static RunSuiteResponse from(TestRunSuite s) {
+        /** platformKeys: 이 시나리오에 실행 항목이 있는 OS */
+        static RunSuiteResponse from(TestRunSuite s, List<String> platformKeys) {
             return new RunSuiteResponse(s.getId(), s.getRunId(), s.getSuiteId(), s.getSortOrder(), s.getCode(),
                 s.getName(), s.getCategory(), s.getPriority(), s.getPrecondition(), s.getExpectedResult(),
-                s.getOwnerMainId(), s.getOwnerSubId(), s.getReviewerId(),
-                s.getStatus(), s.getResult(), s.getNote(), s.getStartedAt(), s.getCompletedAt(), s.getReviewedAt());
+                s.commonOwner(platformKeys), s.getOwnerSubId(), s.getReviewerId(),
+                s.getStatus(), s.getResult(), s.getNote(), s.getStartedAt(), s.getCompletedAt(), s.getReviewedAt(),
+                platformKeys.stream().map(k -> new SuiteOwner(RunPlatforms.platform(k), s.getOwners().get(k))).toList());
         }
     }
 
-    /** 전체 교체 — 보낸 값 그대로 저장(null 은 비움). status·result 는 필수. */
+    /**
+     * 전체 교체 — 보낸 값 그대로 저장(null 은 비움). status·result 는 필수.
+     * 담당자(정)만 예외: owners 를 보내면 OS별로 교체(빠진 OS는 해제), ownerMainId 만 보내면 모든 OS에 지정, 둘 다 없으면 그대로.
+     */
     public record RunSuiteUpdateRequest(
         Long ownerMainId, Long ownerSubId, Long reviewerId,
         @NotBlank String status, @NotBlank String result, String note,
-        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<@NotNull SuiteOwner> owners
     ) {}
 
-    /** 여러 시나리오의 담당자 일괄 지정 — 보내지 않은 역할은 유지, 0 은 해제 */
+    /**
+     * 여러 시나리오의 담당자 일괄 지정 — 보내지 않은 역할은 유지, 0 은 해제.
+     * ownerMainId 는 모든 OS에, owners 는 적은 OS에만 지정한다(그 OS가 없는 시나리오는 건너뛴다).
+     */
     public record AssigneesUpdateRequest(
-        @NotEmpty List<@NotNull Long> runSuiteIds, Long ownerMainId, Long ownerSubId, Long reviewerId
+        @NotEmpty List<@NotNull Long> runSuiteIds, Long ownerMainId, Long ownerSubId, Long reviewerId,
+        List<@NotNull SuiteOwner> owners
     ) {}
 
     public record PlatformCount(String platform, long count) {}

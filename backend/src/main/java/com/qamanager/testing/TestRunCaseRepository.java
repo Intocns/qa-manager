@@ -12,7 +12,11 @@ public interface TestRunCaseRepository extends JpaRepository<TestRunCase, Long> 
 
     List<TestRunCase> findByCaseIdIn(Collection<Long> caseIds);
 
-    @Query("select c.runId, c.result, count(c) from TestRunCase c where c.runId in :runIds group by c.runId, c.result")
+    /** [런 id, 플랫폼(null = 공통), 결과, 항목 수] */
+    @Query("""
+        select c.runId, c.platform, c.result, count(c) from TestRunCase c
+        where c.runId in :runIds group by c.runId, c.platform, c.result
+        """)
     List<Object[]> countResultsByRunIds(@Param("runIds") Collection<Long> runIds);
 
     interface SuiteResultCount {
@@ -30,9 +34,13 @@ public interface TestRunCaseRepository extends JpaRepository<TestRunCase, Long> 
         """)
     List<SuiteResultCount> countBySuitePlatformResult(@Param("runSuiteIds") Collection<Long> runSuiteIds);
 
-    /** [런 시나리오 id, 미수행 항목 id] — 런 안 순서대로 */
+    /** [런 시나리오 id, 플랫폼(null = 공통)] */
+    @Query("select distinct c.runSuiteId, c.platform from TestRunCase c where c.runSuiteId in :runSuiteIds")
+    List<Object[]> findPlatformsBySuites(@Param("runSuiteIds") Collection<Long> runSuiteIds);
+
+    /** [런 시나리오 id, 미수행 항목 id, 플랫폼(null = 공통)] — 런 안 순서대로 */
     @Query("""
-        select c.runSuiteId, c.id from TestRunCase c
+        select c.runSuiteId, c.id, c.platform from TestRunCase c
         where c.runSuiteId in :runSuiteIds and c.result = 'PENDING' order by c.sortOrder, c.id
         """)
     List<Object[]> findPendingIdsBySuites(@Param("runSuiteIds") Collection<Long> runSuiteIds);

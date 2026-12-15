@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { ChevronDown, ChevronRight } from '@lucide/vue'
 import AppTooltip from '~/components/base/AppTooltip.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
+import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
 import { formatDate } from '~/utils/format'
-import { combinedByCase, PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
+import { combinedByCase, executedPercent, itemStats, platformKey, platformKeysOf, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
-import type { Member, TestRunCase, TestRunCaseResult, TestRunSuite } from '~/types/api'
+import type { Member, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
 
 /**
  * 런 결과 보고 (노션 통합테스트 「회차별 결과 보고」 대체).
- * 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
+ * OS별 요약 → 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
  */
 const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[] }>()
 const emit = defineEmits<{ selectSuite: [id: number] }>()
@@ -41,19 +43,31 @@ function bar(label: string, results: TestRunCaseResult[]): Bar {
 }
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0)
 
-const platforms = computed(() =>
-  (['IOS', 'ANDROID', 'PC'] as const).filter((p) => props.cases.some((c) => c.platform === p)))
+/** OS 구분이 없는 런이면 빈 배열. OS 항목과 섞인 런에서만 "공통" 이 들어간다 */
+const platformKeys = computed<PlatformKey[]>(() => {
+  const keys = platformKeysOf(props.cases)
+  return keys.every((k) => k === 'COMMON') ? [] : keys
+})
+const platformLabel = usePlatformLabel()
 
-/** OS 항목과 공통(OS 구분 없는) 항목이 섞인 런에서만 "공통" 을 따로 보인다 */
-const platformKeys = computed<PlatformKey[]>(() =>
-  platforms.value.length > 0 && props.cases.some((c) => !c.platform) ? [...platforms.value, 'COMMON'] : platforms.value)
-const platformLabel = (p: PlatformKey) => (p === 'COMMON' ? t('testrun.platform.common') : PLATFORM_LABELS[p])
+/* 0. OS별 요약 — OS 줄은 실행 항목 수, 마지막 줄은 TC 합산 */
+interface SummaryRow { label: string; total: number; pass: number; fail: number; blocked: number; other: number; pending: number; progress: number }
+function summaryRow(label: string, s: TestRunStats): SummaryRow {
+  return { label, total: s.total, pass: s.pass, fail: s.fail, blocked: s.blocked, other: s.skip + s.nt + s.na, pending: s.pending, progress: executedPercent(s) }
+}
+const ofPlatform = (cs: TestRunCase[], k: PlatformKey) => cs.filter((c) => platformKey(c.platform) === k)
+const summaryRows = computed(() => platformKeys.value.map((k) => summaryRow(platformLabel(k), itemStats(ofPlatform(props.cases, k)))))
+const combinedRow = computed(() => {
+  const m = runMetrics(props.cases)
+  return { ...m, label: t('testrun.report.combined'), progress: pct(m.total - m.pending, m.total) }
+})
+const SUMMARY_COLS = ['total', 'pass', 'fail', 'blocked', 'other', 'pending'] as const
 
 /** 보는 기준: TC 합산(플랫폼 결과를 합친 TC 단위) 또는 플랫폼 하나 */
 type Basis = 'combined' | PlatformKey
 const basis = ref<Basis>('combined')
 function results(cs: TestRunCase[], b: Basis): TestRunCaseResult[] {
-  return b === 'combined' ? combinedByCase(cs) : cs.filter((c) => (c.platform ?? 'COMMON') === b).map((c) => c.result)
+  return b === 'combined' ? combinedByCase(cs) : ofPlatform(cs, b).map((c) => c.result)
 }
 
 /* 1. 결과 분포 — 합산과 플랫폼별을 한 축(100%)에서 비교 */
@@ -75,15 +89,64 @@ const byCategory = computed<Bar[]>(() => {
 const categoryMax = computed(() => Math.max(1, ...byCategory.value.map((b) => b.total)))
 
 /* 3. 시나리오별 집계 */
-const memberName = (id: number | null) => props.members.find((m) => m.id === id)?.name ?? '—'
-const scenarioRows = computed(() => props.suites.map((s) => ({
-  suite: s,
-  m: runMetrics(props.cases.filter((c) => c.runSuiteId === s.id)),
-})))
+const memberName = (id: number | null | undefined) => props.members.find((m) => m.id === id)?.name ?? '—'
+const scenarioRows = computed(() => props.suites.map((s) => {
+  const items = props.cases.filter((c) => c.runSuiteId === s.id)
+  return {
+    suite: s,
+    m: runMetrics(items),
+    // OS 구분이 없는 런은 시나리오 줄과 같은 숫자라 나누지 않는다
+    platforms: platformKeys.value.length === 0 ? [] : platformKeysOf(items).map((k) => {
+      const st = itemStats(ofPlatform(items, k))
+      return { key: k, st, other: st.skip + st.nt + st.na, tcRate: pct(st.pass + st.fail, st.total) }
+    }),
+  }
+}))
+/** 시나리오 아래 OS별 줄을 보일지 */
+const showPlatforms = ref(true)
 </script>
 
 <template>
   <div class="space-y-4">
+    <!-- 0. OS별 요약 -->
+    <section v-if="summaryRows.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byPlatform') }}</h2>
+      <p class="mt-0.5 px-5 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.report.byPlatformHint') }}</p>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="border-y border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+            <tr>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.colPlatform') }}</th>
+              <th v-for="k in SUMMARY_COLS" :key="k" class="whitespace-nowrap px-3 py-2.5 text-right font-medium">{{ ['total', 'other', 'pending'].includes(k) ? $t(`testrun.report.${k}`) : $t(`testrun.suite.metric.${k}`) }}</th>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.progress') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(r, i) in [...summaryRows, combinedRow]"
+              :key="r.label"
+              :class="i === summaryRows.length ? 'border-t border-slate-200 bg-slate-50 font-semibold dark:border-slate-700 dark:bg-slate-800/50' : 'border-b border-slate-50 dark:border-slate-800'"
+            >
+              <th scope="row" :class="['whitespace-nowrap px-5 py-2.5 text-left text-slate-700 dark:text-slate-200', i === summaryRows.length ? 'font-semibold' : 'font-medium']">{{ r.label }}</th>
+              <td
+                v-for="k in SUMMARY_COLS"
+                :key="k"
+                :class="['px-3 py-2.5 text-right tabular-nums', k === 'fail' && r.fail > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300']"
+              >{{ r[k] }}</td>
+              <td class="px-5 py-2.5">
+                <div class="flex items-center gap-2">
+                  <div class="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-full rounded-full bg-emerald-700 dark:bg-emerald-500" :style="{ width: `${r.progress}%` }" />
+                  </div>
+                  <span class="tabular-nums text-slate-600 dark:text-slate-300">{{ r.progress }}%</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 범례 (두 차트 공통) -->
     <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
       <li v-for="s in SEGMENTS" :key="s.key" class="inline-flex items-center gap-1.5">
@@ -159,7 +222,22 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
 
     <!-- 3. 시나리오별 집계 -->
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byScenario') }}</h2>
+      <div class="flex flex-wrap items-start gap-2 px-5 pt-5">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byScenario') }}</h2>
+          <p v-if="platformKeys.length > 0" class="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.report.byScenarioHint') }}</p>
+        </div>
+        <button
+          v-if="platformKeys.length > 0"
+          type="button"
+          :aria-expanded="showPlatforms"
+          class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+          @click="showPlatforms = !showPlatforms"
+        >
+          <component :is="showPlatforms ? ChevronDown : ChevronRight" class="h-3.5 w-3.5" />
+          {{ showPlatforms ? $t('testrun.report.collapsePlatforms') : $t('testrun.report.expandPlatforms') }}
+        </button>
+      </div>
       <p v-if="scenarioRows.length === 0" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('testrun.report.noScenario') }}</p>
       <div v-else class="mt-3 overflow-x-auto">
         <table class="w-full text-left text-xs">
@@ -178,9 +256,8 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
             </tr>
           </thead>
           <tbody>
+            <template v-for="{ suite: s, m, platforms } in scenarioRows" :key="s.id">
             <tr
-              v-for="{ suite: s, m } in scenarioRows"
-              :key="s.id"
               class="cursor-pointer border-b border-slate-50 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
               @click="emit('selectSuite', s.id)"
             >
@@ -205,10 +282,37 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
               <td class="px-3 py-2.5"><TestResultBadge :result="s.result" /></td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ $t(`testrun.suite.status.${s.status}`) }}</td>
               <td class="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{{ s.completedAt ? formatDate(s.completedAt) : '—' }}</td>
-              <td class="whitespace-nowrap px-3 py-2.5"><TestOwnerName :member-id="s.ownerMainId" :members="members" /></td>
+              <td class="whitespace-nowrap px-3 py-2.5"><TestSuiteOwners v-if="platforms.length === 0 || !showPlatforms" :suite="s" :members="members" /></td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.ownerSubId) }}</td>
               <td class="whitespace-nowrap px-4 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.reviewerId) }}</td>
             </tr>
+            <!-- OS별 줄: 실행 항목 수와 그 OS의 담당자(정) -->
+            <template v-if="showPlatforms">
+              <tr
+                v-for="p in platforms"
+                :key="p.key"
+                class="border-b border-slate-50 bg-slate-50/60 text-slate-500 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-400"
+              >
+                <th scope="row" colspan="2" class="whitespace-nowrap py-1.5 pl-8 pr-4 text-left font-normal">{{ platformLabel(p.key) }}</th>
+                <td
+                  v-for="(v, i) in [p.st.total, p.st.pass, p.st.fail, p.st.blocked, p.other]"
+                  :key="i"
+                  :class="['px-3 py-1.5 text-right tabular-nums', i === 2 && v > 0 && 'font-semibold text-rose-600 dark:text-rose-400']"
+                >{{ v }}</td>
+                <td class="px-3 py-1.5">
+                  <div class="flex items-center gap-2">
+                    <div class="h-1 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div class="h-full rounded-full bg-emerald-700 dark:bg-emerald-500" :style="{ width: `${p.tcRate}%` }" />
+                    </div>
+                    <span class="tabular-nums">{{ p.tcRate }}%</span>
+                  </div>
+                </td>
+                <td colspan="3" />
+                <td class="whitespace-nowrap px-3 py-1.5"><TestOwnerName :member-id="suiteOwner(s, p.key)" :members="members" /></td>
+                <td colspan="2" />
+              </tr>
+            </template>
+            </template>
           </tbody>
         </table>
       </div>

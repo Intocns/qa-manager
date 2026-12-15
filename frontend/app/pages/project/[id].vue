@@ -14,6 +14,7 @@ import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
 import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
 import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
+import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
 import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
 import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
@@ -608,6 +609,7 @@ async function confirmUpdateDelete() {
                       :class="['whitespace-nowrap rounded-full px-1.5 py-0.5 text-3xs font-medium', c.cls]"
                     >{{ $t('testrun.result.' + c.key) }} {{ c.count }}</span>
                   </div>
+                  <PlatformProgress :stats="r.platformStats" class="mt-1.5 text-2xs" />
                 </td>
                 <td class="px-5 py-3.5 text-xs text-slate-400 dark:text-slate-500">{{ r.createdAt.slice(0, 10) }}</td>
                 <td class="px-2 py-3.5 text-right">

@@ -1,15 +1,24 @@
 package com.qamanager.testing;
 
 import com.qamanager.common.BaseEntity;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * 회차(런)별 시나리오 수행 정보. 담당자·상태·결과는 회차마다 다르므로 스위트가 아니라 런 × 스위트 단위로 둔다.
@@ -54,8 +63,13 @@ public class TestRunSuite extends BaseEntity {
     @Column(name = "expected_result", columnDefinition = "TEXT")
     private String expectedResult;
 
-    @Column(name = "owner_main_id")
-    private Long ownerMainId;
+    /** 담당자(정) — OS 키({@link RunPlatforms}) → 멤버 id. 없는 키는 미지정. */
+    @ElementCollection
+    @CollectionTable(name = "test_run_suite_owner", joinColumns = @JoinColumn(name = "run_suite_id"))
+    @MapKeyColumn(name = "platform", length = 20)
+    @Column(name = "member_id", nullable = false)
+    @BatchSize(size = 200)
+    private Map<String, Long> owners = new HashMap<>();
 
     @Column(name = "owner_sub_id")
     private Long ownerSubId;
@@ -107,7 +121,7 @@ public class TestRunSuite extends BaseEntity {
         copy.priority = src.priority;
         copy.precondition = src.precondition;
         copy.expectedResult = src.expectedResult;
-        copy.ownerMainId = src.ownerMainId;
+        copy.owners.putAll(src.owners);
         copy.ownerSubId = src.ownerSubId;
         copy.reviewerId = src.reviewerId;
         if (keepResult) {
@@ -121,17 +135,28 @@ public class TestRunSuite extends BaseEntity {
         return copy;
     }
 
-    /** 담당자만 바꾼다 (null 은 비움). 상태·결과·날짜·비고는 그대로. */
-    public void assign(Long ownerMainId, Long ownerSubId, Long reviewerId) {
-        this.ownerMainId = ownerMainId;
+    /** OS 하나의 담당자(정). memberId 가 null 이면 비운다. */
+    public void assignOwner(String platformKey, Long memberId) {
+        if (memberId == null) owners.remove(platformKey);
+        else owners.put(platformKey, memberId);
+    }
+
+    /** 이 OS들의 담당자(정)가 모두 같은 사람이면 그 사람, 아니면(한 곳이라도 비면) null */
+    public Long commonOwner(Collection<String> platformKeys) {
+        if (platformKeys.isEmpty()) return null;
+        Long first = owners.get(platformKeys.iterator().next());
+        return platformKeys.stream().allMatch(k -> Objects.equals(owners.get(k), first)) ? first : null;
+    }
+
+    /** 부담당자·확인자만 바꾼다 (null 은 비움). 담당자(정)·상태·결과·날짜·비고는 그대로. */
+    public void assign(Long ownerSubId, Long reviewerId) {
         this.ownerSubId = ownerSubId;
         this.reviewerId = reviewerId;
     }
 
-    /** 전체 교체 (null 은 비움). status/result 는 호출 측에서 검증한 값. */
-    public void replace(Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result,
+    /** 담당자(정)를 뺀 전체 교체 (null 은 비움). status/result 는 호출 측에서 검증한 값. */
+    public void replace(Long ownerSubId, Long reviewerId, String status, String result,
                         String note, LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt) {
-        this.ownerMainId = ownerMainId;
         this.ownerSubId = ownerSubId;
         this.reviewerId = reviewerId;
         this.status = status;

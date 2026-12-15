@@ -10,12 +10,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 @Service
 @Transactional(readOnly = true)
@@ -275,7 +278,7 @@ public class TestingService {
     }
 
     @Transactional
-    public TestingDto.RunDetailResponse createRun(Long updateId, TestingDto.RunCreateRequest req) {
+    public TestingDto.RunDetailResponse createRun(Long updateId, TestingDto.RunCreateRequest req, Long memberId) {
         Long projectId = projectIdOf(updateId);
         List<RunItem> wanted = runItems(req);
         List<TestCase> cases = caseRepository.findByIdIn(wanted.stream().map(RunItem::caseId).distinct().toList());
@@ -287,19 +290,36 @@ public class TestingService {
         Map<Long, TestCase> byId = new HashMap<>();
         cases.forEach(c -> byId.put(c.getId(), c));
 
+        // 시나리오(원본 스위트)마다 실행할 OS
+        Map<Long, List<String>> platformsBySuite = new HashMap<>();
+        for (RunItem item : wanted) {
+            TestCase src = byId.get(item.caseId());
+            if (src == null || src.getSuiteId() == null) continue;
+            List<String> keys = platformsBySuite.computeIfAbsent(src.getSuiteId(), k -> new ArrayList<>());
+            item.platforms().forEach(p -> keys.add(RunPlatforms.key(p)));
+        }
+        platformsBySuite.replaceAll((id, keys) -> RunPlatforms.sorted(keys));
+        Map<Long, Map<String, Long>> pickedOwners = pickedOwners(req.owners(), platformsBySuite);
+        Map<Long, List<String>> sourcePlatforms = RunPlatforms.bySuite(runCaseRepository,
+            ownersBySuite.values().stream().map(TestRunSuite::getId).toList());
+        List<TestSuite> orderedSuites = orderedSuites(platformsBySuite.keySet(), req.suiteOrder());
+
         TestRun run = runRepository.save(new TestRun(updateId, req.name().trim()));
 
-        // 회차별 시나리오 수행 정보: 고른 케이스가 속한 스위트마다 하나 (스위트 정렬 순서).
-        List<Long> suiteIds = cases.stream().map(TestCase::getSuiteId).filter(Objects::nonNull).distinct().toList();
+        // 회차별 시나리오 수행 정보: 고른 케이스가 속한 스위트마다 하나.
         Map<Long, Long> runSuiteIdBySuite = new HashMap<>();
+        List<TestAssignmentService.Change> picked = new ArrayList<>();
         int suiteOrder = 0;
-        for (TestSuite s : suiteRepository.findAllById(suiteIds).stream()
-                .sorted((a, b) -> a.getSortOrder() != b.getSortOrder()
-                    ? Integer.compare(a.getSortOrder(), b.getSortOrder()) : Long.compare(a.getId(), b.getId()))
-                .toList()) {
+        for (TestSuite s : orderedSuites) {
             TestRunSuite runSuite = new TestRunSuite(run.getId(), s, suiteOrder++);
-            TestRunSuite owners = ownersBySuite.get(s.getId());
-            if (owners != null) runSuite.assign(owners.getOwnerMainId(), owners.getOwnerSubId(), owners.getReviewerId());
+            TestRunSuite source = ownersBySuite.get(s.getId());
+            if (source != null) {
+                inheritOwners(runSuite, platformsBySuite.get(s.getId()), source,
+                    sourcePlatforms.getOrDefault(source.getId(), List.of()));
+            }
+            // 이어받은 담당자는 알리지 않고, 이번에 새로 고른 담당자에게만 알린다
+            picked.add(new TestAssignmentService.Change(runSuite, TestAssignmentService.Assignees.of(runSuite)));
+            pickedOwners.getOrDefault(s.getId(), Map.of()).forEach(runSuite::assignOwner);
             runSuiteIdBySuite.put(s.getId(), runSuiteRepository.save(runSuite).getId());
         }
         int order = 0;
@@ -313,7 +333,49 @@ public class TestingService {
             }
         }
         runCaseRepository.saveAll(items);
+        assignments.publishNewlyAssigned(run, picked, memberId);
         return getRunDetail(run.getId());
+    }
+
+    /** 요청의 시나리오 × OS 담당자(정). 원본 스위트 id → (OS 키 → 멤버 id, 미지정은 null 값). */
+    private Map<Long, Map<String, Long>> pickedOwners(List<TestingDto.RunOwnerRequest> requested,
+                                                      Map<Long, List<String>> platformsBySuite) {
+        Map<Long, Map<String, Long>> out = new HashMap<>();
+        if (requested == null) return out;
+        for (TestingDto.RunOwnerRequest o : requested) {
+            String key = TestAssignmentService.ownerKey(o.platform());
+            if (!platformsBySuite.getOrDefault(o.suiteId(), List.of()).contains(key)) {
+                throw ApiException.badRequest("담당자를 지정한 시나리오나 OS가 이 런에 없습니다.");
+            }
+            if (o.memberId() != 0 && !memberRepository.existsById(o.memberId())) {
+                throw ApiException.badRequest("존재하지 않는 멤버입니다: " + o.memberId());
+            }
+            out.computeIfAbsent(o.suiteId(), k -> new HashMap<>()).put(key, o.memberId() == 0 ? null : o.memberId());
+        }
+        return out;
+    }
+
+    /** 런의 시나리오 순서: 요청한 순서, 나머지는 프로젝트 순서로 뒤에. */
+    private List<TestSuite> orderedSuites(Set<Long> suiteIds, List<Long> requested) {
+        List<Long> first = requested == null ? List.of() : requested;
+        if (new HashSet<>(first).size() != first.size() || !suiteIds.containsAll(first)) {
+            throw ApiException.badRequest("시나리오 순서에 이 런에 없거나 중복된 시나리오가 있습니다.");
+        }
+        return suiteRepository.findAllById(suiteIds).stream()
+            .sorted(Comparator.comparingInt((TestSuite s) -> first.contains(s.getId()) ? first.indexOf(s.getId()) : first.size())
+                .thenComparingInt(TestSuite::getSortOrder).thenComparing(TestSuite::getId))
+            .toList();
+    }
+
+    /**
+     * 이전 런의 담당자·확인자를 이어받는다. 이전 런에 없던 OS는 그때 담당자(정)가 모든 OS에서 같은 사람이었을 때만 그 사람으로.
+     */
+    private static void inheritOwners(TestRunSuite target, List<String> platforms, TestRunSuite source, List<String> sourcePlatforms) {
+        Long common = source.commonOwner(sourcePlatforms);
+        for (String key : platforms) {
+            target.assignOwner(key, sourcePlatforms.contains(key) ? source.getOwners().get(key) : common);
+        }
+        target.assign(source.getOwnerSubId(), source.getReviewerId());
     }
 
     /** 실행할 케이스와 정규화한 플랫폼 ([null] = 공통 1회) */
@@ -354,18 +416,20 @@ public class TestingService {
     public TestingDto.RunDetailResponse getRunDetail(Long runId) {
         TestRun run = findRun(runId);
         List<TestRunCase> items = runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
-        TestingDto.RunStats stats = statsOf(items);
         List<TestingDto.RunCaseResponse> cases = items.stream().map(this::toRunCaseResponse).toList();
-        List<TestingDto.RunSuiteResponse> suites = runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)
-            .stream().map(TestingDto.RunSuiteResponse::from).toList();
-        return new TestingDto.RunDetailResponse(toRunResponse(run, stats), suites, cases);
+        Map<Long, List<String>> platforms = platformsOf(items);
+        List<TestRunSuite> suites = runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
+        return new TestingDto.RunDetailResponse(toRunResponse(run, countsOf(items), suites, platforms),
+            suites.stream().map(s -> TestingDto.RunSuiteResponse.from(s, platforms.getOrDefault(s.getId(), List.of()))).toList(),
+            cases);
     }
 
     @Transactional
     public TestingDto.RunResponse updateRun(Long runId, TestingDto.RunUpdateRequest req) {
         TestRun run = findRun(runId);
         run.setClosed(req.closed());
-        return toRunResponse(run, statsOf(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)));
+        List<TestRunCase> items = runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
+        return toRunResponse(run, countsOf(items), runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId), platformsOf(items));
     }
 
     /**
@@ -398,8 +462,9 @@ public class TestingService {
     }
 
     public TestingDto.RunSuiteResponse getRunSuite(Long id) {
-        return TestingDto.RunSuiteResponse.from(runSuiteRepository.findById(id)
-            .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다.")));
+        TestRunSuite s = runSuiteRepository.findById(id)
+            .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다."));
+        return TestingDto.RunSuiteResponse.from(s, platformsOf(s));
     }
 
     @Transactional
@@ -414,11 +479,22 @@ public class TestingService {
                 throw ApiException.badRequest("존재하지 않는 멤버입니다: " + assignee);
             }
         }
+        List<String> platforms = platformsOf(s);
+        Map<String, Long> owners = new HashMap<>();
+        for (TestingDto.SuiteOwner o : req.owners() == null ? List.<TestingDto.SuiteOwner>of() : req.owners()) {
+            String key = TestAssignmentService.ownerKey(o.platform());
+            if (!platforms.contains(key)) throw ApiException.badRequest("이 시나리오에 없는 OS입니다: " + RunPlatforms.label(key));
+            if (o.memberId() == null || o.memberId() == 0) continue;
+            if (!memberRepository.existsById(o.memberId())) throw ApiException.badRequest("존재하지 않는 멤버입니다: " + o.memberId());
+            owners.put(key, o.memberId());
+        }
         TestAssignmentService.Assignees before = TestAssignmentService.Assignees.of(s);
-        s.replace(req.ownerMainId(), req.ownerSubId(), req.reviewerId(), req.status(), req.result(), req.note(),
+        if (req.owners() != null) platforms.forEach(key -> s.assignOwner(key, owners.get(key)));
+        else if (req.ownerMainId() != null) platforms.forEach(key -> s.assignOwner(key, req.ownerMainId()));
+        s.replace(req.ownerSubId(), req.reviewerId(), req.status(), req.result(), req.note(),
             req.startedAt(), req.completedAt(), req.reviewedAt());
         assignments.publishNewlyAssigned(run, List.of(new TestAssignmentService.Change(s, before)), memberId);
-        return TestingDto.RunSuiteResponse.from(s);
+        return TestingDto.RunSuiteResponse.from(s, platforms);
     }
 
     /* ─────────────── 내부 헬퍼 ─────────────── */
@@ -525,44 +601,83 @@ public class TestingService {
     private List<TestingDto.RunResponse> withStats(List<TestRun> runs) {
         if (runs.isEmpty()) return List.of();
         List<Long> ids = runs.stream().map(TestRun::getId).toList();
-        Map<Long, Map<String, Long>> counts = new HashMap<>();
+        Map<Long, ResultCounts> counts = new HashMap<>();
         for (Object[] row : runCaseRepository.countResultsByRunIds(ids)) {
-            counts.computeIfAbsent((Long) row[0], k -> new HashMap<>()).put((String) row[1], (Long) row[2]);
+            counts.computeIfAbsent((Long) row[0], k -> new ResultCounts()).add((String) row[1], (String) row[2], (Long) row[3]);
         }
-        Map<Long, List<Long>> owners = mainOwners(ids);
-        return runs.stream().map(r -> toRunResponse(r, statsOf(counts.getOrDefault(r.getId(), Map.of())),
-            owners.getOrDefault(r.getId(), List.of()))).toList();
+        Map<Long, List<TestRunSuite>> suites = new HashMap<>();
+        for (TestRunSuite s : runSuiteRepository.findByRunIdInOrderBySortOrderAscIdAsc(ids)) {
+            suites.computeIfAbsent(s.getRunId(), k -> new ArrayList<>()).add(s);
+        }
+        Map<Long, List<String>> platforms = RunPlatforms.bySuite(runCaseRepository,
+            suites.values().stream().flatMap(List::stream).map(TestRunSuite::getId).toList());
+        return runs.stream().map(r -> toRunResponse(r, counts.getOrDefault(r.getId(), new ResultCounts()),
+            suites.getOrDefault(r.getId(), List.of()), platforms)).toList();
     }
 
-    private TestingDto.RunStats statsOf(List<TestRunCase> items) {
-        Map<String, Long> counts = new LinkedHashMap<>();
-        for (TestRunCase c : items) counts.merge(c.getResult(), 1L, Long::sum);
-        return statsOf(counts);
+    /** 런 하나의 OS × 결과별 항목 수 */
+    private static final class ResultCounts {
+        private final Map<String, Map<String, Long>> byPlatform = new TreeMap<>(RunPlatforms::compare);
+
+        void add(String platform, String result, long n) {
+            byPlatform.computeIfAbsent(RunPlatforms.key(platform), k -> new HashMap<>()).merge(result, n, Long::sum);
+        }
+
+        TestingDto.RunStats total() {
+            Map<String, Long> sum = new HashMap<>();
+            byPlatform.values().forEach(m -> m.forEach((result, n) -> sum.merge(result, n, Long::sum)));
+            return statsOf(sum);
+        }
+
+        /** OS 구분이 없는 런(공통뿐)은 비운다 */
+        List<TestingDto.PlatformStats> perPlatform() {
+            if (byPlatform.keySet().stream().allMatch(RunPlatforms.COMMON::equals)) return List.of();
+            return byPlatform.entrySet().stream()
+                .map(e -> new TestingDto.PlatformStats(RunPlatforms.platform(e.getKey()), statsOf(e.getValue()))).toList();
+        }
     }
 
-    private TestingDto.RunStats statsOf(Map<String, Long> c) {
+    private static ResultCounts countsOf(List<TestRunCase> items) {
+        ResultCounts out = new ResultCounts();
+        for (TestRunCase c : items) out.add(c.getPlatform(), c.getResult(), 1);
+        return out;
+    }
+
+    private static TestingDto.RunStats statsOf(Map<String, Long> c) {
         long total = c.values().stream().mapToLong(Long::longValue).sum();
         return new TestingDto.RunStats(total, c.getOrDefault("PASS", 0L), c.getOrDefault("FAIL", 0L),
             c.getOrDefault("BLOCKED", 0L), c.getOrDefault("SKIP", 0L), c.getOrDefault("NT", 0L),
             c.getOrDefault("NA", 0L), c.getOrDefault("PENDING", 0L));
     }
 
-    /** 런 id → 시나리오마다 담당자(정) id. 미지정은 null 로 남긴다. */
-    private Map<Long, List<Long>> mainOwners(List<Long> runIds) {
-        Map<Long, List<Long>> out = new HashMap<>();
-        for (Object[] row : runSuiteRepository.findMainOwnersByRunIds(runIds)) {
-            out.computeIfAbsent((Long) row[0], k -> new ArrayList<>()).add((Long) row[1]);
+    /** 런 시나리오 id → 실행 항목이 있는 OS 키 */
+    private static Map<Long, List<String>> platformsOf(List<TestRunCase> items) {
+        Map<Long, List<String>> out = new HashMap<>();
+        for (TestRunCase c : items) {
+            if (c.getRunSuiteId() != null) {
+                out.computeIfAbsent(c.getRunSuiteId(), k -> new ArrayList<>()).add(RunPlatforms.key(c.getPlatform()));
+            }
         }
+        out.replaceAll((id, keys) -> RunPlatforms.sorted(keys));
         return out;
     }
 
-    private TestingDto.RunResponse toRunResponse(TestRun r, TestingDto.RunStats stats) {
-        return toRunResponse(r, stats, mainOwners(List.of(r.getId())).getOrDefault(r.getId(), List.of()));
+    private List<String> platformsOf(TestRunSuite s) {
+        return RunPlatforms.bySuite(runCaseRepository, List.of(s.getId())).getOrDefault(s.getId(), List.of());
     }
 
-    private TestingDto.RunResponse toRunResponse(TestRun r, TestingDto.RunStats stats, List<Long> owners) {
-        return new TestingDto.RunResponse(r.getId(), r.getUpdateId(), r.getName(), r.getClosedAt(), r.getCreatedAt(), stats,
-            owners.stream().filter(Objects::nonNull).distinct().toList(), owners.stream().filter(Objects::isNull).count());
+    private TestingDto.RunResponse toRunResponse(TestRun r, ResultCounts counts, List<TestRunSuite> suites,
+                                                 Map<Long, List<String>> platforms) {
+        List<Long> owners = new ArrayList<>();
+        long unassigned = 0;
+        for (TestRunSuite s : suites) {
+            List<Long> own = new ArrayList<>();
+            for (String key : platforms.getOrDefault(s.getId(), List.of())) own.add(s.getOwners().get(key));
+            if (own.contains(null)) unassigned++;
+            own.stream().filter(id -> id != null && !owners.contains(id)).forEach(owners::add);
+        }
+        return new TestingDto.RunResponse(r.getId(), r.getUpdateId(), r.getName(), r.getClosedAt(), r.getCreatedAt(),
+            counts.total(), owners, unassigned, counts.perPlatform());
     }
 
     private TestingDto.RunCaseResponse toRunCaseResponse(TestRunCase c) {

@@ -1,4 +1,6 @@
-import type { TestCase, TestPlatform, TestRunCase, TestRunCaseResult, TestRunItemRequest, TestRunStats, TestSuite } from '~/types/api'
+import type { TestCase, TestPlatform, TestRunCase, TestRunCaseResult, TestRunItemRequest, TestRunStats, TestRunSuite, TestSuite } from '~/types/api'
+import { PLATFORM_KEYS, suiteOwner } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 
 /**
  * 새 테스트 런 구성 — 어떤 케이스를 어떤 OS로 돌릴지.
@@ -61,6 +63,58 @@ export function itemCount(caseIds: number[], plan: PlatformPlan): number {
 
 export function toItems(caseIds: number[], plan: PlatformPlan): TestRunItemRequest[] {
   return caseIds.map((caseId) => ({ caseId, platforms: plan.get(caseId) ?? [] }))
+}
+
+/* ─── OS별 담당자(정) ─── */
+
+/** 시나리오 id → OS → 담당자. 0·없음은 미지정. OS를 꺼도 값을 들고 있어 다시 켜면 돌아온다. */
+export type OwnerPlan = Map<number, Partial<Record<PlatformKey, number>>>
+
+/** 고른 케이스들이 실제로 실행될 OS. OS를 고르지 않은 케이스가 있으면 공통도 들어간다 */
+export function activePlatforms(caseIds: number[], plan: PlatformPlan): PlatformKey[] {
+  const set = new Set<PlatformKey>()
+  for (const id of caseIds) {
+    const ps = plan.get(id) ?? []
+    if (ps.length === 0) set.add('COMMON')
+    for (const p of ps) set.add(p)
+  }
+  return PLATFORM_KEYS.filter((k) => set.has(k))
+}
+
+export function setOwner(owners: OwnerPlan, suiteIds: number[], key: PlatformKey, memberId: number): OwnerPlan {
+  const next = new Map(owners)
+  for (const id of suiteIds) next.set(id, { ...next.get(id), [key]: memberId })
+  return next
+}
+
+/** 이전 런의 담당자. 그 런에 없던 OS는 담당자가 모든 OS에서 같은 사람일 때만 그 사람으로 채운다 (서버와 같은 규칙) */
+export function ownersFromRun(runSuites: TestRunSuite[]): OwnerPlan {
+  const owners: OwnerPlan = new Map()
+  for (const s of runSuites) {
+    if (s.suiteId == null || s.owners.length === 0) continue
+    const keys = new Set(s.owners.map((o) => o.platform ?? 'COMMON'))
+    const ids = new Set(s.owners.map((o) => o.memberId ?? 0))
+    const shared = ids.size === 1 ? [...ids][0]! : 0
+    owners.set(s.suiteId, Object.fromEntries(PLATFORM_KEYS.map((k) => [k, keys.has(k) ? suiteOwner(s, k) ?? 0 : shared])))
+  }
+  return owners
+}
+
+/* ─── 시나리오 순서 (흐름) ─── */
+
+/** 이전 런의 순서를 앞에 두고, 그 런에 없던 시나리오는 프로젝트 순서로 뒤에 붙인다 */
+export function suiteOrder(suites: TestSuite[], runSuites: TestRunSuite[] = []): number[] {
+  const base = [...suites].sort((a, b) => a.sortOrder - b.sortOrder).map((s) => s.id)
+  const prev = [...runSuites].sort((a, b) => a.sortOrder - b.sortOrder).map((s) => s.suiteId)
+    .filter((id): id is number => id != null && base.includes(id))
+  return [...new Set([...prev, ...base])]
+}
+
+/** 보이는 시나리오끼리만 순서를 바꾼다 — 케이스를 빼서 가려진 시나리오는 있던 자리를 지킨다 */
+export function reorderVisible(order: number[], visible: number[]): number[] {
+  const set = new Set(visible)
+  let i = 0
+  return order.map((id) => (set.has(id) ? visible[i++]! : id))
 }
 
 /* ─── 이전 런에서 불러오기 ─── */

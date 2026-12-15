@@ -1,21 +1,34 @@
 <script setup lang="ts">
 import { Info, Lock } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import { PLATFORM_KEYS, platformKey, platformOf, suiteOwner } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 import type { Member, TestAssigneesRequest, TestRunCase, TestRunSuite } from '~/types/api'
 
-/** 런 상세 「담당자」 탭 — 시나리오별 담당자(정·부)·확인자를 한눈에 보고, 칸마다 또는 한 번에 지정한다. */
+/** 런 상세 「담당자」 탭 — 시나리오별 담당자(정은 OS마다, 부)·확인자를 한눈에 보고, 칸마다 또는 한 번에 지정한다. */
 const props = defineProps<{ runId: number; suites: TestRunSuite[]; cases: TestRunCase[]; members: Member[]; readonly: boolean }>()
 const emit = defineEmits<{ saved: [suites: TestRunSuite[]]; selectSuite: [id: number] }>()
 
 const testing = useTesting()
 const { t } = useI18n()
 
-const ROLES = ['ownerMainId', 'ownerSubId', 'reviewerId'] as const
+const platformLabel = usePlatformLabel()
+
+const ROLES = ['ownerSubId', 'reviewerId'] as const
 type Role = (typeof ROLES)[number]
 /** 일괄 지정의 "그대로" — 요청에 넣지 않는다 */
 const KEEP = -1
 /** API 에서 0 = 지정 해제 */
 const NONE = 0
+
+/** 이 런에 있는 OS — 담당자(정) 칸을 하나씩 둔다 */
+const keysOf = (s: TestRunSuite) => s.owners.map((o) => platformKey(o.platform))
+const ownerKeys = computed(() => {
+  const set = new Set(props.suites.flatMap(keysOf))
+  return PLATFORM_KEYS.filter((k) => set.has(k))
+})
+const ownerLabel = (k: PlatformKey) =>
+  (ownerKeys.value.length === 1 && k === 'COMMON' ? t('testrun.suite.ownerMainId') : `${t('testrun.suite.ownerMainId')} · ${platformLabel(k)}`)
 
 const memberOptions = computed(() => [
   { value: NONE, label: t('testrun.owner.none') },
@@ -47,6 +60,11 @@ async function assign(body: TestAssigneesRequest) {
 function setOne(suite: TestRunSuite, role: Role, value: number) {
   if ((suite[role] ?? NONE) !== value) void assign({ runSuiteIds: [suite.id], [role]: value })
 }
+function setOwner(suite: TestRunSuite, k: PlatformKey, value: number) {
+  if ((suiteOwner(suite, k) ?? NONE) !== value) {
+    void assign({ runSuiteIds: [suite.id], owners: [{ platform: platformOf(k), memberId: value }] })
+  }
+}
 
 /* ─── 일괄 지정 ─── */
 const checked = ref<number[]>([])
@@ -54,15 +72,25 @@ const allChecked = computed(() => props.suites.length > 0 && checked.value.lengt
 function toggleAll() {
   checked.value = allChecked.value ? [] : props.suites.map((s) => s.id)
 }
-const bulk = reactive<Record<Role, number>>({ ownerMainId: KEEP, ownerSubId: KEEP, reviewerId: KEEP })
-const canApply = computed(() => checked.value.length > 0 && ROLES.some((r) => bulk[r] !== KEEP))
+const bulk = reactive<Record<Role, number>>({ ownerSubId: KEEP, reviewerId: KEEP })
+const bulkOwners = reactive<Record<PlatformKey, number>>({ PC: KEEP, ANDROID: KEEP, IOS: KEEP, COMMON: KEEP })
+/** 선택한 시나리오에 있는 OS만 고를 수 있다 */
+const bulkKeys = computed(() => {
+  const set = new Set(props.suites.filter((s) => checked.value.includes(s.id)).flatMap(keysOf))
+  return ownerKeys.value.filter((k) => set.has(k))
+})
+const bulkOwnerValues = computed(() => bulkKeys.value.filter((k) => bulkOwners[k] !== KEEP)
+  .map((k) => ({ platform: platformOf(k), memberId: bulkOwners[k] })))
+const canApply = computed(() => checked.value.length > 0 && (bulkOwnerValues.value.length > 0 || ROLES.some((r) => bulk[r] !== KEEP)))
 async function applyBulk() {
   if (!canApply.value || saving.value) return
   const body: TestAssigneesRequest = { runSuiteIds: checked.value }
   for (const r of ROLES) if (bulk[r] !== KEEP) body[r] = bulk[r]
+  if (bulkOwnerValues.value.length > 0) body.owners = bulkOwnerValues.value
   if (!(await assign(body))) return
   checked.value = []
   for (const r of ROLES) bulk[r] = KEEP
+  for (const k of PLATFORM_KEYS) bulkOwners[k] = KEEP
 }
 
 const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900'
@@ -86,6 +114,10 @@ const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus
           <span v-if="checked.length === 0" class="text-slate-500 dark:text-slate-400">{{ $t('testrun.assignees.bulkHint') }}</span>
           <template v-else>
             <span class="font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.assignees.selected', { n: checked.length }) }}</span>
+            <label v-for="k in bulkKeys" :key="k" class="flex items-center gap-2">
+              <span class="whitespace-nowrap text-slate-500 dark:text-slate-400">{{ ownerLabel(k) }}</span>
+              <AppSelect v-model="bulkOwners[k]" class="w-36" :options="bulkOptions" searchable />
+            </label>
             <label v-for="r in ROLES" :key="r" class="flex items-center gap-2">
               <span class="whitespace-nowrap text-slate-500 dark:text-slate-400">{{ $t(`testrun.suite.${r}`) }}</span>
               <AppSelect v-model="bulk[r]" class="w-36" :options="bulkOptions" searchable />
@@ -107,6 +139,7 @@ const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus
                 </th>
                 <th class="whitespace-nowrap px-4 py-2.5 font-medium">{{ $t('testrun.report.colScenario') }}</th>
                 <th class="whitespace-nowrap px-3 py-2.5 text-right font-medium">{{ $t('testrun.assignees.items') }}</th>
+                <th v-for="k in ownerKeys" :key="k" class="whitespace-nowrap px-3 py-2.5 font-medium">{{ ownerLabel(k) }}</th>
                 <th v-for="r in ROLES" :key="r" class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t(`testrun.suite.${r}`) }}</th>
                 <th class="whitespace-nowrap px-4 py-2.5 text-right font-medium">{{ $t('testrun.assignees.progress') }}</th>
               </tr>
@@ -123,8 +156,22 @@ const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus
                   </button>
                 </td>
                 <td class="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{{ total }}</td>
+                <td v-for="k in ownerKeys" :key="k" class="w-44 min-w-36 px-3 py-2">
+                  <AppSelect
+                    v-if="keysOf(suite).includes(k)"
+                    :label="`${suite.name} ${ownerLabel(k)}`"
+                    :model-value="suiteOwner(suite, k) ?? NONE"
+                    :options="memberOptions"
+                    :placeholder="$t('common.state.unknown')"
+                    :disabled="readonly || saving"
+                    searchable
+                    @update:model-value="setOwner(suite, k, $event)"
+                  />
+                  <span v-else class="px-2.5 text-slate-400 dark:text-slate-500">—</span>
+                </td>
                 <td v-for="r in ROLES" :key="r" class="w-44 min-w-36 px-3 py-2">
                   <AppSelect
+                    :label="`${suite.name} ${$t(`testrun.suite.${r}`)}`"
                     :model-value="suite[r] ?? NONE"
                     :options="memberOptions"
                     :placeholder="$t('common.state.unknown')"

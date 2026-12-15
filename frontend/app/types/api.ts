@@ -588,6 +588,12 @@ export interface TestRunStats {
   pending: number
 }
 
+/** OS 하나의 집계. platform 이 없으면 OS 구분 없는 공통 항목 */
+export interface TestPlatformStats {
+  platform?: TestPlatform | null
+  stats: TestRunStats
+}
+
 export interface TestRun {
   id: number
   updateId: number
@@ -595,9 +601,11 @@ export interface TestRun {
   closedAt: string | null
   createdAt: string
   stats: TestRunStats
+  /** OS별 집계(실행 항목 수). OS 구분이 없는 런은 빈 배열 */
+  platformStats: TestPlatformStats[]
   /** 시나리오 담당자(정) — 시나리오 순서, 중복 없음 */
   ownerMainIds: number[]
-  /** 담당자(정)가 없는 시나리오 수 */
+  /** 담당자(정)가 빠진 OS가 하나라도 있는 시나리오 수 */
   unassignedSuites: number
 }
 
@@ -613,6 +621,10 @@ export interface TestRunCreateRequest {
   items: TestRunItemRequest[]
   /** 이 런에서 같은 시나리오의 담당자·확인자를 이어받는다 */
   ownersFromRunId?: number
+  /** 시나리오 × OS 담당자(정). ownersFromRunId 보다 우선하고 memberId 0 은 미지정 */
+  owners?: { suiteId: number; platform: TestPlatform | null; memberId: number }[]
+  /** 이 런의 시나리오 순서 */
+  suiteOrder?: number[]
 }
 
 /** GET /api/me/test-todos — 로그인한 사람이 지금 할 테스트 (런 시나리오 하나) */
@@ -638,9 +650,18 @@ export interface TestTodo {
 /** PATCH /api/test-runs/{id}/assignees — 보내지 않은 역할은 유지, 0 은 해제 */
 export interface TestAssigneesRequest {
   runSuiteIds: number[]
+  /** 모든 OS의 담당자(정) */
   ownerMainId?: number
   ownerSubId?: number
   reviewerId?: number
+  /** OS별 담당자(정). 시나리오에 없는 OS는 건너뛴다 */
+  owners?: TestSuiteOwner[]
+}
+
+/** 시나리오의 OS별 담당자(정). platform 이 없으면 공통, memberId 가 없으면 미지정 */
+export interface TestSuiteOwner {
+  platform?: TestPlatform | null
+  memberId?: number | null
 }
 
 export interface TestRunCase extends TestCaseDetailFields {
@@ -715,7 +736,10 @@ export interface TestRunSuite {
   priority: TestCasePriority | null
   precondition: string | null
   expectedResult: string | null
+  /** 모든 OS의 담당자(정)가 같은 사람일 때만 값이 있다 */
   ownerMainId: number | null
+  /** 실행 항목이 있는 OS마다 하나 (PC · Android · iOS · 공통 순) */
+  owners: TestSuiteOwner[]
   ownerSubId: number | null
   reviewerId: number | null
   status: TestRunSuiteStatus

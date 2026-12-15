@@ -14,7 +14,9 @@
       "newRun": "새 테스트 런",
       "closedBadge": "종료",
       "empty": "아직 테스트 런이 없습니다.",
-      "progressTitle": "실행 {executed}/{total}"
+      "progressTitle": "실행 {executed}/{total}",
+      "platformProgress": "{platform} {executed}/{total}",
+      "platformFail": "실패 {n}"
     },
     "modal": {
       "title": "새 테스트 런",
@@ -30,8 +32,8 @@
       "create": "생성",
       "creating": "생성 중...",
       "createFailed": "테스트 런 생성에 실패했습니다.",
-      "platformLabel": "OS 일괄 적용",
-      "platformHint": "OS를 고르지 않은 케이스는 구분 없이 1회 실행됩니다.",
+      "platformLabel": "OS·담당자 일괄 적용",
+      "platformHint": "OS를 고르지 않은 케이스는 구분 없이 1회 실행됩니다. 담당자는 OS마다 다르게 지정할 수 있습니다.",
       "itemCount": "실행 항목 {n}개",
       "searchPlaceholder": "제목, TC ID, 스위트 이름 검색",
       "noSearchMatch": "검색 결과가 없습니다.",
@@ -49,7 +51,7 @@
         "failed": "실패·차단만",
         "notPassed": "통과하지 못한 항목 전부"
       },
-      "sourceOwners": "담당자와 확인자를 이어받고, 결과는 비웁니다. 케이스는 지금 내용으로 넣습니다.",
+      "sourceOwners": "담당자, 확인자, 시나리오 순서를 이어받고 결과는 비웁니다. 케이스는 지금 내용으로 넣습니다.",
       "sourceDeleted": "삭제된 케이스 {n}개를 제외했습니다.",
       "sourceNa": "NA 항목 {n}개를 제외했습니다. 필요하면 시나리오에서 OS를 켜 주세요.",
       "sourceEmpty": "이 범위에 해당하는 항목이 없습니다. 다른 범위를 고르거나 케이스를 직접 선택해 주세요.",
@@ -57,8 +59,11 @@
       "retestSuffix": " (재테스트)",
       "discardConfirm": "작성 중인 런 구성이 사라집니다. 닫을까요?",
       "discard": "닫기",
-      "replaceConfirm": "직접 고친 케이스와 OS 선택이 새 구성으로 바뀝니다. 계속할까요?",
-      "replace": "바꾸기"
+      "replaceConfirm": "직접 고친 케이스, OS, 담당자, 순서가 새 구성으로 바뀝니다. 계속할까요?",
+      "replace": "바꾸기",
+      "ownerFor": "{name} · {platform} 담당자",
+      "ownerForAll": "모든 시나리오의 {platform} 담당자",
+      "ownersMixed": "여러 명"
     },
     "detail": {
       "back": "프로젝트로",
@@ -87,7 +92,8 @@
       "createQa": "QA 항목 생성",
       "tester": "테스터",
       "qaHistory": "연결 QA 변경 내역",
-      "qaHistoryEmpty": "QA가 만들어진 뒤로 바뀐 내용이 없습니다."
+      "qaHistoryEmpty": "QA가 만들어진 뒤로 바뀐 내용이 없습니다.",
+      "caseOs": "{title} · {platform} · {result}"
     },
     "qa": {
       "noteLabel": "메모"
@@ -160,7 +166,17 @@
         "cases": "케이스 수행",
         "report": "리포트",
         "assignees": "담당자"
-      }
+      },
+      "byPlatform": "OS별 요약",
+      "byPlatformHint": "OS 줄은 그 OS의 실행 항목 수, TC 합산은 OS 결과를 합친 TC 수입니다. 진행률은 (전체 − 미수행) ÷ 전체입니다.",
+      "colPlatform": "OS",
+      "total": "전체",
+      "other": "기타",
+      "pending": "미수행",
+      "progress": "진행률",
+      "byScenarioHint": "시나리오 줄은 TC 합산, 아래 줄은 OS별 실행 항목 수입니다.",
+      "expandPlatforms": "OS별로 펼치기",
+      "collapsePlatforms": "OS별 접기"
     },
     "duplicate": {
       "button": "복제",
@@ -195,6 +211,19 @@
       "closedHint": "종료된 런은 담당자를 바꿀 수 없습니다. 바꾸려면 런을 다시 열어주세요.",
       "unsorted": "미분류 케이스 {n}개는 담당자를 지정할 수 없습니다. 시나리오에 넣은 뒤 런을 만들어 주세요.",
       "empty": "담당자를 지정할 시나리오가 없습니다."
+    },
+    "flow": {
+      "title": "시나리오 흐름",
+      "hint": "카드를 끌어 이전·다음 시나리오를 정하세요. 이 런에만 적용됩니다.",
+      "reset": "기본 순서로",
+      "card": "{n}번째 시나리오 {name}",
+      "cases": "케이스 {n}개",
+      "before": "앞으로",
+      "after": "뒤로",
+      "moveBefore": "{name} 앞으로",
+      "moveAfter": "{name} 뒤로",
+      "prevScenario": "이전 시나리오",
+      "nextScenario": "다음 시나리오"
     }
   }
 }

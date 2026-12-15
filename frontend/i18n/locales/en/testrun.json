@@ -14,7 +14,9 @@
       "newRun": "New Test Run",
       "closedBadge": "Closed",
       "empty": "No test runs yet.",
-      "progressTitle": "Executed {executed}/{total}"
+      "progressTitle": "Executed {executed}/{total}",
+      "platformProgress": "{platform} {executed}/{total}",
+      "platformFail": "Failed {n}"
     },
     "modal": {
       "title": "New Test Run",
@@ -30,8 +32,8 @@
       "create": "Create",
       "creating": "Creating...",
       "createFailed": "Failed to create the test run.",
-      "platformLabel": "Apply OS to all",
-      "platformHint": "Cases with no OS selected run once without a platform.",
+      "platformLabel": "Apply OS and owner to all",
+      "platformHint": "Cases with no OS selected run once without a platform. Each OS can have its own owner.",
       "itemCount": "1 run item | {n} run items",
       "searchPlaceholder": "Search title, TC ID, or suite name",
       "noSearchMatch": "No test cases match your search.",
@@ -49,7 +51,7 @@
         "failed": "Failed or blocked",
         "notPassed": "Everything not passed"
       },
-      "sourceOwners": "Owners and reviewers carry over and results start empty. Cases use their current content.",
+      "sourceOwners": "Owners, reviewers and scenario order carry over and results start empty. Cases use their current content.",
       "sourceDeleted": "Excluded 1 deleted case. | Excluded {n} deleted cases.",
       "sourceNa": "Excluded 1 NA item. Turn its OS on in the scenario if you need it. | Excluded {n} NA items. Turn their OS on in the scenario if you need them.",
       "sourceEmpty": "Nothing matches this scope. Choose another scope or select cases yourself.",
@@ -57,8 +59,11 @@
       "retestSuffix": " (retest)",
       "discardConfirm": "Your run setup will be lost. Close anyway?",
       "discard": "Close",
-      "replaceConfirm": "The cases and OS you picked will be replaced by the new setup. Continue?",
-      "replace": "Replace"
+      "replaceConfirm": "The cases, OS, owners and order you picked will be replaced by the new setup. Continue?",
+      "replace": "Replace",
+      "ownerFor": "{name} · {platform} owner",
+      "ownerForAll": "{platform} owner for all scenarios",
+      "ownersMixed": "Several"
     },
     "detail": {
       "back": "Back to project",
@@ -87,7 +92,8 @@
       "createQa": "Create QA Item",
       "tester": "Tester",
       "qaHistory": "Linked QA history",
-      "qaHistoryEmpty": "No changes since the QA was created."
+      "qaHistoryEmpty": "No changes since the QA was created.",
+      "caseOs": "{title} · {platform} · {result}"
     },
     "qa": {
       "noteLabel": "Note"
@@ -160,7 +166,17 @@
         "cases": "Cases",
         "report": "Report",
         "assignees": "Assignees"
-      }
+      },
+      "byPlatform": "Summary by OS",
+      "byPlatformHint": "OS rows count that OS's run items. Per TC merges the OS results of each case. Progress is (total − not run) ÷ total.",
+      "colPlatform": "OS",
+      "total": "Total",
+      "other": "Other",
+      "pending": "Not run",
+      "progress": "Progress",
+      "byScenarioHint": "Scenario rows count TCs; the rows below count run items per OS.",
+      "expandPlatforms": "Show OS rows",
+      "collapsePlatforms": "Hide OS rows"
     },
     "duplicate": {
       "button": "Duplicate",
@@ -195,6 +211,19 @@
       "closedHint": "Assignees can't be changed in a closed run. Reopen the run to change them.",
       "unsorted": "Uncategorized cases ({n}) can't have an assignee. Put them in a scenario before creating a run.",
       "empty": "There are no scenarios to assign."
+    },
+    "flow": {
+      "title": "Scenario flow",
+      "hint": "Drag cards to set the previous and next scenario. Applies to this run only.",
+      "reset": "Default order",
+      "card": "Scenario {n}: {name}",
+      "cases": "1 case | {n} cases",
+      "before": "Move earlier",
+      "after": "Move later",
+      "moveBefore": "Move {name} earlier",
+      "moveAfter": "Move {name} later",
+      "prevScenario": "Previous scenario",
+      "nextScenario": "Next scenario"
     }
   }
 }

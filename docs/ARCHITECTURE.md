@@ -191,6 +191,7 @@ QA 저장 트랜잭션 커밋
 | V24 | `mcp_oauth_client` / `mcp_connection` / `mcp_token` — MCP OAuth 클라이언트 · 연결(동의 1회 = 1행) · 토큰(SHA-256 해시만 저장). [MCP_INTEGRATION.md](MCP_INTEGRATION.md) |
 | V30 | 알림 `test_run_id` 컬럼 — 테스트 담당자·확인자 지정 알림이 여는 런 |
 | V31 | `project_update_pin` — 업데이트 상단 고정 (사람마다) |
+| V32 | `test_run_suite_owner` — 런 시나리오 담당자(정)를 OS마다 저장. 기존 `test_run_suite.owner_main_id` 는 옮긴 뒤 쓰지 않음(되돌리기용으로 남김) |
 
 ## 6. 기술 결정 기록
 

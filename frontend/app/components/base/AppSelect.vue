@@ -45,6 +45,8 @@ const props = withDefaults(defineProps<{
   variant?: 'outline' | 'plain'
   /** 트리거 button 에 덧붙일 클래스 (plain 이면 이걸로 전부 꾸민다) */
   triggerClass?: string
+  /** 화면에 라벨이 없을 때 스크린리더에 읽어 줄 이름 */
+  label?: string
 }>(), {
   modelValue: undefined,
   values: undefined,
@@ -58,6 +60,7 @@ const props = withDefaults(defineProps<{
   rounded: 'md',
   variant: 'outline',
   triggerClass: '',
+  label: undefined,
 })
 const emit = defineEmits<{
   'update:modelValue': [value: V]
@@ -308,6 +311,7 @@ const optionCls = computed(() => (props.size === 'md' ? 'px-3 py-2 text-sm' : 'p
       :disabled="disabled"
       :class="triggerClasses"
       aria-haspopup="listbox"
+      :aria-label="label && `${label}: ${displayText}`"
       :aria-expanded="open"
       @click="open ? close() : openDropdown()"
       @keydown="onTriggerKey"

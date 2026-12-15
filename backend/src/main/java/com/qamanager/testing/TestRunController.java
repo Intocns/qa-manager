@@ -40,7 +40,7 @@ public class TestRunController {
     @PostMapping("/api/updates/{updateId}/test-runs")
     public TestingDto.RunDetailResponse create(@PathVariable Long updateId,
                                                @RequestBody @Valid TestingDto.RunCreateRequest req) {
-        return service.createRun(updateId, req);
+        return service.createRun(updateId, req, CurrentUser.getIdOrThrow());
     }
 
     @GetMapping("/api/test-runs/{id}")

@@ -4,6 +4,7 @@
  * ~/types/api 의 DTO 형태(AssigneeSummary 조립 등)로 바꾼다.
  */
 import type { GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestRunSuite, TestSuite, UpdateStatus } from '~/types/api'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 
 export interface DemoMember {
   id: number
@@ -99,9 +100,10 @@ export interface DemoNotification {
 export type DemoTestSuite = TestSuite
 export type DemoTestCase = TestCase
 export type DemoTestFlow = TestFlow
-export type DemoTestRun = Omit<TestRun, 'stats' | 'ownerMainIds' | 'unassignedSuites'>
+export type DemoTestRun = Omit<TestRun, 'stats' | 'platformStats' | 'ownerMainIds' | 'unassignedSuites'>
 export type DemoTestRunCase = TestRunCase
-export type DemoTestRunSuite = TestRunSuite
+/** 담당자(정)는 OS 키별로 저장하고 응답을 만들 때 실행 항목이 있는 OS만 내보낸다 */
+export type DemoTestRunSuite = Omit<TestRunSuite, 'owners' | 'ownerMainId'> & { owners: Partial<Record<PlatformKey, number>> }
 
 export interface DemoState {
   members: DemoMember[]
