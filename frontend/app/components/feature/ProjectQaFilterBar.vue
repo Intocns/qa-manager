@@ -6,7 +6,7 @@ import { isProjectQaFiltering, type ProjectQaFilter } from '~/utils/projectQaFil
 import type { Member, ProjectUpdate, QaPriority, QaStatus } from '~/types/api'
 
 /**
- * 프로젝트 개요의 QA 필터 바. '업데이트별'·'목록' 두 보기가 함께 쓴다.
+ * 프로젝트 개요의 QA 필터 바. '업데이트별'·'목록' 두 보기가 함께 쓴다(업데이트 선택은 '목록'에서만).
  * 상태는 여기서 갖지 않는다 — 상위가 URL 쿼리에서 읽어 내려주고, 바뀐 부분만 patch 로 올린다.
  */
 const props = defineProps<{
@@ -18,6 +18,7 @@ const props = defineProps<{
   resultCount: number
   hideReleased: boolean
   showMineOnly: boolean
+  showUpdate: boolean
 }>()
 const emit = defineEmits<{
   patch: [patch: Partial<ProjectQaFilter>]
@@ -68,7 +69,7 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
 <template>
   <div class="mb-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
+      <div class="relative min-w-52 flex-1 sm:max-w-xs">
         <Search class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
         <input
           v-model="searchText"
@@ -98,19 +99,20 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
 
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <AppSelect
-        class="min-w-[7.5rem]"
+        class="min-w-32"
         :model-value="filter.priority"
         :options="priorityOptions"
         @update:model-value="(v) => emit('patch', { priority: v })"
       />
       <AppSelect
-        class="min-w-[9rem] max-w-[16rem]"
+        v-if="showUpdate"
+        class="min-w-36 max-w-64"
         :model-value="filter.updateId"
         :options="updateOptions"
         searchable
         @update:model-value="(v) => emit('patch', { updateId: v })"
       />
-      <div class="min-w-[9.5rem]">
+      <div class="min-w-40">
         <AppSelect
           :model-value="filter.testerId"
           searchable
@@ -124,7 +126,7 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
           @update:model-value="(v) => emit('patch', { testerId: v })"
         />
       </div>
-      <div class="min-w-[9.5rem]">
+      <div class="min-w-40">
         <AppSelect
           :model-value="filter.assigneeId"
           searchable

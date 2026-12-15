@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Copy, Pencil, Plus, Trash2 } from '@lucide/vue'
-import StatusBadge from '~/components/base/StatusBadge.vue'
+import { Copy, Pencil, Pin, PinOff, Plus, Trash2 } from '@lucide/vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
@@ -12,15 +11,14 @@ import type { ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, UpdateSta
 
 const RichTextView = defineAsyncComponent(() => import('~/components/base/RichTextView.vue'))
 
+/** 프로젝트 개요 오른쪽 — 왼쪽 목록에서 고른 업데이트의 내용·테스트 런·QA */
 const props = defineProps<{
   update: ProjectUpdate
   items: QaItem[]
   runs?: TestRun[]
-  defaultOpen?: boolean
+  pinned: boolean
   /** 필터가 걸렸을 때: 이 업데이트의 전체 QA 수. items(일치 항목)와 다르면 '일치 n / 전체 m' 으로 보인다. */
   totalCount?: number
-  /** true 가 되면 펼친다 (필터 결과가 닫힌 패널 안에 숨지 않게). 이후 사용자가 접는 것은 막지 않는다. */
-  forceOpen?: boolean
 }>()
 const emit = defineEmits<{
   changeStatus: [updateId: number, status: 'IN_PROGRESS' | 'TESTING' | 'RELEASED']
@@ -29,13 +27,21 @@ const emit = defineEmits<{
   edit: [update: ProjectUpdate]
   duplicate: [update: ProjectUpdate]
   remove: [update: ProjectUpdate]
+  togglePin: [updateId: number]
   changeQaStatus: [qaId: number, status: QaStatusUpper]
 }>()
 
 const preview = useHoverPreview<QaItem>()
 
-const open = ref(!!props.defaultOpen || !!props.forceOpen)
-watch(() => props.forceOpen, (v) => { if (v) open.value = true })
+/* 내용이 길면 접어서 테스트 런과 QA 가 바로 보이게 한다 (업데이트를 바꾸면 상위가 key 로 새로 만든다) */
+const descriptionEl = ref<HTMLElement | null>(null)
+const descriptionOpen = ref(false)
+const descriptionOverflows = ref(false)
+useResizeObserver(descriptionEl, () => {
+  const el = descriptionEl.value
+  if (el && !descriptionOpen.value) descriptionOverflows.value = el.scrollHeight - el.clientHeight > 1
+})
+
 const partial = computed(() => props.totalCount != null && props.totalCount !== props.items.length)
 
 /** 헤더에 표시할 상태별 QA 개수 (0건인 상태는 생략). 색상은 StatusBadge 와 동일. */
@@ -88,31 +94,14 @@ function rememberFilter() {
 
 <template>
   <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-    <!-- 펼치면 왼쪽 강조선·옅은 배경으로 어느 업데이트 안인지 바로 보이게 -->
-    <button
-      type="button"
-      :aria-expanded="open"
-      :class="[
-        'flex w-full items-center justify-between gap-3 border-l-4 px-5 py-3 text-left transition',
-        open
-          ? 'border-emerald-500 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15'
-          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60',
-      ]"
-      @click="open = !open"
-    >
-      <div class="flex min-w-0 items-center gap-3">
-        <ChevronDown
-          :class="['h-4 w-4 text-slate-400 transition-transform dark:text-slate-500', open && 'rotate-180']"
-        />
-        <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+      <h3 class="flex min-w-0 items-center gap-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+        <span class="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
           {{ update.version }}
         </span>
-        <span class="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ update.title }}</span>
-        <StatusBadge :status="update.status" />
-      </div>
-      <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs text-slate-400 dark:text-slate-500">
-        <span v-if="partial">{{ $t('project.accordion.matchCount', { n: items.length, total: totalCount }) }}</span>
-        <span v-else>{{ $t('project.accordion.qaCount', items.length) }}</span>
+        <span class="break-words">{{ update.title }}</span>
+      </h3>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 text-xs">
         <span
           v-for="sc in statusCounts"
           :key="sc.key"
@@ -121,30 +110,44 @@ function rememberFilter() {
           {{ $t('common.qaStatus.' + sc.key) }} {{ sc.count }}
         </span>
       </div>
-    </button>
+    </div>
 
-    <div v-if="open" class="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950">
+    <div class="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-950">
       <!-- 도구 줄: 업데이트 상태·QA 추가·수정·복제·삭제 -->
-      <div class="flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+      <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         <AppSelect
           size="xs"
           :model-value="upperStatus"
           :options="statusOptions"
           @update:model-value="onChangeStatus"
-          @click.stop
         />
         <button
           type="button"
           class="ml-auto inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-600"
-          @click.stop="emit('addQa', update.id)"
+          @click="emit('addQa', update.id)"
         >
           <Plus class="h-3.5 w-3.5" /> {{ $t('project.accordion.addQa') }}
         </button>
         <button
           type="button"
+          :aria-pressed="pinned"
+          :class="[
+            'inline-flex h-7 w-7 items-center justify-center rounded-md border hover:bg-slate-50 dark:hover:bg-slate-800/60',
+            pinned
+              ? 'border-emerald-300 text-emerald-600 dark:border-emerald-500/40 dark:text-emerald-400'
+              : 'border-slate-200 text-slate-500 hover:text-emerald-600 dark:border-slate-800 dark:text-slate-400 dark:hover:text-emerald-400',
+          ]"
+          :title="$t(pinned ? 'project.header.unpin' : 'project.header.pin')"
+          :aria-label="$t(pinned ? 'project.header.unpin' : 'project.header.pin')"
+          @click="emit('togglePin', update.id)"
+        >
+          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
           class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
           :title="$t('project.accordion.editUpdate')"
-          @click.stop="emit('edit', update)"
+          @click="emit('edit', update)"
         >
           <Pencil class="h-3.5 w-3.5" />
         </button>
@@ -153,7 +156,7 @@ function rememberFilter() {
           class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-emerald-400"
           :title="$t('project.accordion.duplicateUpdate')"
           :aria-label="$t('project.accordion.duplicateUpdate')"
-          @click.stop="emit('duplicate', update)"
+          @click="emit('duplicate', update)"
         >
           <Copy class="h-3.5 w-3.5" />
         </button>
@@ -161,23 +164,34 @@ function rememberFilter() {
           type="button"
           class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           :title="$t('project.accordion.deleteUpdate')"
-          @click.stop="emit('remove', update)"
+          @click="emit('remove', update)"
         >
           <Trash2 class="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <RichTextView v-if="update.description" :text="update.description" />
+      <div v-if="update.description">
+        <div ref="descriptionEl" :class="descriptionOpen ? '' : 'max-h-48 overflow-hidden'">
+          <RichTextView :text="update.description" />
+        </div>
+        <button
+          v-if="descriptionOverflows"
+          type="button"
+          :aria-expanded="descriptionOpen"
+          class="mt-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+          @click="descriptionOpen = !descriptionOpen"
+        >{{ descriptionOpen ? $t('qa.expandable.less') : $t('qa.expandable.more') }}</button>
+      </div>
 
       <!-- 테스트 런 (카드 머리에 제목·새 런 버튼이 있다) -->
       <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
 
       <!-- QA 항목 -->
       <section>
-        <h3 class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <h4 class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
           {{ $t('project.accordion.qaSection') }}
           <span class="tabular-nums font-normal text-slate-400 dark:text-slate-500">{{ partial ? `${items.length}/${totalCount}` : items.length }}</span>
-        </h3>
+        </h4>
 
       <ul v-if="items.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         <li

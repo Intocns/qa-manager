@@ -563,6 +563,28 @@ const ROUTES: Route[] = [
         .map((u) => db.updateDto(u)),
   },
   {
+    method: 'GET',
+    pattern: /^\/api\/projects\/(\d+)\/updates\/pins$/,
+    handler: ({ params, db }) => {
+      const me = requireUser(db)
+      return db.state.updates.filter((u) => u.projectId === Number(params[0]) && u.pinnedBy?.includes(me.id)).map((u) => u.id)
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/updates\/(\d+)\/pin$/,
+    handler: ({ params, db }) => {
+      const me = requireUser(db)
+      const u = db.state.updates.find((x) => x.id === Number(params[0]))
+      if (!u) throw apiError(404, 'NOT_FOUND', tr('demo.api.updateNotFound', '업데이트를 찾을 수 없습니다.'))
+      const others = (u.pinnedBy ?? []).filter((id) => id !== me.id)
+      const pinned = !u.pinnedBy?.includes(me.id)
+      u.pinnedBy = pinned ? [...others, me.id] : others
+      db.save()
+      return { pinned }
+    },
+  },
+  {
     method: 'POST',
     pattern: /^\/api\/projects\/(\d+)\/updates$/,
     handler: ({ params, body, db }) => {

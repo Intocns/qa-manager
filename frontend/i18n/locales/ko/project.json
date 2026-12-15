@@ -23,7 +23,7 @@
       "completionRate": "완료율 {rate}%"
     },
     "updates": {
-      "title": "업데이트별 QA 항목",
+      "title": "업데이트별 QA · 테스트 런",
       "hideReleased": "배포완료 숨기기",
       "updateCount": "{n}개 업데이트",
       "hiddenCount": "{n}개 숨김",
@@ -35,13 +35,11 @@
       "hiddenNotice": "배포완료 업데이트 {n}개가 숨겨져 있습니다."
     },
     "accordion": {
-      "qaCount": "QA {n}건",
       "statusOption": "상태: {status}",
       "addQa": "QA 추가",
       "editUpdate": "업데이트 수정",
       "deleteUpdate": "업데이트 삭제",
       "emptyQa": "등록된 QA 항목이 없습니다.",
-      "matchCount": "일치 {n} / 전체 {total}",
       "duplicateUpdate": "업데이트 복제",
       "qaSection": "QA 항목"
     },
@@ -130,6 +128,15 @@
       "submit": "복제",
       "submitting": "복제 중…",
       "failed": "업데이트 복제에 실패했습니다."
+    },
+    "updateList": {
+      "label": "업데이트 목록",
+      "qa": "QA {n}건",
+      "qaMatched": "QA 일치 {n} / 전체 {total}",
+      "runs": "테스트 런 {n}개",
+      "pin": "{name} 상단 고정",
+      "unpin": "{name} 고정 해제",
+      "pinFailed": "고정 상태를 바꾸지 못했습니다."
     }
   }
 }

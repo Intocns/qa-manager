@@ -40,6 +40,8 @@ export interface DemoUpdate {
   description: string | null
   status: UpdateStatus
   sortOrder: number
+  /** 상단에 고정한 멤버 id 목록 */
+  pinnedBy?: number[]
   createdAt: string
   updatedAt: string
 }

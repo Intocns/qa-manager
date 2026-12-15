@@ -23,7 +23,7 @@
       "completionRate": "{rate}% complete"
     },
     "updates": {
-      "title": "QA Items by Update",
+      "title": "QA and test runs by update",
       "hideReleased": "Hide released",
       "updateCount": "1 update | {n} updates",
       "hiddenCount": "{n} hidden",
@@ -35,13 +35,11 @@
       "hiddenNotice": "1 released update is hidden. | {n} released updates are hidden."
     },
     "accordion": {
-      "qaCount": "1 QA item | {n} QA items",
       "statusOption": "Status: {status}",
       "addQa": "Add QA",
       "editUpdate": "Edit update",
       "deleteUpdate": "Delete update",
       "emptyQa": "No QA items yet.",
-      "matchCount": "{n} of {total} match",
       "duplicateUpdate": "Duplicate update",
       "qaSection": "QA items"
     },
@@ -130,6 +128,15 @@
       "submit": "Duplicate",
       "submitting": "Duplicating…",
       "failed": "Failed to duplicate the update."
+    },
+    "updateList": {
+      "label": "Updates",
+      "qa": "QA {n}",
+      "qaMatched": "QA {n} of {total} match",
+      "runs": "Test runs {n}",
+      "pin": "Pin {name} to top",
+      "unpin": "Unpin {name}",
+      "pinFailed": "Failed to change the pin."
     }
   }
 }

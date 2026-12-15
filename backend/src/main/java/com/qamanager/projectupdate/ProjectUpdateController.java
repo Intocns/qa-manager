@@ -1,5 +1,6 @@
 package com.qamanager.projectupdate;
 
+import com.qamanager.auth.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -21,10 +23,24 @@ public class ProjectUpdateController {
 
     private final ProjectUpdateService updateService;
     private final UpdateDuplicateService duplicateService;
+    private final UpdatePinService pinService;
 
-    public ProjectUpdateController(ProjectUpdateService updateService, UpdateDuplicateService duplicateService) {
+    public ProjectUpdateController(ProjectUpdateService updateService, UpdateDuplicateService duplicateService,
+                                   UpdatePinService pinService) {
         this.updateService = updateService;
         this.duplicateService = duplicateService;
+        this.pinService = pinService;
+    }
+
+    /** 내가 상단에 고정한 업데이트 id */
+    @GetMapping("/projects/{projectId}/updates/pins")
+    public List<Long> pins(@PathVariable Long projectId) {
+        return pinService.pinnedIds(projectId, CurrentUser.getIdOrThrow());
+    }
+
+    @PostMapping("/updates/{id}/pin")
+    public Map<String, Boolean> togglePin(@PathVariable Long id) {
+        return Map.of("pinned", pinService.toggle(id, CurrentUser.getIdOrThrow()));
     }
 
     @PostMapping("/updates/{id}/duplicate")
