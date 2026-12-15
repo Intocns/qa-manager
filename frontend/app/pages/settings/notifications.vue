@@ -64,8 +64,9 @@ const sectionCls = 'mb-2 text-2xs font-semibold uppercase tracking-wider text-sl
                 <ol class="list-decimal space-y-1 pl-4 text-xs text-slate-600 dark:text-slate-300">
                   <i18n-t keypath="admin.settings.botStep1" scope="global" tag="li">
                     <template #apps><span class="font-medium">{{ $t('admin.settings.botStep1Apps') }}</span></template>
-                    <template #manageApps><span class="font-medium">{{ $t('admin.settings.botStep1ManageApps') }}</span></template>
-                    <template #uploadApp><span class="font-medium">{{ $t('admin.settings.botStep1UploadApp') }}</span></template>
+                    <template #store><span class="font-medium">{{ $t('admin.settings.botStep1Store') }}</span></template>
+                    <template #appName><span class="font-medium">{{ $t('admin.settings.botStep1AppName') }}</span></template>
+                    <template #download><span class="font-medium">{{ $t('admin.settings.botStep1Download') }}</span></template>
                   </i18n-t>
                   <li>{{ $t('admin.settings.botStep2') }}</li>
                   <i18n-t keypath="admin.settings.botStep3" scope="global" tag="li">
@@ -110,7 +111,7 @@ const sectionCls = 'mb-2 text-2xs font-semibold uppercase tracking-wider text-sl
         <p :class="sectionCls">{{ $t('shell.settings.notifications.sectionQuiet') }}</p>
         <SettingRow :icon="Moon" :title="$t('admin.settings.quietHoursTitle')" :description="$t('admin.settings.quietHoursDesc')">
           <template #control><ToggleSwitch v-model="quietEnabled" /></template>
-          <div v-if="quietEnabled" class="mt-4 flex items-center gap-3 pl-[52px]">
+          <div v-if="quietEnabled" class="mt-4 flex items-center gap-3 pl-13">
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('admin.settings.quietStart') }}</label>
               <input v-model="settings.quietHoursStart" type="time" :class="timeCls" />
@@ -121,7 +122,7 @@ const sectionCls = 'mb-2 text-2xs font-semibold uppercase tracking-wider text-sl
               <input v-model="settings.quietHoursEnd" type="time" :class="timeCls" />
             </div>
           </div>
-          <p v-if="quietEnabled" class="mt-2 pl-[52px] text-xs text-slate-400 dark:text-slate-500">{{ $t('admin.settings.quietHoursHint') }}</p>
+          <p v-if="quietEnabled" class="mt-2 pl-13 text-xs text-slate-400 dark:text-slate-500">{{ $t('admin.settings.quietHoursHint') }}</p>
         </SettingRow>
       </section>
 
