@@ -210,7 +210,7 @@ public class TeamsNotifier {
             }
             b.chatOk(true).chatId(conversationId);
         } catch (TeamsApiException e) {
-            TestSendResult r = b.fail("conversation 생성 실패: " + failDetail(e)).build();
+            TestSendResult r = b.fail(failDetail(e)).build();
             logService.record(TeamsSendLog.STATUS_FAILED, "test", recipientId, email, null, r.errorMessage(), elapsed(start));
             return r;
         }
@@ -226,7 +226,7 @@ public class TeamsNotifier {
             logService.record(TeamsSendLog.STATUS_SENT, "test", recipientId, email, testMessage, null, elapsed(start));
             return r;
         } catch (TeamsApiException e) {
-            TestSendResult r = b.fail("메세지 발송 실패: " + failDetail(e)).build();
+            TestSendResult r = b.fail(failDetail(e)).build();
             logService.record(TeamsSendLog.STATUS_FAILED, "test", recipientId, email, testMessage, failDetail(e), elapsed(start));
             return r;
         }

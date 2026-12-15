@@ -191,12 +191,10 @@ public class TeamsBotClient {
         boolean notInstalled = e.getStatusCode().value() == 403
             && (resp.contains("ForbiddenOperationException")
                 || resp.contains("MessageWritesBlocked")
-                || resp.contains("BotNotInConversationRoster"));
-        String msg = prefix + ": " + e.getStatusCode() + " " + resp;
-        if (notInstalled) {
-            msg = prefix + ": 봇이 사용자의 Teams 에 설치되지 않았거나 차단됨 (사용자가 봇 앱을 추가해야 발송 가능). "
-                + e.getStatusCode();
-        }
+                || resp.contains("BotNotInConversationRoster")
+                || resp.contains("not installed in user's personal scope"));
+        // 미설치 안내 문구는 TeamsNotifier.failDetail 이 붙인다 — 여기선 상태코드만 남긴다.
+        String msg = prefix + ": " + e.getStatusCode() + (notInstalled ? "" : " " + resp);
         return new TeamsApiException(msg, e, notInstalled);
     }
 }
