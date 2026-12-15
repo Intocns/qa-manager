@@ -131,6 +131,9 @@ purpose: `qa_image` · `comment_image` · `avatar`. 이미지 5종 + PDF(아바�
 |---|---|---|
 | POST | `/api/teams/messages` | Teams Bot Framework 웹훅 (봇 JWT 서명 검증) |
 | GET | `/api/ping` | 헬스체크 |
+| GET | `/api/build` | 지금 응답한 백엔드의 빌드 `{number, commit, deployedAt}` — 기록이 없으면 204 |
+| GET | `/api/patch-notes` | 패치노트 목록 (최신순) |
+| POST · PUT · DELETE | `/api/patch-notes` · `/api/patch-notes/{id}` | 패치노트 작성·수정·삭제 — 관리자만 (`{title, content, buildNumber}`) |
 
 ### 통합 검색
 

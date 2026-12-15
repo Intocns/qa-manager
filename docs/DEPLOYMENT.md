@@ -102,6 +102,8 @@ git pull && ./deploy.sh              # ENV_FILE=.env.prod ./deploy.sh 처럼 env
 4. 옛 색을 graceful 하게 정지 — 처리 중인 요청은 마치고, SSE 는 끊어 클라이언트가 새 색으로 재연결
 5. 활성 색을 `.deploy-active` 에 기록
 
+빌드 번호: `deploy.sh` 는 `BUILD_COMMIT`(`git rev-parse --short HEAD`)을 새 백엔드에 넘기고, 백엔드는 새 커밋으로 처음 뜰 때 `build_log` 에 기록합니다 (사이드바 빌드 버전). `docker compose up -d --build` 로만 띄우면 커밋이 없어 빌드 번호가 남지 않습니다. 같은 커밋으로 다시 배포하면 번호가 늘지 않으니, 배포할 커밋을 먼저 `git pull` 해 둘 것.
+
 명시적 nginx 전환 (권장):
 - 고정 설정(파랑 기본 + 초록 `backup`)만 쓰면, 초록 → 파랑 배포 때 파랑 컨테이너가 뜨는 순간부터 nginx 가 파랑으로 보냅니다. 앱이 준비되기 전 30초쯤 GET 은 초록으로 재시도되지만 **POST 는 재시도되지 않아 502** 가 날 수 있습니다(MCP 호출·토큰 발급은 전부 POST). 같은 구간에 새 프론트와 옛 백엔드가 섞이기도 합니다.
 - `NGINX_UPSTREAM_FILE` 을 지정하면 `deploy.sh` 가 새 색이 `healthy` 가 된 **뒤에** 그 파일의 upstream 을 새 색 기본으로 다시 쓰고 `nginx -t && nginx -s reload` 한 다음 옛 색을 내립니다. 검사·reload 가 실패하면 파일을 되돌리고 새 색을 내립니다.

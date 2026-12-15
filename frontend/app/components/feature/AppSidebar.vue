@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {
   ArrowUpDown, Bell, Check, ChevronDown, ClipboardList, Folder, Home, LayoutDashboard, LogOut,
-  Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Play, Plus, Search, Settings, Sun,
+  Megaphone, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Play, Plus, Search, Settings, Sun,
   UserRound, Users, X,
 } from '@lucide/vue'
 import AppLogo from '~/components/base/AppLogo.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import ReorderProjectModal from '~/components/feature/ReorderProjectModal.vue'
-import type { Project } from '~/types/api'
+import type { BuildInfo, Project } from '~/types/api'
 
 /**
  * 앱 사이드바.
@@ -25,6 +25,16 @@ const route = useRoute()
 const router = useRouter()
 
 const collapsed = computed(() => props.mode === 'desktop' && sidebar.collapsed)
+
+/* ─── 빌드 버전 · 새 패치노트 점 ─── */
+const patchNotes = usePatchNotes()
+const build = ref<BuildInfo | null>(null)
+/** '2026.12.15 · #12' — 배포일 + 빌드 번호 (서버 build_log) */
+const buildLabel = computed(() => (build.value ? `${build.value.deployedAt.slice(0, 10).replaceAll('-', '.')} · #${build.value.number}` : ''))
+onMounted(() => {
+  patchNotes.build().then((b) => { build.value = b ?? null }).catch(() => {})
+  patchNotes.list().catch(() => {})
+})
 const isAdmin = computed(() => auth.user?.accountRole === 'ADMIN')
 
 /* ─── 프로젝트 목록 ─── */
@@ -199,6 +209,10 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
       <NuxtLink to="/" :class="[stripBase, route.path === '/' ? stripActive : stripIdle]" :title="$t('shell.nav.dashboard')">
         <LayoutDashboard class="h-4.5 w-4.5" />
       </NuxtLink>
+      <NuxtLink to="/patch-notes" :class="[stripBase, route.path.startsWith('/patch-notes') ? stripActive : stripIdle]" :title="$t('shell.nav.patchNotes')">
+        <Megaphone class="h-4.5 w-4.5" />
+        <span v-if="patchNotes.hasNew.value" class="absolute right-2 top-2 h-2 w-2 rounded-full bg-emerald-500" :title="$t('shell.patchNotes.newBadge')" />
+      </NuxtLink>
       <NuxtLink to="/notifications" :class="[stripBase, route.path.startsWith('/notifications') ? stripActive : stripIdle]" :title="$t('shell.nav.notifications')">
         <Bell class="h-4.5 w-4.5" />
         <span
@@ -259,6 +273,7 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
         </div>
       </div>
     </div>
+    <p v-if="build" class="w-full shrink-0 truncate pb-1.5 text-center text-4xs text-slate-400 dark:text-slate-500" :title="`${$t('shell.sidebar.buildVersion')} ${buildLabel} (${build.commit})`">#{{ build.number }}</p>
     <NuxtLink
       to="/settings/account"
       class="flex h-14 w-full shrink-0 items-center justify-center border-t border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
@@ -292,6 +307,11 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
       <NuxtLink to="/" :class="[menuBase, route.path === '/' ? menuActive : menuIdle]">
         <LayoutDashboard :class="['h-4 w-4 shrink-0', route.path === '/' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
         <span class="flex-1 truncate">{{ $t('shell.nav.dashboard') }}</span>
+      </NuxtLink>
+      <NuxtLink to="/patch-notes" :class="[menuBase, route.path.startsWith('/patch-notes') ? menuActive : menuIdle]">
+        <Megaphone :class="['h-4 w-4 shrink-0', route.path.startsWith('/patch-notes') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
+        <span class="flex-1 truncate">{{ $t('shell.nav.patchNotes') }}</span>
+        <span v-if="patchNotes.hasNew.value" class="h-2 w-2 shrink-0 rounded-full bg-emerald-500" :title="$t('shell.patchNotes.newBadge')" />
       </NuxtLink>
       <NuxtLink to="/notifications" :class="[menuBase, route.path.startsWith('/notifications') ? menuActive : menuIdle]">
         <Bell :class="['h-4 w-4 shrink-0', route.path.startsWith('/notifications') ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500']" />
@@ -386,6 +406,11 @@ const iconBtn = 'flex h-7 w-7 items-center justify-center rounded text-slate-400
       </p>
     </nav>
 
+    <p
+      v-if="build"
+      class="shrink-0 truncate px-4 pb-2 text-3xs text-slate-400 dark:text-slate-500"
+      :title="`${$t('shell.sidebar.buildVersion')} ${buildLabel} (${build.commit})`"
+    >{{ buildLabel }}</p>
     <footer class="flex h-14 shrink-0 items-center gap-1 border-t border-slate-200 bg-slate-50 px-2 dark:border-slate-800 dark:bg-slate-900/60">
       <NuxtLink
         to="/settings/account"

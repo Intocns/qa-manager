@@ -35,6 +35,8 @@ x-backend: &backend
     TZ: Asia/Seoul
     # Spring 프로필 (운영 로깅/설정 활성화)
     SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+    # 배포 커밋 — deploy.sh 가 넣는다. 비면 빌드 번호를 기록하지 않는다 (사이드바 빌드 버전이 안 보임)
+    BUILD_COMMIT: ${BUILD_COMMIT:-}
     # DB
     DB_HOST: db
     DB_PORT: 3306

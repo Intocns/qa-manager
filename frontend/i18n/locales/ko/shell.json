@@ -2,6 +2,7 @@
   "shell": {
     "nav": {
       "dashboard": "대시보드",
+      "patchNotes": "패치노트",
       "admin": "관리",
       "notifications": "알림",
       "settings": "설정",
@@ -38,7 +39,8 @@
         "dragHandle": "드래그하여 이동",
         "empty": "순서를 변경할 프로젝트가 없습니다.",
         "saveFailed": "순서 저장에 실패했습니다."
-      }
+      },
+      "buildVersion": "빌드 버전"
     },
     "notifications": {
       "title": "알림",
@@ -204,6 +206,25 @@
         "update": "업데이트",
         "test_case": "테스트 케이스"
       }
+    },
+    "patchNotes": {
+      "title": "패치노트",
+      "subtitle": "배포마다 달라진 점을 정리합니다.",
+      "new": "새 패치노트",
+      "createTitle": "패치노트 작성",
+      "editTitle": "패치노트 수정",
+      "fieldTitle": "제목",
+      "fieldBuild": "빌드 번호",
+      "fieldBuildHint": "비우면 빌드 표시 없이 저장됩니다.",
+      "fieldContent": "내용",
+      "build": "빌드 #{n}",
+      "empty": "아직 작성된 패치노트가 없습니다.",
+      "loadFailed": "패치노트를 불러오지 못했습니다.",
+      "saveFailed": "저장에 실패했습니다.",
+      "deleteConfirm": "이 패치노트를 삭제할까요?",
+      "deleteFailed": "삭제에 실패했습니다.",
+      "newBadge": "새 패치노트",
+      "contentPlaceholder": "배포에서 달라진 점을 적어 주세요"
     }
   }
 }
