@@ -11,10 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 /** 런 시나리오의 담당자(정·부)·확인자 — 지정, 새로 지정된 사람에게 알림, 로그인한 사람의 할 일. */
 @Service
@@ -46,14 +48,10 @@ public class TestAssignmentService {
 
     /* ─────────────── 지정 ─────────────── */
 
-    /** 시나리오 하나의 담당자 값. 바꾸기 전 값을 남겨 두고 새로 지정된 사람을 가려내는 데도 쓴다. */
-    public record Assignees(Long ownerMainId, Long ownerSubId, Long reviewerId) {
+    /** 시나리오 하나의 담당자 값(owners: OS 키 → 담당자(정)). 바꾸기 전 값을 남겨 새로 지정된 사람을 가려낸다. */
+    public record Assignees(Map<String, Long> owners, Long ownerSubId, Long reviewerId) {
         static Assignees of(TestRunSuite s) {
-            return new Assignees(s.getOwnerMainId(), s.getOwnerSubId(), s.getReviewerId());
-        }
-
-        private boolean isOwner(Long memberId) {
-            return memberId.equals(ownerMainId) || memberId.equals(ownerSubId);
+            return new Assignees(Map.copyOf(s.getOwners()), s.getOwnerSubId(), s.getReviewerId());
         }
     }
 
@@ -75,50 +73,91 @@ public class TestAssignmentService {
         if (run.getClosedAt() != null) {
             throw ApiException.conflict("종료된 런입니다. 담당자를 바꾸려면 다시 열어주세요.");
         }
-        if (req.ownerMainId() == null && req.ownerSubId() == null && req.reviewerId() == null) {
+        Map<String, Long> owners = owners(req.owners());
+        if (req.ownerMainId() == null && req.ownerSubId() == null && req.reviewerId() == null && owners.isEmpty()) {
             throw ApiException.badRequest("바꿀 담당자가 없습니다.");
         }
-        for (Long memberId : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) {
-            if (memberId != null && memberId != 0 && !memberRepository.existsById(memberId)) {
-                throw ApiException.badRequest("존재하지 않는 멤버입니다: " + memberId);
-            }
-        }
+        for (Long memberId : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) requireMember(memberId);
         List<Long> ids = req.runSuiteIds().stream().distinct().toList();
         List<TestRunSuite> suites = runSuiteRepository.findAllById(ids);
         if (suites.size() != ids.size() || suites.stream().anyMatch(s -> !runId.equals(s.getRunId()))) {
             throw ApiException.badRequest("이 런에 없는 시나리오가 있습니다.");
         }
+        Map<Long, List<String>> platforms = RunPlatforms.bySuite(runCaseRepository, ids);
         List<Change> changes = new ArrayList<>();
         for (TestRunSuite s : suites) {
             Assignees before = Assignees.of(s);
-            s.assign(pick(req.ownerMainId(), before.ownerMainId()), pick(req.ownerSubId(), before.ownerSubId()),
-                pick(req.reviewerId(), before.reviewerId()));
+            for (String key : platforms.getOrDefault(s.getId(), List.of())) {
+                if (owners.containsKey(key)) s.assignOwner(key, owners.get(key));
+                else if (req.ownerMainId() != null) s.assignOwner(key, pick(req.ownerMainId(), null));
+            }
+            s.assign(pick(req.ownerSubId(), before.ownerSubId()), pick(req.reviewerId(), before.reviewerId()));
             changes.add(new Change(s, before));
         }
         publishNewlyAssigned(run, changes, actorId);
-        return suites.stream().map(TestingDto.RunSuiteResponse::from).toList();
+        return suites.stream()
+            .map(s -> TestingDto.RunSuiteResponse.from(s, platforms.getOrDefault(s.getId(), List.of()))).toList();
+    }
+
+    /** 요청의 OS별 담당자(정)를 검증해 OS 키 → 멤버 id 로. 해제(null·0)는 null 값으로 남긴다. */
+    Map<String, Long> owners(List<TestingDto.SuiteOwner> requested) {
+        Map<String, Long> out = new LinkedHashMap<>();
+        if (requested == null) return out;
+        for (TestingDto.SuiteOwner o : requested) {
+            requireMember(o.memberId());
+            out.put(ownerKey(o.platform()), pick(o.memberId(), null));
+        }
+        return out;
+    }
+
+    /** 요청의 platform → OS 키. null 은 공통. */
+    static String ownerKey(String platform) {
+        if (platform == null) return RunPlatforms.COMMON;
+        try {
+            return TestRunCase.Platform.valueOf(platform).name();
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("올바르지 않은 플랫폼입니다: " + platform);
+        }
+    }
+
+    /** null(보내지 않음)·0(해제)이 아닌데 없는 멤버면 400 */
+    void requireMember(Long memberId) {
+        if (memberId != null && memberId != 0 && !memberRepository.existsById(memberId)) {
+            throw ApiException.badRequest("존재하지 않는 멤버입니다: " + memberId);
+        }
     }
 
     private static Long pick(Long requested, Long current) {
         return requested == null ? current : requested == 0 ? null : requested;
     }
 
-    /** 새로 맡게 된 사람에게만 알린다. 정↔부 자리만 바뀐 경우와 본인이 자신을 지정한 경우는 제외. */
+    /** 새로 맡게 된 사람에게만 알린다(OS를 더 맡은 것 포함). 정↔부 자리만 바뀐 경우와 본인이 자신을 지정한 경우는 제외. */
     void publishNewlyAssigned(TestRun run, List<Change> changes, Long actorId) {
         Map<Long, List<String>> names = new LinkedHashMap<>();
         Map<Long, Boolean> owner = new HashMap<>();
         Map<Long, Boolean> reviewer = new HashMap<>();
         for (Change c : changes) {
             Assignees now = Assignees.of(c.suite());
-            for (Long id : new Long[] { now.ownerMainId(), now.ownerSubId() }) {
-                if (id != null && !id.equals(actorId) && !c.before().isOwner(id)) {
-                    addName(names, id, c.suite().getName());
-                    owner.put(id, true);
+            Map<Long, List<String>> newOwners = new LinkedHashMap<>(); // 새로 맡은 사람 → OS
+            for (String key : RunPlatforms.sorted(now.owners().keySet())) {
+                Long id = now.owners().get(key);
+                if (!id.equals(c.before().owners().get(key)) && !id.equals(c.before().ownerSubId())) {
+                    newOwners.computeIfAbsent(id, k -> new ArrayList<>()).add(key);
                 }
             }
+            Long sub = now.ownerSubId();
+            if (sub != null && !sub.equals(c.before().ownerSubId()) && !c.before().owners().containsValue(sub)) {
+                newOwners.putIfAbsent(sub, List.of());
+            }
+            String name = c.suite().getName();
+            newOwners.forEach((id, keys) -> {
+                if (id.equals(actorId)) return;
+                addName(names, id, nameWithPlatforms(name, keys));
+                owner.put(id, true);
+            });
             Long id = now.reviewerId();
             if (id != null && !id.equals(actorId) && !id.equals(c.before().reviewerId())) {
-                addName(names, id, c.suite().getName());
+                if (!newOwners.containsKey(id)) addName(names, id, name); // 담당자로 이미 적은 시나리오는 한 번만
                 reviewer.put(id, true);
             }
         }
@@ -130,10 +169,14 @@ public class TestAssignmentService {
         events.publishEvent(new TestRunAssignedEvent(actorId, projectId, run.getId(), run.getName(), byMember));
     }
 
-    /** 한 시나리오에서 담당자이면서 확인자여도 이름은 한 번만 (시나리오는 순서대로 처리된다) */
     private static void addName(Map<Long, List<String>> names, Long memberId, String suiteName) {
-        List<String> list = names.computeIfAbsent(memberId, k -> new ArrayList<>());
-        if (!list.contains(suiteName)) list.add(suiteName);
+        names.computeIfAbsent(memberId, k -> new ArrayList<>()).add(suiteName);
+    }
+
+    /** "앱 로그인 (Android·iOS)". OS 구분이 없으면 이름만. */
+    private static String nameWithPlatforms(String name, List<String> keys) {
+        List<String> labels = keys.stream().filter(k -> !RunPlatforms.COMMON.equals(k)).map(RunPlatforms::label).toList();
+        return labels.isEmpty() ? name : name + " (" + String.join("·", labels) + ")";
     }
 
     /* ─────────────── 할 일 ─────────────── */
@@ -153,9 +196,9 @@ public class TestAssignmentService {
         for (TestRunCaseRepository.SuiteResultCount row : runCaseRepository.countBySuitePlatformResult(suiteIds)) {
             counts.computeIfAbsent(row.getRunSuiteId(), k -> new Counts()).add(row);
         }
-        Map<Long, Long> nextCase = new HashMap<>();
+        Map<Long, List<Object[]>> pendingCases = new HashMap<>();
         for (Object[] row : runCaseRepository.findPendingIdsBySuites(suiteIds)) {
-            nextCase.putIfAbsent((Long) row[0], (Long) row[1]);
+            pendingCases.computeIfAbsent((Long) row[0], k -> new ArrayList<>()).add(row);
         }
         Map<Long, TestRun> runs = new HashMap<>();
         runRepository.findAllById(suites.stream().map(TestRunSuite::getRunId).distinct().toList())
@@ -166,17 +209,22 @@ public class TestAssignmentService {
 
         List<TestingDto.TodoResponse> out = new ArrayList<>();
         for (TestRunSuite s : suites) {
-            Counts c = counts.getOrDefault(s.getId(), new Counts());
-            Role role = roleToDo(s, c, memberId);
+            Counts all = counts.getOrDefault(s.getId(), new Counts());
+            Set<String> mine = new HashSet<>();
+            s.getOwners().forEach((key, id) -> { if (memberId.equals(id)) mine.add(key); });
+            Counts my = all.only(mine);
+            Role role = roleToDo(s, all, my, !mine.isEmpty(), memberId);
+            // 담당자(정)는 맡은 OS만, 부담당자·확인자는 시나리오 전체
+            Counts c = role == Role.OWNER_MAIN ? my : all;
             TestRun run = runs.get(s.getRunId());
             ProjectUpdate update = run == null ? null : updates.get(run.getUpdateId());
             if (role == null || update == null) continue;
             out.add(new TestingDto.TodoResponse(s.getId(), run.getId(), run.getName(), update.getVersion(),
                 update.getProject().getId(), update.getProject().getName(), s.getCode(), s.getName(),
-                role.name(), s.getStatus(), c.total, c.total - c.pending, c.fail,
-                c.remaining.entrySet().stream()
-                    .map(e -> new TestingDto.PlatformCount(e.getKey(), e.getValue())).toList(),
-                nextCase.get(s.getId())));
+                role.name(), s.getStatus(), c.total(), c.total() - c.pending(), c.fail(), c.remaining(),
+                pendingCases.getOrDefault(s.getId(), List.of()).stream()
+                    .filter(row -> role != Role.OWNER_MAIN || mine.contains(RunPlatforms.key((String) row[2])))
+                    .map(row -> (Long) row[1]).findFirst().orElse(null)));
         }
         out.sort(Comparator.comparingInt(TestAssignmentService::rank)
             .thenComparing(TestingDto.TodoResponse::runId, Comparator.reverseOrder())); // 같은 런 안은 시나리오 순서 유지
@@ -184,12 +232,13 @@ public class TestAssignmentService {
     }
 
     /** 역할이 겹치면 정 → 확인자 → 부 순으로, 지금 할 일이 있는 첫 역할 하나만 */
-    private static Role roleToDo(TestRunSuite s, Counts c, Long memberId) {
-        boolean toTest = c.pending > 0 || TestRunSuite.Status.RETEST.name().equals(s.getStatus());
-        boolean toReview = c.total > 0 && c.pending == 0 && TestRunSuite.Result.PENDING.name().equals(s.getResult());
-        if (toTest && memberId.equals(s.getOwnerMainId())) return Role.OWNER_MAIN;
+    private static Role roleToDo(TestRunSuite s, Counts all, Counts my, boolean isOwner, Long memberId) {
+        boolean retest = TestRunSuite.Status.RETEST.name().equals(s.getStatus());
+        boolean toReview = all.total() > 0 && all.pending() == 0
+            && TestRunSuite.Result.PENDING.name().equals(s.getResult());
+        if (isOwner && (retest || my.pending() > 0)) return Role.OWNER_MAIN;
         if (toReview && memberId.equals(s.getReviewerId())) return Role.REVIEWER;
-        if (toTest && memberId.equals(s.getOwnerSubId())) return Role.OWNER_SUB;
+        if ((retest || all.pending() > 0) && memberId.equals(s.getOwnerSubId())) return Role.OWNER_SUB;
         return null;
     }
 
@@ -202,21 +251,38 @@ public class TestAssignmentService {
         };
     }
 
+    /** 시나리오 하나의 OS × 결과별 항목 수 */
     private static final class Counts {
-        long total;
-        long pending;
-        long fail;
-        /** 플랫폼(null = 공통) → 남은 수 */
-        final Map<String, Long> remaining = new LinkedHashMap<>();
+        private final Map<String, Map<String, Long>> byPlatform = new TreeMap<>(RunPlatforms::compare);
 
         void add(TestRunCaseRepository.SuiteResultCount row) {
-            total += row.getCnt();
-            if (PENDING.equals(row.getResult())) {
-                pending += row.getCnt();
-                remaining.merge(row.getPlatform(), row.getCnt(), Long::sum);
-            } else if (Objects.equals(TestRunCase.Result.FAIL.name(), row.getResult())) {
-                fail += row.getCnt();
-            }
+            byPlatform.computeIfAbsent(RunPlatforms.key(row.getPlatform()), k -> new HashMap<>())
+                .merge(row.getResult(), row.getCnt(), Long::sum);
+        }
+
+        Counts only(Set<String> keys) {
+            Counts out = new Counts();
+            byPlatform.forEach((key, results) -> { if (keys.contains(key)) out.byPlatform.put(key, results); });
+            return out;
+        }
+
+        long total() {
+            return byPlatform.values().stream().flatMap(m -> m.values().stream()).mapToLong(Long::longValue).sum();
+        }
+
+        long pending() { return count(PENDING); }
+
+        long fail() { return count(TestRunCase.Result.FAIL.name()); }
+
+        private long count(String result) {
+            return byPlatform.values().stream().mapToLong(m -> m.getOrDefault(result, 0L)).sum();
+        }
+
+        /** 미수행이 남은 OS와 남은 수 */
+        List<TestingDto.PlatformCount> remaining() {
+            return byPlatform.entrySet().stream().filter(e -> e.getValue().getOrDefault(PENDING, 0L) > 0)
+                .map(e -> new TestingDto.PlatformCount(RunPlatforms.platform(e.getKey()), e.getValue().get(PENDING)))
+                .toList();
         }
     }
 }

@@ -7,12 +7,14 @@ import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
 import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
+import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
-import { PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
-import type { PlatformKey } from '~/utils/testRunMetrics'
+import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
+import { groupCaseRows, itemStats, PLATFORM_LABELS, platformKey, platformKeysOf, platformStats, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
+import type { CaseRow, PlatformKey } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
   Member,
@@ -39,6 +41,7 @@ const updatesApi = useUpdates()
 const projectsApi = useProjects()
 const membersApi = useMembers()
 const auth = useAuthStore()
+const platformLabel = usePlatformLabel()
 
 const detail = ref<TestRunDetail | null>(null)
 useHead({ title: computed(() => detail.value?.run.name ?? '') })
@@ -53,6 +56,7 @@ const isClosed = computed(() => !!detail.value?.run.closedAt)
 /* ─── 회차별 시나리오 (런 × 스위트) ─── */
 const runSuites = computed(() => [...(detail.value?.suites ?? [])].sort((a, b) => a.sortOrder - b.sortOrder))
 const suiteOrder = computed(() => new Map(runSuites.value.map((s, i) => [s.id, i])))
+const suiteById = computed(() => new Map(runSuites.value.map((s) => [s.id, s])))
 /** 시나리오가 있으면 시나리오 순서 → 케이스 순서. 시나리오 없는 케이스는 맨 뒤. */
 const cases = computed(() => {
   if (!detail.value) return []
@@ -64,7 +68,7 @@ const selectedCase = computed(() => cases.value.find((c) => c.id === selectedId.
 /** 선택 케이스가 속한 런 시나리오 — 시나리오 사전조건을 TC 사전조건 앞에 보인다 */
 const selectedCaseSuite = computed(() => {
   const id = selectedCase.value?.runSuiteId
-  return id != null ? runSuites.value.find((s) => s.id === id) ?? null : null
+  return id != null ? suiteById.value.get(id) ?? null : null
 })
 /** 시나리오 헤더를 누르면 가운데에 시나리오 패널. 케이스를 고르면 해제된다. */
 const selectedSuiteId = ref<number | null>(null)
@@ -76,7 +80,9 @@ async function selectSuite(id: number) {
   selectedId.value = null
 }
 async function selectCase(id: number) {
-  if (await leaveSuitePanel()) selectedId.value = id
+  if (!(await leaveSuitePanel())) return false
+  selectedId.value = id
+  return true
 }
 /** 시나리오 정보에 저장하지 않은 내용이 있으면 옮기기 전에 확인한다 */
 const { confirmDialog } = useAppDialog()
@@ -112,14 +118,22 @@ function applySuites(next: TestRunSuite[]) {
 }
 
 /* ─── 보는 범위: 내 담당 / 전체 ───
+ * 담당자(정)는 맡은 OS의 항목만, 담당자(부)·확인자는 시나리오의 모든 OS를 본다.
  * 내가 담당자(정·부)나 확인자인 시나리오가 있는 진행 중 런에서만 고를 수 있고, 처음에는 "내 담당" 으로 연다.
  * 처음 정한 범위는 담당자를 바꿔도 그대로 둔다 — 전체를 보던 중에 목록이 갑자기 줄지 않게.
  */
 type Scope = 'mine' | 'all'
-const isOwner = (s: TestRunSuite) => auth.user != null && (s.ownerMainId === auth.user.id || s.ownerSubId === auth.user.id)
-const isMine = (s: TestRunSuite) => isOwner(s) || (auth.user != null && s.reviewerId === auth.user.id)
+const me = computed(() => auth.user?.id ?? null)
+const isMine = (s: TestRunSuite) => me.value != null
+  && (s.ownerSubId === me.value || s.reviewerId === me.value || s.owners.some((o) => o.memberId === me.value))
 const mySuiteIds = computed(() => new Set(runSuites.value.filter(isMine).map((s) => s.id)))
-const isMyCase = (c: TestRunCase) => c.runSuiteId != null && mySuiteIds.value.has(c.runSuiteId)
+const suiteOf = (c: TestRunCase) => (c.runSuiteId != null ? suiteById.value.get(c.runSuiteId) : undefined)
+/** 내가 수행할 항목 — 정으로 맡은 OS이거나 부담당자 */
+function isOwnedCase(c: TestRunCase) {
+  const s = suiteOf(c)
+  return s != null && me.value != null && (s.ownerSubId === me.value || suiteOwner(s, platformKey(c.platform)) === me.value)
+}
+const isMyCase = (c: TestRunCase) => isOwnedCase(c) || (me.value != null && suiteOf(c)?.reviewerId === me.value)
 const canScope = computed(() => !isClosed.value && mySuiteIds.value.size > 0)
 const chosenScope = ref<Scope>('all')
 const scope = computed<Scope>(() => (canScope.value ? chosenScope.value : 'all'))
@@ -137,8 +151,7 @@ function firstCaseId(): number | null {
   const list = visibleCases.value
   if (scope.value === 'mine') {
     const pending = list.filter((c) => c.result === 'PENDING')
-    const owned = new Set(runSuites.value.filter(isOwner).map((s) => s.id))
-    const first = pending.find((c) => c.runSuiteId != null && owned.has(c.runSuiteId)) ?? pending[0]
+    const first = pending.find(isOwnedCase) ?? pending[0]
     if (first) return first.id
   }
   return list[0]?.id ?? null
@@ -152,7 +165,7 @@ watch(scope, () => {
   selectedSuiteId.value = null
   selectedId.value = firstCaseId()
 })
-const unassignedCount = computed(() => runSuites.value.filter((s) => s.ownerMainId == null).length)
+const unassignedCount = computed(() => runSuites.value.filter((s) => s.owners.length === 0 || s.owners.some((o) => o.memberId == null)).length)
 
 /** 테스터·담당자 이름 표시용 */
 const members = ref<Member[]>([])
@@ -163,47 +176,77 @@ const stepLightboxSrc = ref<string | null>(null)
 
 /* ─── 플랫폼 (실행 항목별 PC/Android/iOS, null=공통) ─── */
 const platformsInRun = computed(() => {
-  const out: PlatformKey[] = []
-  for (const c of scopedCases.value) {
-    if (c.platform && !out.includes(c.platform)) out.push(c.platform)
-  }
+  const keys = platformKeysOf(scopedCases.value)
   // OS 항목과 공통 항목이 섞였을 때만 "공통" 으로 거를 수 있다
-  if (out.length > 0 && scopedCases.value.some((c) => !c.platform)) out.push('COMMON')
-  return out
+  return keys.every((k) => k === 'COMMON') ? [] : keys
 })
 const platformFilter = ref<'all' | PlatformKey>('all')
 const visibleCases = computed(() =>
-  platformFilter.value === 'all' ? scopedCases.value : scopedCases.value.filter((c) => (c.platform ?? 'COMMON') === platformFilter.value),
+  platformFilter.value === 'all' ? scopedCases.value : scopedCases.value.filter((c) => platformKey(c.platform) === platformFilter.value),
 )
+
+/* ─── 케이스 한 줄 = 같은 케이스의 OS별 실행 항목 ─── */
+const allRows = computed(() => groupCaseRows(cases.value))
+/** 보는 범위와 OS 필터에 남은 항목만 담은 줄 */
+const visibleRows = computed<CaseRow[]>(() => {
+  const ids = new Set(visibleCases.value.map((c) => c.id))
+  return allRows.value
+    .map((r) => ({ first: r.first, items: r.items.filter((c) => ids.has(c.id)) }))
+    .filter((r) => r.items.length > 0)
+})
+const hasCase = (r: CaseRow, id: number | null) => r.items.some((c) => c.id === id)
+const selectedRow = computed(() =>
+  visibleRows.value.find((r) => hasCase(r, selectedId.value)) ?? allRows.value.find((r) => hasCase(r, selectedId.value)) ?? null)
+/** 이어서 볼 OS — 케이스를 옮겨도 유지한다. 그 OS가 없는 케이스를 지나가도 바뀌지 않고, 칩·탭을 누르면 바뀐다 */
+const lastPlatform = ref<PlatformKey | null>(null)
+async function selectPlatformItem(c: TestRunCase) {
+  if (await selectCase(c.id)) lastPlatform.value = platformKey(c.platform)
+}
+/** 줄을 골랐을 때 열 항목: 보던 OS → 내가 맡은 미수행 → 미수행 → 첫 항목 */
+function itemToOpen(r: CaseRow): TestRunCase {
+  const pending = r.items.filter((c) => c.result === 'PENDING')
+  return r.items.find((c) => platformKey(c.platform) === lastPlatform.value)
+    ?? pending.find(isOwnedCase) ?? pending[0] ?? r.items[0]!
+}
+function selectRow(r: CaseRow) {
+  if (hasCase(r, selectedId.value)) return
+  if (selectedCase.value) lastPlatform.value ??= platformKey(selectedCase.value.platform)
+  void selectCase(itemToOpen(r).id)
+}
+// OS 필터를 바꾸면 보던 케이스의 그 OS 항목으로 옮긴다
+watch(platformFilter, () => {
+  if (selectedId.value == null || visibleCases.value.some((c) => c.id === selectedId.value)) return
+  const full = allRows.value.find((r) => hasCase(r, selectedId.value))
+  const row = full && visibleRows.value.find((r) => r.first.id === full.first.id)
+  if (!row) return
+  lastPlatform.value = null
+  selectedId.value = row.items[0]!.id
+})
 
 /** 로컬 반영된 케이스 기준으로 재계산한 통계 (run.stats 는 로드 시점 값) */
 const stats = computed(() => {
-  const list = cases.value
-  const count = (r: TestRunCaseResult) => list.filter((c) => c.result === r).length
-  const pending = count('PENDING')
-  return {
-    total: list.length,
-    executed: list.length - pending,
-    pass: count('PASS'),
-    fail: count('FAIL'),
-    blocked: count('BLOCKED'),
-    skip: count('SKIP'),
-    nt: count('NT'),
-    na: count('NA'),
-  }
+  const s = itemStats(cases.value)
+  return { ...s, executed: s.total - s.pending }
 })
+const osStats = computed(() => platformStats(cases.value))
 /** TC 단위(플랫폼 결과를 합친) 지표 — 통합테스트 양식과 같은 정의 */
 const metrics = computed(() => runMetrics(cases.value))
 /** 좌측 목록 그룹: 시나리오별. 시나리오가 없는 런은 그룹 하나(헤더 없음). */
 const caseGroups = computed(() => {
-  const groups: { suite: TestRunSuite | null; cases: TestRunCase[] }[] = []
-  for (const c of visibleCases.value) {
-    const suite = c.runSuiteId != null ? runSuites.value.find((s) => s.id === c.runSuiteId) ?? null : null
+  const groups: { suite: TestRunSuite | null; rows: CaseRow[] }[] = []
+  for (const r of visibleRows.value) {
+    const suite = suiteOf(r.first) ?? null
     const last = groups[groups.length - 1]
-    if (last && last.suite?.id === suite?.id) last.cases.push(c)
-    else groups.push({ suite, cases: [c] })
+    if (last && last.suite?.id === suite?.id) last.rows.push(r)
+    else groups.push({ suite, rows: [r] })
   }
   return groups
+})
+/** 시나리오 패널의 이전·다음 — 보는 범위 안에서 흐름 순서대로 */
+const suiteNeighbors = computed(() => {
+  const list = scope.value === 'mine' ? runSuites.value.filter(isMine) : runSuites.value
+  const i = list.findIndex((s) => s.id === selectedSuiteId.value)
+  return { prev: i > 0 ? list[i - 1]! : null, next: i >= 0 ? list[i + 1] ?? null : null }
 })
 /** 왼쪽 목록의 진행률 — 보는 범위 기준 (위쪽 통계는 항상 전체) */
 const percent = computed(() =>
@@ -218,6 +261,7 @@ async function load() {
     const d = await testingApi.getRun(runId.value)
     detail.value = d
     platformFilter.value = 'all'
+    lastPlatform.value = null
     // ?case=<실행 항목 id> / ?suite=<런 시나리오 id> 로 들어오면(수행 이력·내가 할 테스트 등) 그것을 고른다
     const wantedCase = cases.value.find((c) => c.id === Number(route.query.case))
     const wantedSuite = wantedCase ? undefined : runSuites.value.find((s) => s.id === Number(route.query.suite))
@@ -246,6 +290,7 @@ watch(() => route.query.case, (raw) => {
   const c = cases.value.find((x) => x.id === Number(raw))
   if (!c) return
   if (!isMyCase(c)) chosenScope.value = 'all'
+  lastPlatform.value = null
   selectedId.value = c.id
 })
 // 같은 런을 보던 중 담당 지정 알림 등으로 ?scope=mine 이 되면 따라간다. 방금 지정됐다면 담당 정보부터 다시 받는다
@@ -257,7 +302,7 @@ watch(() => route.query.scope, (raw) => {
 // 고른 항목이 목록 밖(스크롤 아래)에 있으면 보이게 한다 — 링크로 들어오거나 키보드로 옮길 때
 watch(selectedId, (id) => {
   if (id == null || !import.meta.client) return
-  nextTick(() => document.querySelector(`[data-run-case="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
+  nextTick(() => document.querySelector(`[data-run-row="${selectedRow.value?.first.id}"]`)?.scrollIntoView({ block: 'nearest' }))
 })
 
 function goBack() {
@@ -475,15 +520,15 @@ function onKeydown(e: KeyboardEvent) {
   if (newRunOpen.value || duplicateOpen.value || qaOpen.value) return
   const el = e.target as HTMLElement | null
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
-  const list = visibleCases.value
+  const list = visibleRows.value
   if (list.length === 0) return
-  const idx = list.findIndex((c) => c.id === selectedId.value)
+  const idx = list.findIndex((r) => hasCase(r, selectedId.value))
   const next = idx < 0
     ? 0
     : e.key === 'ArrowDown'
       ? Math.min(idx + 1, list.length - 1)
       : Math.max(idx - 1, 0)
-  void selectCase(list[next]!.id)
+  selectRow(list[next]!)
   e.preventDefault()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -566,6 +611,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </button>
           </div>
         </div>
+        <PlatformProgress :stats="osStats" class="mt-2 text-xs lg:justify-end" />
       </div>
 
       <p v-if="actionError" class="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ actionError }}</p>
@@ -662,7 +708,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
                   ]"
                   @click="platformFilter = p"
-                >{{ p === 'COMMON' ? $t('testrun.platform.common') : PLATFORM_LABELS[p] }}</button>
+                >{{ platformLabel(p) }}</button>
               </div>
             </div>
             <ul v-if="visibleCases.length > 0" class="max-h-[calc(100vh-16rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
@@ -672,7 +718,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <button
                   type="button"
                   :class="[
-                    'flex w-full items-center gap-2 border-l-4 border-emerald-500 px-4 py-2.5 text-left text-xs dark:border-emerald-400',
+                    'flex w-full flex-wrap items-center gap-x-2 gap-y-1 border-l-4 border-emerald-500 px-4 py-2.5 text-left text-xs dark:border-emerald-400',
                     g.suite.id === selectedSuiteId
                       ? 'bg-emerald-50 dark:bg-emerald-950'
                       : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700',
@@ -682,35 +728,55 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
                     <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
                   </span>
-                  <TestOwnerName :member-id="g.suite.ownerMainId" :members="members" class="max-w-28 shrink-0" />
                   <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
+                  <TestSuiteOwners :suite="g.suite" :members="members" class="w-full" />
                 </button>
               </li>
               <li v-else-if="runSuites.length > 0" class="sticky top-0 z-10 border-l-4 border-slate-300 bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400">
                 {{ $t('testcase.suite.unsorted') }}
               </li>
-              <li v-for="c in g.cases" :key="c.id">
-                <button
-                  type="button"
-                  :data-run-case="c.id"
-                  :class="[
-                    'flex w-full items-center gap-2 px-4 py-2.5 text-left transition',
-                    c.id === selectedId ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
-                  ]"
-                  @click="selectCase(c.id)"
-                >
-                  <component :is="RESULT_META[c.result].icon" :class="['h-4 w-4 shrink-0', RESULT_META[c.result].cls]" />
+              <!-- 케이스 한 줄: 제목 + OS별 결과 칩. OS 구분이 없으면 결과 아이콘만 -->
+              <li
+                v-for="r in g.rows"
+                :key="r.first.id"
+                :data-run-row="r.first.id"
+                :class="[
+                  'flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 transition',
+                  hasCase(r, selectedId) ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
+                ]"
+              >
+                <button type="button" class="flex min-w-40 flex-1 items-center gap-2 py-0.5 text-left" :title="r.first.title" @click="selectRow(r)">
+                  <component
+                    :is="RESULT_META[r.first.result].icon"
+                    v-if="!r.first.platform"
+                    :class="['h-4 w-4 shrink-0', RESULT_META[r.first.result].cls]"
+                  />
                   <span
                     :class="[
                       'min-w-0 flex-1 truncate text-sm',
-                      c.id === selectedId ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300',
+                      hasCase(r, selectedId) ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300',
                     ]"
-                  >{{ c.title }}</span>
-                  <span
-                    v-if="c.platform"
-                    class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-3xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                  >{{ PLATFORM_LABELS[c.platform] ?? c.platform }}</span>
+                  >{{ r.first.title }}</span>
                 </button>
+                <span v-if="r.first.platform" class="flex shrink-0 gap-1">
+                  <button
+                    v-for="c in r.items"
+                    :key="c.id"
+                    type="button"
+                    :aria-pressed="c.id === selectedId"
+                    :aria-label="$t('testrun.detail.caseOs', { title: c.title, platform: platformLabel(platformKey(c.platform)), result: $t(`testrun.result.${c.result.toLowerCase()}`) })"
+                    :class="[
+                      'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-3xs font-medium transition-colors',
+                      c.id === selectedId
+                        ? 'border-emerald-500 bg-white text-slate-800 dark:border-emerald-400 dark:bg-slate-900 dark:text-slate-100'
+                        : 'border-slate-200 text-slate-500 hover:border-slate-400 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500',
+                    ]"
+                    @click="selectPlatformItem(c)"
+                  >
+                    {{ platformLabel(platformKey(c.platform)) }}
+                    <component :is="RESULT_META[c.result].icon" :class="['h-3.5 w-3.5 shrink-0', RESULT_META[c.result].cls]" />
+                  </button>
+                </span>
               </li>
               </template>
             </ul>
@@ -727,15 +793,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             :cases="cases.filter((c) => c.runSuiteId === selectedSuite!.id)"
             :members="members"
             :readonly="isClosed"
+            :prev="suiteNeighbors.prev"
+            :next="suiteNeighbors.next"
+            @navigate="selectSuite"
             @saved="applySuites([$event])"
           />
           <div v-else-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <!-- OS 탭 — 결과·메모·QA 연결은 OS마다 기록한다 -->
+            <div v-if="selectedRow && selectedCase.platform" class="mb-4 flex flex-wrap gap-1">
+              <button
+                v-for="c in selectedRow.items"
+                :key="c.id"
+                type="button"
+                :aria-pressed="c.id === selectedId"
+                :class="[
+                  'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+                  c.id === selectedId
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-400'
+                    : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800/60',
+                ]"
+                @click="selectPlatformItem(c)"
+              >
+                {{ platformLabel(platformKey(c.platform)) }}
+                <component :is="RESULT_META[c.result].icon" :class="['h-3.5 w-3.5 shrink-0', RESULT_META[c.result].cls]" />
+              </button>
+            </div>
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
-              <span
-                v-if="selectedCase.platform"
-                class="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-600 dark:bg-sky-500/10 dark:text-sky-400"
-              >{{ PLATFORM_LABELS[selectedCase.platform] ?? selectedCase.platform }}</span>
               <PriorityBadge :priority="selectedCase.priority" />
               <NuxtLink
                 v-if="selectedCase.qaItemId"
@@ -762,7 +846,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div v-if="selectedCaseSuite" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.suite.ownerMainId') }}</dt>
-                <dd class="min-w-0"><TestOwnerName :member-id="selectedCaseSuite.ownerMainId" :members="members" /></dd>
+                <dd class="min-w-0"><TestOwnerName :member-id="suiteOwner(selectedCaseSuite, platformKey(selectedCase.platform))" :members="members" /></dd>
               </div>
               <div v-if="selectedCase.executedBy" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.tester') }}</dt>

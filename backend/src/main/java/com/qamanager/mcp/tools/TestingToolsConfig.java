@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.qamanager.mcp.tools.McpTool.SCOPE_READ;
 import static com.qamanager.mcp.tools.McpTool.SCOPE_WRITE;
@@ -53,6 +54,7 @@ public class TestingToolsConfig {
     static final List<String> PRIORITIES = List.of("P0", "P1", "P2");
     static final List<String> UPDATE_STATUSES = Arrays.stream(UpdateStatus.values()).map(UpdateStatus::getCode).toList();
     static final List<String> PLATFORMS = List.of("PC", "ANDROID", "IOS");
+    private static final List<String> OWNER_PLATFORMS = List.of("PC", "ANDROID", "IOS", "COMMON");
     /** NT: 테스트 불가(환경 미비·Spec Out), NA: 미구현·플랫폼 미지원 */
     static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP", "NT", "NA");
     /** 회차별 시나리오 상태 · 결과 */
@@ -504,7 +506,7 @@ public class TestingToolsConfig {
                         throw new McpToolException("caseIds 은(는) 필수이고 케이스가 하나 이상 있어야 합니다.");
                     }
                     List<String> platforms = args.optStringList("platforms", PLATFORMS);
-                    return testing.createRun(updateId, new TestingDto.RunCreateRequest(name, caseIds, platforms));
+                    return testing.createRun(updateId, new TestingDto.RunCreateRequest(name, caseIds, platforms), memberId);
                 });
     }
 
@@ -562,7 +564,8 @@ public class TestingToolsConfig {
                         + "멤버 id 에 0 을 보내면 지정을 풀고, note·날짜에 빈 문자열(\"\")을 보내면 지운다. 종료된 런은 다시 열어야 고칠 수 있다.",
                 object(List.of("runSuiteId"),
                         "runSuiteId", integer("런 시나리오 id"),
-                        "ownerMainId", integer("담당자(정) 멤버 id"),
+                        "ownerMainId", integer("담당자(정) 멤버 id. platform 을 생략하면 모든 OS에 지정"),
+                        "platform", oneOf("담당자(정)를 지정할 OS. COMMON 은 OS 구분 없는 항목", OWNER_PLATFORMS),
                         "ownerSubId", integer("담당자(부) 멤버 id"),
                         "reviewerId", integer("확인자 멤버 id"),
                         "status", oneOf("상태", RUN_SUITE_STATUSES),
@@ -578,12 +581,15 @@ public class TestingToolsConfig {
                     if (keys.stream().noneMatch(args::has)) {
                         throw new McpToolException("바꿀 항목이 없습니다. " + String.join(", ", keys) + " 중 하나 이상을 보내세요.");
                     }
+                    if (args.has("platform") && !args.has("ownerMainId")) {
+                        throw new McpToolException("platform 은 ownerMainId 와 함께 보내세요.");
+                    }
                     TestingDto.RunSuiteResponse cur = testing.getRunSuite(id);
                     String status = args.optOneOf("status", RUN_SUITE_STATUSES);
                     String result = args.optOneOf("result", RUN_SUITE_RESULTS);
                     String note = clearable(args, "note", NOTE_MAX);
                     return testing.updateRunSuite(id, new TestingDto.RunSuiteUpdateRequest(
-                            member(args, "ownerMainId", cur.ownerMainId()),
+                            null, // 담당자(정)는 아래 owners 로 보낸다
                             member(args, "ownerSubId", cur.ownerSubId()),
                             member(args, "reviewerId", cur.reviewerId()),
                             status != null ? status : cur.status(),
@@ -591,7 +597,8 @@ public class TestingToolsConfig {
                             note == null ? cur.note() : note.isEmpty() ? null : note,
                             date(args, "startedAt", cur.startedAt()),
                             date(args, "completedAt", cur.completedAt()),
-                            date(args, "reviewedAt", cur.reviewedAt())), memberId);
+                            date(args, "reviewedAt", cur.reviewedAt()),
+                            owners(args, cur.owners())), memberId);
                 });
     }
 
@@ -600,6 +607,22 @@ public class TestingToolsConfig {
         if (!args.has(key)) return current;
         Long id = args.optLong(key);
         return id == null || id == 0 ? null : id;
+    }
+
+    /** 바뀐 담당자(정)를 반영한 OS별 목록. ownerMainId 를 보내지 않았으면 null(그대로). */
+    private static List<TestingDto.SuiteOwner> owners(McpToolArgs args, List<TestingDto.SuiteOwner> current) {
+        if (!args.has("ownerMainId")) return null;
+        Long owner = member(args, "ownerMainId", null);
+        String key = args.optOneOf("platform", OWNER_PLATFORMS);
+        if (key == null) {
+            return current.stream().map(o -> new TestingDto.SuiteOwner(o.platform(), owner)).toList();
+        }
+        String platform = "COMMON".equals(key) ? null : key;
+        if (current.stream().noneMatch(o -> Objects.equals(o.platform(), platform))) {
+            throw new McpToolException("이 시나리오에는 " + key + " 실행 항목이 없습니다.");
+        }
+        return current.stream()
+                .map(o -> Objects.equals(o.platform(), platform) ? new TestingDto.SuiteOwner(platform, owner) : o).toList();
     }
 
     /** 보내지 않았으면 지금 값, 빈 문자열이면 지움, 그 밖엔 YYYY-MM-DD */

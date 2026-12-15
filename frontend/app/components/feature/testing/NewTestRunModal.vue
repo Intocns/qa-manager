@@ -3,13 +3,16 @@ import { ChevronDown, Info, Loader2, Minus, Search } from '@lucide/vue'
 import AppDialog from '~/components/base/AppDialog.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
-import { PLATFORM_LABELS } from '~/utils/testRunMetrics'
+import ScenarioFlow from '~/components/feature/testing/ScenarioFlow.vue'
+import type { FlowStep } from '~/components/feature/testing/ScenarioFlow.vue'
+import { PLATFORM_LABELS, platformOf } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 import {
-  defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, platformState,
-  RUN_NAME_MAX, RUN_PLATFORMS, SOURCE_SCOPES, toItems, togglePlatform,
+  activePlatforms, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
+  reorderVisible, RUN_NAME_MAX, RUN_PLATFORMS, setOwner, SOURCE_SCOPES, suiteOrder, toItems, togglePlatform,
 } from '~/utils/testRunSetup'
-import type { PlatformPlan, SourceScope } from '~/utils/testRunSetup'
-import type { ProjectUpdate, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
+import type { OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
+import type { Member, ProjectUpdate, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
 
 const props = defineProps<{
   open: boolean
@@ -23,6 +26,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; created: [detail: TestRunDetail] }>()
 
 const testingApi = useTesting()
+const membersApi = useMembers()
+const platformLabel = usePlatformLabel()
 const { confirmDialog } = useAppDialog()
 const { t } = useI18n()
 
@@ -37,6 +42,11 @@ const runs = ref<TestRun[]>([])
 const selected = ref(new Set<number>())
 /** 케이스별 실행 OS — 선택하지 않은 케이스의 값도 들고 있다 */
 const plan = ref<PlatformPlan>(new Map())
+/** 시나리오 × OS 담당자(정) — OS를 꺼도 들고 있어 다시 켜면 돌아온다 */
+const owners = ref<OwnerPlan>(new Map())
+/** 시나리오 순서(흐름). 케이스를 모두 뺀 시나리오도 자리를 지킨다 */
+const order = ref<number[]>([])
+const members = ref<Member[]>([])
 /** 케이스 검색어 / 접은 스위트 — 아래 open watch(immediate)가 초기화하므로 그보다 먼저 선언한다 */
 const search = ref('')
 const collapsed = ref(new Set<string>())
@@ -88,6 +98,8 @@ async function applySource(run: TestRun | null, nextScope: SourceScope) {
       const picked = fromRun(detail.cases, cases.value, suites.value, nextScope)
       selected.value = picked.selected
       plan.value = picked.plan
+      owners.value = ownersFromRun(detail.suites ?? [])
+      order.value = suiteOrder(suites.value, detail.suites ?? [])
       sourceNotice.value = { deletedCases: picked.deletedCases, excludedNa: picked.excludedNa }
     } catch (e: any) {
       error.value = e?.data?.message ?? t('testrun.modal.sourceLoadFailed')
@@ -99,6 +111,8 @@ async function applySource(run: TestRun | null, nextScope: SourceScope) {
     // 런은 보통 전체 케이스 실행이 출발점
     selected.value = new Set(cases.value.map((c) => c.id))
     plan.value = defaultPlan(cases.value, suites.value)
+    owners.value = new Map()
+    order.value = suiteOrder(suites.value)
     sourceNotice.value = { deletedCases: 0, excludedNa: 0 }
   }
   source.value = run
@@ -118,7 +132,7 @@ async function changeSource(id: number | null, nextScope?: SourceScope) {
 }
 
 /* ─── 닫기: 손댄 내용이 있으면 확인 ─── */
-/** 케이스·OS 선택을 직접 고쳤는지 (시작 구성을 바꾸면 다시 false) */
+/** 케이스·OS·담당자·순서를 직접 고쳤는지 (시작 구성을 바꾸면 다시 false) */
 const selectionTouched = ref(false)
 const sourceTouched = ref(false)
 const dirty = computed(() => selectionTouched.value || sourceTouched.value
@@ -137,6 +151,8 @@ watch(() => props.open, async (v) => {
   source.value = null
   selected.value = new Set()
   plan.value = new Map()
+  owners.value = new Map()
+  order.value = []
   search.value = ''
   collapsed.value = new Set()
   selectionTouched.value = false
@@ -148,14 +164,16 @@ watch(() => props.open, async (v) => {
   name.value = autoName.value = defaultName()
   loading.value = true
   try {
-    const [s, c, r] = await Promise.all([
+    const [s, c, r, m] = await Promise.all([
       testingApi.listSuites(props.projectId),
       testingApi.listCases(props.projectId),
       testingApi.listRunsByProject(props.projectId),
+      membersApi.list(),
     ])
     suites.value = s
     cases.value = c
     runs.value = r
+    members.value = m
     const from = r.find((x) => x.id === props.sourceRunId) ?? null
     // 이전 런의 업데이트가 아직 배포 전이면 같은 업데이트에서 다시 테스트하는 것으로 본다
     if (from && props.updateId == null && open.some((u) => u.id === from.updateId)) updateId.value = from.updateId
@@ -170,11 +188,13 @@ watch(() => props.open, async (v) => {
 
 interface CaseGroup {
   key: string
+  /** 미분류는 null — 담당자와 순서를 정할 수 없다 */
+  suiteId: number | null
   name: string
   cases: TestCase[]
 }
 
-/** 스위트별 그룹(미분류 포함). 케이스 없는 스위트는 표시하지 않는다. */
+/** 흐름 순서대로 놓은 스위트별 그룹(미분류는 맨 뒤). 케이스 없는 스위트는 표시하지 않는다. */
 const groups = computed<CaseGroup[]>(() => {
   const bySuite = new Map<number, TestCase[]>()
   const ungrouped: TestCase[] = []
@@ -188,11 +208,12 @@ const groups = computed<CaseGroup[]>(() => {
     bySuite.set(c.suiteId, arr)
   }
   const list: CaseGroup[] = []
-  for (const s of [...suites.value].sort((a, b) => a.sortOrder - b.sortOrder)) {
-    const arr = bySuite.get(s.id)
-    if (arr && arr.length > 0) list.push({ key: `s-${s.id}`, name: s.name, cases: arr })
+  const suiteById = new Map(suites.value.map((s) => [s.id, s]))
+  for (const id of order.value) {
+    const arr = bySuite.get(id)
+    if (arr && arr.length > 0) list.push({ key: `s-${id}`, suiteId: id, name: suiteById.get(id)!.name, cases: arr })
   }
-  if (ungrouped.length > 0) list.push({ key: 'ungrouped', name: t('testrun.modal.ungrouped'), cases: ungrouped })
+  if (ungrouped.length > 0) list.push({ key: 'ungrouped', suiteId: null, name: t('testrun.modal.ungrouped'), cases: ungrouped })
   return list
 })
 
@@ -301,6 +322,62 @@ function osButtons(ids: { all: number[]; selected: number[] }) {
 }
 const allOs = computed(() => ({ all: allIds.value, selected: selectedIds.value }))
 
+/* ─── OS별 담당자(정) ─── */
+const UNASSIGNED = 0
+const memberOptions = computed(() => [
+  { value: UNASSIGNED, label: t('testrun.owner.none') },
+  ...members.value.map((m) => ({ value: m.id, label: m.name })),
+])
+/** 시나리오마다 실제로 실행될 OS (케이스를 고른 시나리오만) */
+const activeKeys = computed(() => new Map(groups.value.flatMap((g): [number, PlatformKey[]][] =>
+  (g.suiteId == null ? [] : [[g.suiteId, activePlatforms(idsOf(g).selected, plan.value)]]))))
+const keysOf = (g: CaseGroup) => (g.suiteId == null ? [] : activeKeys.value.get(g.suiteId) ?? [])
+const ownerOf = (suiteId: number, key: PlatformKey) => owners.value.get(suiteId)?.[key] ?? UNASSIGNED
+function assignOwner(suiteIds: number[], key: PlatformKey, memberId: number) {
+  owners.value = setOwner(owners.value, suiteIds, key, memberId)
+  selectionTouched.value = true
+}
+/** 일괄 적용 줄: 그 OS를 실행하는 시나리오가 있으면 담당자 칸을 보이고, 서로 다르면 undefined(여러 명) */
+const bulkOwners = computed(() => {
+  const out = new Map<PlatformKey, number | undefined>()
+  for (const [suiteId, keys] of activeKeys.value) {
+    for (const k of keys) {
+      const id = ownerOf(suiteId, k)
+      out.set(k, !out.has(k) || out.get(k) === id ? id : undefined)
+    }
+  }
+  return out
+})
+const orderedSuiteIds = computed(() => groups.value.flatMap((g) => (g.suiteId == null ? [] : [g.suiteId])))
+
+/* ─── 시나리오 흐름 ─── */
+const flowSteps = computed<FlowStep[]>(() => groups.value.flatMap((g) => {
+  const count = idsOf(g).selected.length
+  if (g.suiteId == null || count === 0) return []
+  return [{
+    id: g.suiteId, name: g.name, cases: count,
+    owners: keysOf(g).map((k) => {
+      const id = ownerOf(g.suiteId!, k)
+      return { label: platformLabel(k), name: id === UNASSIGNED ? null : members.value.find((m) => m.id === id)?.name ?? t('common.state.unknown') }
+    }),
+  }]
+}))
+const isDefaultOrder = computed(() => suiteOrder(suites.value).every((id, i) => order.value[i] === id))
+function setOrder(next: number[]) {
+  order.value = next
+  selectionTouched.value = true
+}
+/** 흐름 카드를 누르면 아래 목록의 그 시나리오로 옮긴다 */
+const listEl = ref<HTMLElement | null>(null)
+async function showScenario(suiteId: number) {
+  search.value = ''
+  await nextTick()
+  const el = listEl.value?.querySelector<HTMLElement>(`[data-scenario="${suiteId}"]`)
+  if (!el || !listEl.value) return
+  listEl.value.scrollIntoView({ block: 'nearest' })
+  listEl.value.scrollTop = el.offsetTop
+}
+
 const runItemCount = computed(() => itemCount(selectedIds.value, plan.value))
 const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0 && !sourceLoading.value)
 
@@ -313,6 +390,9 @@ async function onSubmit() {
       name: name.value.trim(),
       items: toItems(selectedIds.value, plan.value), // 화면에 보이는 순서(스위트 정렬 → 미분류)
       ownersFromRunId: source.value?.id,
+      owners: flowSteps.value.flatMap(({ id }) => (activeKeys.value.get(id) ?? [])
+        .map((k) => ({ suiteId: id, platform: platformOf(k), memberId: ownerOf(id, k) }))),
+      suiteOrder: flowSteps.value.map((s) => s.id),
     })
     emit('created', detail)
   } catch (e: any) {
@@ -330,7 +410,7 @@ const sourceMessages = computed(() => [
 </script>
 
 <template>
-  <AppDialog :open="open" :title="$t('testrun.modal.title')" max-width="max-w-2xl" @close="requestClose">
+  <AppDialog :open="open" :title="$t('testrun.modal.title')" max-width="max-w-4xl" @close="requestClose">
     <form id="new-testrun-form" class="space-y-4" @submit.prevent="onSubmit">
       <div v-if="runs.length > 0 && cases.length > 0">
         <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.sourceLabel') }}</span>
@@ -381,6 +461,23 @@ const sourceMessages = computed(() => [
         />
       </label>
 
+      <!-- 시나리오 흐름: 수행 순서 -->
+      <div v-if="!loading && flowSteps.length > 0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.flow.title') }}</span>
+          <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.hint') }}</span>
+          <button
+            v-if="!isDefaultOrder"
+            type="button"
+            class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            @click="setOrder(suiteOrder(suites))"
+          >{{ $t('testrun.flow.reset') }}</button>
+        </div>
+        <div class="mt-2 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+          <ScenarioFlow :steps="flowSteps" @reorder="(ids) => setOrder(reorderVisible(order, ids))" @select="showScenario" />
+        </div>
+      </div>
+
       <div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.casesLabel') }}</span>
@@ -420,19 +517,41 @@ const sourceMessages = computed(() => [
           />
         </div>
         <!-- OS 일괄 적용 -->
-        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
-          <button
-            v-for="b in osButtons(allOs)"
-            :key="b.p"
-            type="button"
-            :aria-pressed="b.pressed"
-            :title="b.title"
-            :disabled="selectedIds.length === 0"
-            :class="['inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
-            @click="toggleOs(allOs, b.p)"
-          >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
-          <button type="button" class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="resetOs">{{ $t('testrun.modal.platformReset') }}</button>
+        <div class="mt-2 flex flex-wrap items-start gap-2 text-xs">
+          <span class="py-1 font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
+          <div v-for="b in osButtons(allOs)" :key="b.p" class="w-28 space-y-1">
+            <button
+              type="button"
+              :aria-pressed="b.pressed"
+              :title="b.title"
+              :disabled="selectedIds.length === 0"
+              :class="['flex w-full items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+              @click="toggleOs(allOs, b.p)"
+            >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+            <AppSelect
+              v-if="bulkOwners.has(b.p)"
+              size="xs"
+              searchable
+              :label="$t('testrun.modal.ownerForAll', { platform: b.label })"
+              :model-value="bulkOwners.get(b.p)"
+              :options="memberOptions"
+              :placeholder="$t('testrun.modal.ownersMixed')"
+              @update:model-value="(id: number) => assignOwner(orderedSuiteIds, b.p, id)"
+            />
+          </div>
+          <div v-if="bulkOwners.has('COMMON')" class="w-28 space-y-1">
+            <span class="block border border-transparent py-1 text-center text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
+            <AppSelect
+              size="xs"
+              searchable
+              :label="$t('testrun.modal.ownerForAll', { platform: platformLabel('COMMON') })"
+              :model-value="bulkOwners.get('COMMON')"
+              :options="memberOptions"
+              :placeholder="$t('testrun.modal.ownersMixed')"
+              @update:model-value="(id: number) => assignOwner(orderedSuiteIds, 'COMMON', id)"
+            />
+          </div>
+          <button type="button" class="ml-auto py-1 font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="resetOs">{{ $t('testrun.modal.platformReset') }}</button>
         </div>
         <p class="mt-1 text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</p>
         <div
@@ -441,13 +560,13 @@ const sourceMessages = computed(() => [
         >
           {{ $t('testrun.modal.noSearchMatch') }}
         </div>
-        <div v-else class="mt-2 max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
-          <div v-for="g in visibleGroups" :key="g.key">
+        <div v-else ref="listEl" class="relative mt-2 max-h-96 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div v-for="g in visibleGroups" :key="g.key" :data-scenario="g.suiteId">
             <!-- 스위트(1단계) -->
-            <div class="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800">
+            <div class="sticky top-0 z-10 flex flex-wrap items-start gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800">
               <button
                 type="button"
-                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
+                class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
                 :aria-expanded="!isCollapsed(g)"
                 :aria-label="isCollapsed(g) ? $t('testrun.modal.expandSuite', { name: g.name }) : $t('testrun.modal.collapseSuite', { name: g.name })"
                 :disabled="searching"
@@ -455,7 +574,7 @@ const sourceMessages = computed(() => [
               >
                 <ChevronDown :class="['h-3.5 w-3.5 transition-transform', isCollapsed(g) && '-rotate-90']" />
               </button>
-              <label class="flex min-w-32 flex-1 cursor-pointer items-center gap-2">
+              <label class="flex min-w-32 flex-1 cursor-pointer items-center gap-2 py-0.5">
                 <input
                   type="checkbox"
                   :checked="groupChecked(g)"
@@ -466,18 +585,41 @@ const sourceMessages = computed(() => [
                 <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
                 <span class="tabular-nums text-3xs text-slate-400 dark:text-slate-500">{{ g.cases.filter((c) => selected.has(c.id)).length }} / {{ g.cases.length }}</span>
               </label>
-              <div class="ml-auto flex shrink-0 items-center gap-1">
+              <!-- OS 버튼 아래에 그 OS의 담당자(정) -->
+              <div class="ml-auto flex flex-wrap items-start justify-end gap-1">
+                <div v-if="keysOf(g).includes('COMMON')" class="w-28 space-y-1">
+                  <span class="block border border-transparent py-0.5 text-center text-2xs text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
+                  <AppSelect
+                    size="xs"
+                    searchable
+                    :label="$t('testrun.modal.ownerFor', { name: g.name, platform: platformLabel('COMMON') })"
+                    :model-value="ownerOf(g.suiteId!, 'COMMON')"
+                    :options="memberOptions"
+                    :placeholder="$t('common.state.unknown')"
+                    @update:model-value="(id: number) => assignOwner([g.suiteId!], 'COMMON', id)"
+                  />
+                </div>
+                <div v-for="b in osButtons(idsOf(g))" :key="b.p" class="w-28 space-y-1">
                 <button
-                  v-for="b in osButtons(idsOf(g))"
-                  :key="b.p"
                   type="button"
                   :aria-label="$t('testrun.modal.platformFor', { name: g.name, platform: b.label })"
                   :aria-pressed="b.pressed"
                   :title="b.title"
                   :disabled="idsOf(g).selected.length === 0"
-                  :class="['inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-2xs font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+                  :class="['flex w-full items-center justify-center gap-0.5 rounded border px-1.5 py-0.5 text-2xs font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
                   @click="toggleOs(idsOf(g), b.p)"
                 >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+                <AppSelect
+                  v-if="keysOf(g).includes(b.p)"
+                  size="xs"
+                  searchable
+                  :label="$t('testrun.modal.ownerFor', { name: g.name, platform: b.label })"
+                  :model-value="ownerOf(g.suiteId!, b.p)"
+                  :options="memberOptions"
+                  :placeholder="$t('common.state.unknown')"
+                  @update:model-value="(id: number) => assignOwner([g.suiteId!], b.p, id)"
+                />
+                </div>
               </div>
             </div>
             <!-- 케이스(2단계): 스위트 체크박스 아래로 들여 쓰고 세로선으로 소속을 보인다 -->

@@ -1,12 +1,23 @@
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import type { Member, TestRunCase, TestRunSuite, TestRunSuiteResult, TestRunSuiteStatus } from '~/types/api'
-import { runMetrics } from '~/utils/testRunMetrics'
+import { platformKey, platformOf, runMetrics } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 
 /** 회차(런)별 시나리오 수행 정보 — 담당자·확인자·상태·결과·날짜와 소속 TC 집계. */
-const props = defineProps<{ suite: TestRunSuite; cases: TestRunCase[]; members: Member[]; readonly: boolean }>()
-const emit = defineEmits<{ saved: [suite: TestRunSuite] }>()
+const props = defineProps<{
+  suite: TestRunSuite
+  cases: TestRunCase[]
+  members: Member[]
+  readonly: boolean
+  /** 흐름에서 앞·뒤 시나리오 */
+  prev?: TestRunSuite | null
+  next?: TestRunSuite | null
+}>()
+const emit = defineEmits<{ saved: [suite: TestRunSuite]; navigate: [id: number] }>()
+const platformLabel = usePlatformLabel()
 
 const testing = useTesting()
 const { t } = useI18n()
@@ -21,7 +32,6 @@ const memberOptions = computed(() => [
 ])
 
 const form = reactive({
-  ownerMainId: null as number | null,
   ownerSubId: null as number | null,
   reviewerId: null as number | null,
   status: 'NOT_STARTED' as TestRunSuiteStatus,
@@ -32,15 +42,27 @@ const form = reactive({
   reviewedAt: '',
 })
 const formOf = (s: TestRunSuite): typeof form => ({
-  ownerMainId: s.ownerMainId, ownerSubId: s.ownerSubId, reviewerId: s.reviewerId,
+  ownerSubId: s.ownerSubId ?? null, reviewerId: s.reviewerId ?? null,
   status: s.status, result: s.result, note: s.note ?? '',
   startedAt: s.startedAt ?? '', completedAt: s.completedAt ?? '', reviewedAt: s.reviewedAt ?? '',
 })
-watch(() => props.suite, (s) => { Object.assign(form, formOf(s)) }, { immediate: true })
+/** 실행 항목이 있는 OS마다 담당자(정) 하나 */
+type OwnerForm = Partial<Record<PlatformKey, number | null>>
+const owners = ref<OwnerForm>({})
+const ownersOf = (s: TestRunSuite): OwnerForm => Object.fromEntries(s.owners.map((o) => [platformKey(o.platform), o.memberId ?? null]))
+const ownerKeys = computed(() => props.suite.owners.map((o) => platformKey(o.platform)))
+const ownerLabel = (k: PlatformKey) =>
+  (ownerKeys.value.length === 1 && k === 'COMMON' ? t('testrun.suite.ownerMainId') : `${t('testrun.suite.ownerMainId')} · ${platformLabel(k)}`)
+watch(() => props.suite, (s) => {
+  Object.assign(form, formOf(s))
+  owners.value = ownersOf(s)
+}, { immediate: true })
 /** 저장하지 않은 내용이 있는지 — 다른 항목으로 옮기기 전에 런 화면이 확인한다 */
 const dirty = computed(() => {
   const saved = formOf(props.suite)
-  return !props.readonly && (Object.keys(saved) as (keyof typeof form)[]).some((k) => form[k] !== saved[k])
+  const savedOwners = ownersOf(props.suite)
+  return !props.readonly && ((Object.keys(saved) as (keyof typeof form)[]).some((k) => form[k] !== saved[k])
+    || ownerKeys.value.some((k) => owners.value[k] !== savedOwners[k]))
 })
 defineExpose({ dirty })
 
@@ -54,6 +76,7 @@ async function save() {
   try {
     const saved = await testing.updateRunSuite(props.suite.id, {
       ...form,
+      owners: ownerKeys.value.map((k) => ({ platform: platformOf(k), memberId: owners.value[k] ?? null })),
       note: form.note.trim() || null,
       startedAt: form.startedAt || null,
       completedAt: form.completedAt || null,
@@ -73,6 +96,27 @@ const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 tex
 
 <template>
   <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <!-- 흐름: 이전 · 다음 시나리오 -->
+    <nav v-if="prev || next" class="mb-3 flex items-center justify-between gap-3 text-xs">
+      <button
+        v-if="prev"
+        type="button"
+        :aria-label="`${$t('testrun.flow.prevScenario')}: ${prev.name}`"
+        class="inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+        @click="emit('navigate', prev.id)"
+      >
+        <ChevronLeft class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ prev.name }}</span>
+      </button>
+      <button
+        v-if="next"
+        type="button"
+        :aria-label="`${$t('testrun.flow.nextScenario')}: ${next.name}`"
+        class="ml-auto inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+        @click="emit('navigate', next.id)"
+      >
+        <span class="truncate">{{ next.name }}</span><ChevronRight class="h-3.5 w-3.5 shrink-0" />
+      </button>
+    </nav>
     <p v-if="suite.category" class="text-xs text-slate-400 dark:text-slate-500">{{ suite.category }}</p>
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">
@@ -108,7 +152,13 @@ const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 tex
     <form class="mt-5 space-y-3" @submit.prevent="save">
       <fieldset :disabled="readonly" class="space-y-3">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label v-for="k in (['ownerMainId', 'ownerSubId', 'reviewerId'] as const)" :key="k" class="block">
+          <label v-for="k in ownerKeys" :key="k" class="block">
+            <span :class="labelCls">{{ ownerLabel(k) }}</span>
+            <AppSelect v-model="owners[k]" class="mt-1" size="md" :options="memberOptions" />
+          </label>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label v-for="k in (['ownerSubId', 'reviewerId'] as const)" :key="k" class="block">
             <span :class="labelCls">{{ $t(`testrun.suite.${k}`) }}</span>
             <AppSelect v-model="form[k]" class="mt-1" size="md" :options="memberOptions" />
           </label>

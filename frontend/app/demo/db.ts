@@ -12,7 +12,10 @@ import type {
   TestRun,
   TestRunDetail,
   TestRunStats,
+  TestRunSuite,
 } from '~/types/api'
+import { itemStats, platformKeysOf, platformOf, platformStats } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 import type {
   DemoComment,
   DemoMember,
@@ -22,14 +25,15 @@ import type {
   DemoState,
   DemoTestFlow,
   DemoTestRun,
+  DemoTestRunSuite,
   DemoUpdate,
 } from './types'
 import { createSeed } from './seed'
 
-// v11: 스위트 기본 OS 시드. (v10: 런 시나리오(담당자) 시드)
+// v12: 런 시나리오 담당자(정)를 OS별로. (v11: 스위트 기본 OS 시드)
 // v9: 플로우 노드 참고 이미지 시드. (v8: 실행 항목 플랫폼, v7: 테스트 케이스 관리 시드)
 // (v6: 계정 권한(accountRole) 추가, v5: 시드 다국어화(ko/en), v4: OTP 체험 계정(hanboan) 추가, v3: 다중 GitHub repo + 알림센터 시드)
-const LS_KEY = 'qa-demo-state-v11'
+const LS_KEY = 'qa-demo-state-v12'
 
 /** 호출 시점에 i18n 에 lazy 접근. nuxt 컨텍스트 밖(테스트 등)에서는 한국어 폴백. */
 function tr(key: string, fallback: string): string {
@@ -201,26 +205,27 @@ export class DemoDb {
 
   /** 런 통계는 저장하지 않고 런 케이스 결과에서 계산한다. */
   runStats(runId: number): TestRunStats {
-    const cases = this.state.testRunCases.filter((c) => c.runId === runId)
-    const count = (r: string) => cases.filter((c) => c.result === r).length
-    return {
-      total: cases.length,
-      pass: count('PASS'),
-      fail: count('FAIL'),
-      blocked: count('BLOCKED'),
-      skip: count('SKIP'),
-      nt: count('NT'),
-      na: count('NA'),
-      pending: count('PENDING'),
-    }
+    return itemStats(this.state.testRunCases.filter((c) => c.runId === runId))
   }
 
   runSuites(runId: number) {
     return this.state.testRunSuites.filter((s) => s.runId === runId).sort((a, b) => a.sortOrder - b.sortOrder)
   }
 
+  /** 시나리오에 실행 항목이 있는 OS */
+  suitePlatforms(runSuiteId: number): PlatformKey[] {
+    return platformKeysOf(this.state.testRunCases.filter((c) => c.runSuiteId === runSuiteId))
+  }
+
+  runSuiteDto(s: DemoTestRunSuite): TestRunSuite {
+    const owners = this.suitePlatforms(s.id).map((k) => ({ platform: platformOf(k), memberId: s.owners[k] ?? null }))
+    const ids = new Set(owners.map((o) => o.memberId))
+    return { ...s, owners, ownerMainId: ids.size === 1 ? [...ids][0]! : null }
+  }
+
   runDto(r: DemoTestRun): TestRun {
-    const owners = this.runSuites(r.id).map((s) => s.ownerMainId)
+    const suites = this.runSuites(r.id).map((s) => this.runSuiteDto(s))
+    const cases = this.state.testRunCases.filter((c) => c.runId === r.id)
     return {
       id: r.id,
       updateId: r.updateId,
@@ -228,15 +233,16 @@ export class DemoDb {
       closedAt: r.closedAt,
       createdAt: r.createdAt,
       stats: this.runStats(r.id),
-      ownerMainIds: [...new Set(owners.filter((id) => id != null))],
-      unassignedSuites: owners.filter((id) => id == null).length,
+      platformStats: platformStats(cases),
+      ownerMainIds: [...new Set(suites.flatMap((s) => s.owners.map((o) => o.memberId)).filter((id) => id != null))],
+      unassignedSuites: suites.filter((s) => s.owners.length === 0 || s.owners.some((o) => o.memberId == null)).length,
     }
   }
 
   runDetailDto(r: DemoTestRun): TestRunDetail {
     return {
       run: this.runDto(r),
-      suites: this.runSuites(r.id),
+      suites: this.runSuites(r.id).map((s) => this.runSuiteDto(s)),
       cases: this.state.testRunCases
         .filter((c) => c.runId === r.id)
         .sort((a, b) => a.sortOrder - b.sortOrder),

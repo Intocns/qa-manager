@@ -190,7 +190,8 @@ class TestingToolsTest {
     @Test
     void update_test_run_suite_는_안_보낸_항목을_지금_값으로_채운다() {
         when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null, null, null, null,
-                11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null));
+                11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null,
+                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", 11L))));
 
         config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "status", "DONE", "ownerSubId", 0,
                 "note", "", "completedAt", "2027-01-05"), ME);
@@ -198,7 +199,8 @@ class TestingToolsTest {
         ArgumentCaptor<TestingDto.RunSuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunSuiteUpdateRequest.class);
         verify(testing).updateRunSuite(eq(4L), captor.capture(), eq(ME));
         TestingDto.RunSuiteUpdateRequest r = captor.getValue();
-        assertThat(r.ownerMainId()).isEqualTo(11L);
+        assertThat(r.ownerMainId()).isNull(); // 담당자(정)는 보내지 않으면 그대로
+        assertThat(r.owners()).isNull();
         assertThat(r.ownerSubId()).isNull();
         assertThat(r.reviewerId()).isEqualTo(13L);
         assertThat(r.status()).isEqualTo("DONE");
@@ -209,6 +211,28 @@ class TestingToolsTest {
 
         assertThatThrownBy(() -> config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "startedAt", "1월 2일"), ME))
                 .isInstanceOf(McpToolException.class).hasMessageContaining("YYYY-MM-DD");
+    }
+
+    @Test
+    void update_test_run_suite_의_담당자는_OS_하나나_전체에_지정한다() {
+        when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, null, "진입", null, null, null, null,
+                null, null, null, "IN_PROGRESS", "PENDING", null, null, null, null,
+                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", null))));
+
+        config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "ownerMainId", 12, "platform", "IOS"), ME);
+        config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "ownerMainId", 0), ME);
+
+        ArgumentCaptor<TestingDto.RunSuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunSuiteUpdateRequest.class);
+        verify(testing, org.mockito.Mockito.times(2)).updateRunSuite(eq(4L), captor.capture(), eq(ME));
+        assertThat(captor.getAllValues().get(0).owners()).containsExactly(
+                new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", 12L));
+        assertThat(captor.getAllValues().get(1).owners()).containsExactly(
+                new TestingDto.SuiteOwner("ANDROID", null), new TestingDto.SuiteOwner("IOS", null));
+
+        assertThatThrownBy(() -> config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "ownerMainId", 12, "platform", "PC"), ME))
+                .isInstanceOf(McpToolException.class);
+        assertThatThrownBy(() -> config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "platform", "IOS"), ME))
+                .isInstanceOf(McpToolException.class);
     }
 
     @Test
@@ -358,7 +382,7 @@ class TestingToolsTest {
                 "platforms", List.of("PC", "IOS", "PC")), ME);
 
         ArgumentCaptor<TestingDto.RunCreateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunCreateRequest.class);
-        verify(testing).createRun(eq(4L), captor.capture());
+        verify(testing).createRun(eq(4L), captor.capture(), eq(ME));
         assertThat(captor.getValue().caseIds()).containsExactly(1L, 2L);
         assertThat(captor.getValue().platforms()).containsExactly("PC", "IOS");
 
@@ -372,7 +396,7 @@ class TestingToolsTest {
     @Test
     void get_test_run_은_결과로_거를_수_있다() {
         TestingDto.RunResponse run = new TestingDto.RunResponse(2L, 4L, "1차", null, null,
-                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0), List.of(), 0);
+                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0), List.of(), 0, List.of());
         when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(), List.of(
                 runCase(1, "PASS"), runCase(2, "FAIL"))));
 

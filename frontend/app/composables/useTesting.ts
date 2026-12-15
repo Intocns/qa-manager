@@ -75,7 +75,7 @@ export function useTesting() {
     updateRunCase: (id: number, body: { result?: TestRunCaseResult; note?: string; qaItemId?: number }) =>
       api<TestRunCase>(`/api/test-run-cases/${id}`, { method: 'PATCH', body }),
     /** 회차별 시나리오 정보 전체 교체 (null 은 비움) */
-    updateRunSuite: (id: number, body: Pick<TestRunSuite, 'ownerMainId' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'
+    updateRunSuite: (id: number, body: Pick<TestRunSuite, 'owners' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'
       | 'note' | 'startedAt' | 'completedAt' | 'reviewedAt'>) =>
       api<TestRunSuite>(`/api/test-run-suites/${id}`, { method: 'PUT', body }),
     /** 여러 시나리오의 담당자만 바꾼다 — 상태·결과·비고는 그대로 */

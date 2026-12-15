@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ListChecks, Plus } from '@lucide/vue'
+import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import type { TestRun } from '~/types/api'
 import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 
@@ -37,8 +38,9 @@ const chips = resultChips
       <li v-for="r in sortedRuns" :key="r.id">
         <NuxtLink
           :to="`/run/${r.id}`"
-          class="flex items-center gap-2 px-3 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+          class="block px-3 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
         >
+          <span class="flex items-center gap-2">
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">{{ r.name }}</span>
           <span
             v-if="r.closedAt"
@@ -58,6 +60,8 @@ const chips = resultChips
             </span>
             <span class="text-3xs tabular-nums text-slate-400 dark:text-slate-500">{{ executed(r.stats) }}/{{ r.stats.total }}</span>
           </span>
+          </span>
+          <PlatformProgress :stats="r.platformStats" class="mt-1 text-3xs" />
         </NuxtLink>
       </li>
     </ul>

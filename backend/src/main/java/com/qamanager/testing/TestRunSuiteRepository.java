@@ -14,12 +14,11 @@ public interface TestRunSuiteRepository extends JpaRepository<TestRunSuite, Long
     @Query("""
         select s from TestRunSuite s
         where s.runId in (select r.id from TestRun r where r.closedAt is null)
-          and (s.ownerMainId = :memberId or s.ownerSubId = :memberId or s.reviewerId = :memberId)
+          and (s.ownerSubId = :memberId or s.reviewerId = :memberId
+               or s.id in (select x.id from TestRunSuite x join x.owners o where o = :memberId))
         order by s.runId desc, s.sortOrder, s.id
         """)
     List<TestRunSuite> findOpenByMember(@Param("memberId") Long memberId);
 
-    /** [런 id, 담당자(정) id 또는 null] — 시나리오 순서대로 */
-    @Query("select s.runId, s.ownerMainId from TestRunSuite s where s.runId in :runIds order by s.sortOrder, s.id")
-    List<Object[]> findMainOwnersByRunIds(@Param("runIds") Collection<Long> runIds);
+    List<TestRunSuite> findByRunIdInOrderBySortOrderAscIdAsc(Collection<Long> runIds);
 }

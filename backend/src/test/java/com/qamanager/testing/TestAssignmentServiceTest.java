@@ -17,6 +17,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,12 +63,12 @@ class TestAssignmentServiceTest {
     @Test
     void 보내지_않은_역할과_상태_비고는_그대로_두고_0은_해제한다() {
         TestRunSuite s = suite(1L, "앱 로그인", KIM, LEE, ME);
-        s.replace(KIM, LEE, ME, "IN_PROGRESS", "PENDING", "메모", null, null, null);
+        s.replace(LEE, ME, "IN_PROGRESS", "PENDING", "메모", null, null, null);
         when(runSuiteRepository.findAllById(List.of(1L))).thenReturn(List.of(s));
 
-        service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L, 1L), null, 0L, LEE), ME);
+        service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L, 1L), null, 0L, LEE, null), ME);
 
-        assertThat(s.getOwnerMainId()).isEqualTo(KIM);
+        assertThat(s.getOwners()).containsEntry("IOS", KIM).hasSize(3);
         assertThat(s.getOwnerSubId()).isNull();
         assertThat(s.getReviewerId()).isEqualTo(LEE);
         assertThat(s.getStatus()).isEqualTo("IN_PROGRESS");
@@ -80,14 +81,41 @@ class TestAssignmentServiceTest {
         lenient().when(runSuiteRepository.findAllById(List.of(2L))).thenReturn(List.of(other));
         lenient().when(runSuiteRepository.findAllById(List.of(3L))).thenReturn(List.of());
 
-        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), KIM, null, null));
-        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(3L), KIM, null, null));
-        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), 99L, null, null));
-        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), null, null, null));
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), KIM, null, null, null));
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(3L), KIM, null, null, null));
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), 99L, null, null, null));
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(2L), null, null, null, null));
         ReflectionTestUtils.setField(run, "closedAt", java.time.LocalDateTime.now());
-        assertStatus(409, new TestingDto.AssigneesUpdateRequest(List.of(2L), KIM, null, null));
-        assertThat(other.getOwnerMainId()).isNull();
+        assertStatus(409, new TestingDto.AssigneesUpdateRequest(List.of(2L), KIM, null, null, null));
+        assertThat(other.getOwners()).isEmpty();
         verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void OS마다_다른_담당자를_한_번에_지정하고_그_OS가_없는_시나리오는_건너뛴다() {
+        TestRunSuite app = suite(1L, "앱 로그인", null, null, null);
+        app.assignOwner("ANDROID", KIM);
+        TestRunSuite web = suite(2L, "관리자 웹", null, null, null);
+        when(runSuiteRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(app, web));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(
+            new Object[] {1L, "IOS"}, new Object[] {1L, "ANDROID"}, new Object[] {2L, "PC"}));
+
+        var out = service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L, 2L), null, null, null,
+            List.of(new TestingDto.SuiteOwner("IOS", KIM), new TestingDto.SuiteOwner("ANDROID", 0L))), ME);
+
+        assertThat(app.getOwners()).isEqualTo(Map.of("IOS", KIM));
+        assertThat(web.getOwners()).isEmpty();
+        assertThat(out.getFirst().owners()).containsExactly(
+            new TestingDto.SuiteOwner("ANDROID", null), new TestingDto.SuiteOwner("IOS", KIM));
+        ArgumentCaptor<TestAssignmentService.TestRunAssignedEvent> captor =
+            ArgumentCaptor.forClass(TestAssignmentService.TestRunAssignedEvent.class);
+        verify(events).publishEvent(captor.capture()); // Android 를 이미 맡고 있었어도 iOS 를 새로 맡으면 알린다
+        assertThat(captor.getValue().assignedByMember().get(KIM).suiteNames()).containsExactly("앱 로그인 (iOS)");
+
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(1L), null, null, null,
+            List.of(new TestingDto.SuiteOwner("TV", KIM))));
+        assertStatus(400, new TestingDto.AssigneesUpdateRequest(List.of(1L), null, null, null,
+            List.of(new TestingDto.SuiteOwner("IOS", 99L))));
     }
 
     /* ── 알림 ── */
@@ -98,8 +126,10 @@ class TestAssignmentServiceTest {
         TestRunSuite b = suite(2L, "결제", KIM, null, null); // 이미 담당자
         TestRunSuite c = suite(3L, "회원 가입", null, null, null);
         when(runSuiteRepository.findAllById(List.of(1L, 2L, 3L))).thenReturn(List.of(a, b, c));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(
+            new Object[] {1L, "IOS"}, new Object[] {1L, "ANDROID"}, new Object[] {2L, "IOS"}, new Object[] {3L, null}));
 
-        service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L, 2L, 3L), KIM, ME, KIM), ME);
+        service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L, 2L, 3L), KIM, ME, KIM, null), ME);
 
         ArgumentCaptor<TestAssignmentService.TestRunAssignedEvent> captor =
             ArgumentCaptor.forClass(TestAssignmentService.TestRunAssignedEvent.class);
@@ -109,14 +139,14 @@ class TestAssignmentServiceTest {
         assertThat(ev.runName()).isEqualTo("1.2.1 테스트");
         assertThat(ev.assignedByMember()).containsOnlyKeys(KIM);
         assertThat(ev.assignedByMember().get(KIM))
-            .isEqualTo(new TestAssignmentService.Assigned(List.of("앱 로그인", "결제", "회원 가입"), true, true));
+            .isEqualTo(new TestAssignmentService.Assigned(List.of("앱 로그인 (Android·iOS)", "결제", "회원 가입"), true, true));
     }
 
     @Test
     void 담당자가_그대로거나_정과_부만_바꾸면_알리지_않는다() {
         TestRunSuite s = suite(1L, "앱 로그인", LEE, KIM, ME);
         service.publishNewlyAssigned(run, List.of(
-            new TestAssignmentService.Change(s, new TestAssignmentService.Assignees(KIM, LEE, ME))), 1L);
+            new TestAssignmentService.Change(s, new TestAssignmentService.Assignees(Map.of("PC", KIM, "ANDROID", KIM, "IOS", KIM), LEE, ME))), 1L);
         verify(events, never()).publishEvent(any(Object.class));
     }
 
@@ -131,7 +161,7 @@ class TestAssignmentServiceTest {
         TestRunSuite done = suite(5L, "알림", ME, null, null);
         TestRunSuite notReady = suite(6L, "설정", KIM, null, ME);
         TestRunSuite reviewed = suite(7L, "리뷰", KIM, null, ME);
-        reviewed.replace(KIM, null, ME, "DONE", "PASS", null, null, null, null);
+        reviewed.replace(null, ME, "DONE", "PASS", null, null, null, null);
         TestRunSuite empty = suite(8L, "빈 시나리오", null, null, ME);
         when(runSuiteRepository.findOpenByMember(ME)).thenReturn(
             List.of(notStarted, sub, review, inProgress, done, notReady, reviewed, empty));
@@ -141,7 +171,7 @@ class TestAssignmentServiceTest {
             count(4, "ANDROID", "PENDING", 2), count(4, "IOS", "PENDING", 3), count(4, "IOS", "FAIL", 1), count(4, "IOS", "PASS", 14),
             count(5, "PC", "PASS", 4), count(6, "PC", "PENDING", 1), count(7, "PC", "PASS", 1)));
         when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(
-            new Object[] {4L, 41L}, new Object[] {4L, 42L}, new Object[] {1L, 10L}));
+            new Object[] {4L, 41L, "IOS"}, new Object[] {4L, 42L, "IOS"}, new Object[] {1L, 10L, "PC"}));
 
         List<TestingDto.TodoResponse> out = service.myTodos(ME);
 
@@ -161,15 +191,42 @@ class TestAssignmentServiceTest {
     }
 
     @Test
+    void 담당자는_맡은_OS만_보고_마치면_빠지며_부담당자는_전체를_본다() {
+        TestRunSuite ios = suite(1L, "iOS 담당", null, null, null);
+        ios.assignOwner("ANDROID", KIM);
+        ios.assignOwner("IOS", ME);
+        TestRunSuite finished = suite(2L, "내 OS는 끝", null, null, ME);
+        finished.assignOwner("ANDROID", KIM);
+        finished.assignOwner("IOS", ME);
+        TestRunSuite sub = suite(3L, "부담당", null, ME, null);
+        when(runSuiteRepository.findOpenByMember(ME)).thenReturn(List.of(ios, finished, sub));
+        when(runCaseRepository.countBySuitePlatformResult(any())).thenReturn(List.of(
+            count(1, "ANDROID", "FAIL", 4), count(1, "IOS", "PASS", 1), count(1, "IOS", "PENDING", 2), count(1, "ANDROID", "PENDING", 3),
+            count(2, "ANDROID", "PENDING", 1), count(2, "IOS", "PASS", 1),
+            count(3, "ANDROID", "PENDING", 1), count(3, "IOS", "PENDING", 1)));
+        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(new Object[] {1L, 10L, "ANDROID"},
+            new Object[] {1L, 11L, "IOS"}, new Object[] {3L, 30L, "ANDROID"}));
+
+        List<TestingDto.TodoResponse> out = service.myTodos(ME);
+
+        assertThat(out).extracting(TestingDto.TodoResponse::suiteName).containsExactly("iOS 담당", "부담당");
+        TestingDto.TodoResponse mine = out.getFirst();
+        assertThat(List.of(mine.total(), mine.executed(), mine.fail(), mine.nextRunCaseId())).containsExactly(3L, 1L, 0L, 11L);
+        assertThat(mine.remaining()).containsExactly(new TestingDto.PlatformCount("IOS", 2));
+        assertThat(out.get(1).total()).isEqualTo(2);
+        assertThat(out.get(1).nextRunCaseId()).isEqualTo(30L);
+    }
+
+    @Test
     void 역할이_겹치면_한_줄만_보이고_재테스트는_남은_항목이_없어도_보인다() {
         TestRunSuite all = suite(1L, "정이면서 확인자", ME, null, ME);
         TestRunSuite subReview = suite(2L, "부이면서 확인자", KIM, ME, ME);
         TestRunSuite retest = suite(3L, "재테스트", ME, null, null);
-        retest.replace(ME, null, null, "RETEST", "FAIL", null, null, null, null);
+        retest.replace(null, null, "RETEST", "FAIL", null, null, null, null);
         when(runSuiteRepository.findOpenByMember(ME)).thenReturn(List.of(all, subReview, retest));
         when(runCaseRepository.countBySuitePlatformResult(any())).thenReturn(List.of(
             count(1, "PC", "PENDING", 1), count(2, "PC", "PASS", 1), count(3, "PC", "FAIL", 1)));
-        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.<Object[]>of(new Object[] {1L, 10L}));
+        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.<Object[]>of(new Object[] {1L, 10L, "PC"}));
 
         List<TestingDto.TodoResponse> out = service.myTodos(ME);
 
@@ -185,7 +242,9 @@ class TestAssignmentServiceTest {
 
     private static TestRunSuite suite(Long id, String name, Long main, Long sub, Long reviewer) {
         TestRunSuite s = withId(new TestRunSuite(100L, withId(new TestSuite(1L, name, 0), id + 1000), id.intValue()), id);
-        s.assign(main, sub, reviewer);
+        // OS별 항목이 없는 테스트에서는 담당자(정)를 모든 OS에 둔다
+        if (main != null) for (String os : List.of("PC", "ANDROID", "IOS")) s.assignOwner(os, main);
+        s.assign(sub, reviewer);
         return s;
     }
 

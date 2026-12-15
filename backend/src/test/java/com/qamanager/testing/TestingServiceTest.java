@@ -67,7 +67,7 @@ class TestingServiceTest {
         when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), runSuiteIds.incrementAndGet()));
         when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
 
-        service.createRun(5L, new TestingDto.RunCreateRequest("1차", List.of(1L, 2L, 3L), List.of("IOS", "ANDROID")));
+        service.createRun(5L, new TestingDto.RunCreateRequest("1차", List.of(1L, 2L, 3L), List.of("IOS", "ANDROID")), 7L);
 
         // 스위트 정렬 순서대로: 진입(10) → 501, 로그인(20) → 502
         org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
@@ -183,15 +183,15 @@ class TestingServiceTest {
 
     @Test
     void 런_시나리오_수정은_상태와_결과_값을_검증한다() {
-        TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 1L);
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));
         when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
 
         assertThatThrownBy(() -> service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
-            null, null, null, "WHAT", "PASS", null, null, null, null), 7L)).isInstanceOf(ApiException.class);
+            null, null, null, "WHAT", "PASS", null, null, null, null, null), 7L)).isInstanceOf(ApiException.class);
 
         service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
-            null, null, null, "DONE", "PASS", " 결함 2건 ", null, null, null), 7L);
+            null, null, null, "DONE", "PASS", " 결함 2건 ", null, null, null, null), 7L);
         assertThat(rs.getStatus()).isEqualTo("DONE");
         assertThat(rs.getNote()).isEqualTo("결함 2건");
     }
@@ -245,7 +245,7 @@ class TestingServiceTest {
         when(caseRepository.findByIdIn(any())).thenReturn(cases);
         when(suiteRepository.findAllById(any())).thenReturn(List.of(app, admin));
 
-        service.createRun(5L, new TestingDto.RunCreateRequest("2차", null, null, items, null));
+        service.createRun(5L, new TestingDto.RunCreateRequest("2차", null, null, items, null, null, null), 7L);
 
         List<TestRunCase> saved = savedRunCases();
         assertThat(saved).hasSize(31); // 앱 10 × 2 + 웹 10 × 1 + 공통 1
@@ -258,29 +258,133 @@ class TestingServiceTest {
 
     @Test
     void 이전_런에서는_담당자와_확인자만_이어받는다() {
-        TestRunSuite before = new TestRunSuite(90L, suite(10L, "앱", 0), 0);
-        before.replace(1L, 2L, 3L, "DONE", "FAIL", "결함 2건", java.time.LocalDate.now(), java.time.LocalDate.now(), null);
+        TestRunSuite before = withId(new TestRunSuite(90L, suite(10L, "앱", 0), 0), 900L);
+        before.assignOwner("IOS", 1L);
+        before.replace(2L, 3L, "DONE", "FAIL", "결함 2건", java.time.LocalDate.now(), java.time.LocalDate.now(), null);
         updateInProject(5L, 1L);
         updateInProject(4L, 1L);
         stubNewRun();
         when(runRepository.findById(90L)).thenReturn(Optional.of(withId(new TestRun(4L, "1차"), 90L)));
         when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(90L)).thenReturn(List.of(before));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.<Object[]>of(new Object[] {900L, "IOS"}));
         when(caseRepository.findByIdIn(any())).thenReturn(List.of(testCase(1L, 10L), testCase(2L, 20L)));
         when(suiteRepository.findAllById(any())).thenReturn(List.of(suite(10L, "앱", 0), suite(20L, "새 시나리오", 1)));
 
-        service.createRun(5L, itemsRequest(90L, 1L, 2L));
+        service.createRun(5L, itemsRequest(90L, 1L, 2L), 7L);
 
         ArgumentCaptor<TestRunSuite> captor = ArgumentCaptor.forClass(TestRunSuite.class);
         org.mockito.Mockito.verify(runSuiteRepository, org.mockito.Mockito.times(2)).save(captor.capture());
         TestRunSuite carried = captor.getAllValues().get(0);
-        assertThat(List.of(carried.getOwnerMainId(), carried.getOwnerSubId(), carried.getReviewerId())).containsExactly(1L, 2L, 3L);
+        assertThat(carried.getOwners()).isEqualTo(java.util.Map.of("IOS", 1L));
+        assertThat(List.of(carried.getOwnerSubId(), carried.getReviewerId())).containsExactly(2L, 3L);
         assertThat(carried.getStatus()).isEqualTo("NOT_STARTED");
         assertThat(carried.getResult()).isEqualTo("PENDING");
         assertThat(carried.getNote()).isNull();
         assertThat(carried.getStartedAt()).isNull();
         assertThat(carried.getCompletedAt()).isNull();
-        assertThat(captor.getAllValues().get(1).getOwnerMainId()).isNull();
-        org.mockito.Mockito.verifyNoInteractions(assignments); // 이어받은 담당자에게는 알리지 않는다
+        assertThat(captor.getAllValues().get(1).getOwners()).isEmpty();
+        // 이어받은 값이 그대로 "바꾸기 전" 이라 알림 대상이 없다
+        assertThat(pickedChanges()).allSatisfy(c -> assertThat(c.before()).isEqualTo(TestAssignmentService.Assignees.of(c.suite())));
+    }
+
+    @Test
+    void 이전_런에_없던_OS는_담당자가_모든_OS에서_같을_때만_이어받고_고른_값이_우선한다() {
+        TestRunSuite same = withId(new TestRunSuite(90L, suite(10L, "같은 사람", 0), 0), 900L);
+        same.assignOwner("ANDROID", 1L);
+        same.assignOwner("IOS", 1L);
+        TestRunSuite split = withId(new TestRunSuite(90L, suite(20L, "나눠 맡음", 1), 1), 901L);
+        split.assignOwner("ANDROID", 1L);
+        split.assignOwner("IOS", 2L);
+        updateInProject(5L, 1L);
+        updateInProject(4L, 1L);
+        stubNewRun();
+        when(memberRepository.existsById(3L)).thenReturn(true);
+        when(runRepository.findById(90L)).thenReturn(Optional.of(withId(new TestRun(4L, "1차"), 90L)));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(90L)).thenReturn(List.of(same, split));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(new Object[] {900L, "ANDROID"},
+            new Object[] {900L, "IOS"}, new Object[] {901L, "ANDROID"}, new Object[] {901L, "IOS"}));
+        when(caseRepository.findByIdIn(any())).thenReturn(List.of(testCase(1L, 10L), testCase(2L, 20L)));
+        when(suiteRepository.findAllById(any())).thenReturn(List.of(suite(10L, "같은 사람", 0), suite(20L, "나눠 맡음", 1)));
+        List<String> os = List.of("PC", "ANDROID", "IOS");
+
+        service.createRun(5L, new TestingDto.RunCreateRequest("2차", null, null,
+            List.of(new TestingDto.RunItemRequest(1L, os), new TestingDto.RunItemRequest(2L, os)), 90L,
+            List.of(new TestingDto.RunOwnerRequest(10L, "IOS", 3L), new TestingDto.RunOwnerRequest(20L, "ANDROID", 0L)),
+            List.of(20L)), 7L);
+
+        var changes = pickedChanges();
+        assertThat(changes).extracting(c -> c.suite().getSuiteId()).containsExactly(20L, 10L); // 요청 순서, 나머지는 뒤
+        assertThat(changes).extracting(c -> c.suite().getSortOrder()).containsExactly(0, 1);
+        assertThat(changes.get(0).suite().getOwners()).isEqualTo(java.util.Map.of("IOS", 2L));
+        assertThat(changes.get(1).suite().getOwners()).isEqualTo(java.util.Map.of("PC", 1L, "ANDROID", 1L, "IOS", 3L));
+        assertThat(changes.get(1).before().owners()).isEqualTo(java.util.Map.of("PC", 1L, "ANDROID", 1L, "IOS", 1L));
+    }
+
+    @Test
+    void 런에_없는_시나리오나_OS의_담당자와_잘못된_순서는_400() {
+        updateInProject(5L, 1L);
+        when(caseRepository.findByIdIn(any())).thenReturn(List.of(testCase(1L, 10L)));
+        var items = List.of(new TestingDto.RunItemRequest(1L, List.of("IOS")));
+        for (var owner : List.of(new TestingDto.RunOwnerRequest(10L, "PC", 1L), new TestingDto.RunOwnerRequest(99L, "IOS", 1L),
+                new TestingDto.RunOwnerRequest(10L, null, 1L), new TestingDto.RunOwnerRequest(10L, "TV", 1L),
+                new TestingDto.RunOwnerRequest(10L, "IOS", 99L))) {
+            assertBadRequest(new TestingDto.RunCreateRequest("x", null, null, items, null, List.of(owner), null));
+        }
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, null, items, null, null, List.of(10L, 10L)));
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, null, items, null, null, List.of(99L)));
+        org.mockito.Mockito.verify(runRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void 시나리오_저장은_owners_로_OS별_교체_ownerMainId_로_전체_지정_둘_다_없으면_그대로다() {
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 1L);
+        rs.assignOwner("ANDROID", 1L);
+        rs.assignOwner("IOS", 2L);
+        when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(new Object[] {1L, "IOS"}, new Object[] {1L, "ANDROID"}));
+        when(memberRepository.existsById(3L)).thenReturn(true);
+
+        TestingDto.RunSuiteResponse kept = service.updateRunSuite(1L, suiteUpdate(null, null), 7L);
+        assertThat(kept.ownerMainId()).isNull();
+        assertThat(kept.owners()).containsExactly(new TestingDto.SuiteOwner("ANDROID", 1L), new TestingDto.SuiteOwner("IOS", 2L));
+
+        assertThat(service.updateRunSuite(1L, suiteUpdate(3L, null), 7L).ownerMainId()).isEqualTo(3L);
+
+        service.updateRunSuite(1L, suiteUpdate(null, List.of(new TestingDto.SuiteOwner("IOS", 3L))), 7L);
+        assertThat(rs.getOwners()).isEqualTo(java.util.Map.of("IOS", 3L));
+
+        assertStatus(400, () -> service.updateRunSuite(1L, suiteUpdate(null, List.of(new TestingDto.SuiteOwner("PC", 3L))), 7L));
+        assertStatus(400, () -> service.updateRunSuite(1L, suiteUpdate(null, List.of(new TestingDto.SuiteOwner("IOS", 99L))), 7L));
+    }
+
+    @Test
+    void 런_목록은_OS별_집계와_담당자가_빠진_시나리오_수를_준다() {
+        TestRunSuite full = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 1L);
+        full.assignOwner("ANDROID", 1L);
+        full.assignOwner("IOS", 2L);
+        TestRunSuite partial = withId(new TestRunSuite(100L, suite(20L, "결제", 1), 1), 2L);
+        partial.assignOwner("ANDROID", 1L);
+        when(runRepository.findByUpdateIdOrderByIdDesc(5L)).thenReturn(List.of(
+            withId(new TestRun(5L, "1차"), 100L), withId(new TestRun(5L, "공통만"), 200L)));
+        when(runSuiteRepository.findByRunIdInOrderBySortOrderAscIdAsc(any())).thenReturn(List.of(full, partial));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(new Object[] {1L, "IOS"},
+            new Object[] {1L, "ANDROID"}, new Object[] {2L, "IOS"}, new Object[] {2L, "ANDROID"}));
+        when(runCaseRepository.countResultsByRunIds(any())).thenReturn(List.of(
+            new Object[] {100L, "IOS", "FAIL", 1L}, new Object[] {100L, "IOS", "PENDING", 1L},
+            new Object[] {100L, "ANDROID", "PASS", 2L}, new Object[] {200L, null, "PASS", 4L}));
+
+        List<TestingDto.RunResponse> runs = service.listRunsByUpdate(5L);
+
+        TestingDto.RunResponse first = runs.getFirst();
+        assertThat(first.ownerMainIds()).containsExactly(1L, 2L);
+        assertThat(first.unassignedSuites()).isEqualTo(1);
+        assertThat(first.stats().total()).isEqualTo(4);
+        assertThat(first.platformStats()).containsExactly(
+            new TestingDto.PlatformStats("ANDROID", new TestingDto.RunStats(2, 2, 0, 0, 0, 0, 0, 0)),
+            new TestingDto.PlatformStats("IOS", new TestingDto.RunStats(2, 0, 1, 0, 0, 0, 0, 1)));
+        assertThat(runs.get(1).stats().pass()).isEqualTo(4);
+        assertThat(runs.get(1).platformStats()).isEmpty();
     }
 
     @Test
@@ -297,11 +401,11 @@ class TestingServiceTest {
         assertBadRequest(new TestingDto.RunCreateRequest("x", List.of(1L, 9L), null));
         assertBadRequest(itemsRequest(90L, 1L)); // 다른 프로젝트의 런
         assertBadRequest(itemsRequest(null, 1L, 1L)); // 중복
-        assertBadRequest(new TestingDto.RunCreateRequest("x", List.of(1L), null, List.of(one), null)); // 두 형식
-        assertBadRequest(new TestingDto.RunCreateRequest("x", null, List.of("IOS"), List.of(one), null));
+        assertBadRequest(new TestingDto.RunCreateRequest("x", List.of(1L), null, List.of(one), null, null, null)); // 두 형식
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, List.of("IOS"), List.of(one), null, null, null));
         assertBadRequest(new TestingDto.RunCreateRequest("x", null, null)); // 둘 다 없음
         assertBadRequest(new TestingDto.RunCreateRequest("x", null, null,
-            List.of(new TestingDto.RunItemRequest(1L, List.of("TV"))), null));
+            List.of(new TestingDto.RunItemRequest(1L, List.of("TV"))), null, null, null));
         assertBadRequest(itemsRequest(null, 404L)); // 남는 케이스가 없음
         org.mockito.Mockito.verify(runRepository, org.mockito.Mockito.never()).save(any());
     }
@@ -319,13 +423,24 @@ class TestingServiceTest {
 
         assertStatus(409, () -> service.updateRunCase(9L, pass, 7L));
         assertStatus(409, () -> service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
-            1L, null, null, "DONE", "PASS", null, null, null, null), 7L));
+            1L, null, null, "DONE", "PASS", null, null, null, null, null), 7L));
         assertThat(item.getResult()).isEqualTo("PENDING");
         assertThat(rs.getStatus()).isEqualTo("NOT_STARTED");
 
         run.setClosed(false);
         service.updateRunCase(9L, pass, 7L);
         assertThat(item.getResult()).isEqualTo("PASS");
+    }
+
+    private static TestingDto.RunSuiteUpdateRequest suiteUpdate(Long ownerMainId, List<TestingDto.SuiteOwner> owners) {
+        return new TestingDto.RunSuiteUpdateRequest(ownerMainId, null, null, "IN_PROGRESS", "PENDING", null, null, null, null, owners);
+    }
+
+    /** 런을 만들면서 알림 판단에 넘긴 시나리오들 */
+    private List<TestAssignmentService.Change> pickedChanges() {
+        ArgumentCaptor<List<TestAssignmentService.Change>> captor = ArgumentCaptor.captor();
+        org.mockito.Mockito.verify(assignments).publishNewlyAssigned(any(), captor.capture(), any());
+        return captor.getValue();
     }
 
     private void updateInProject(Long updateId, Long projectId) {
@@ -351,11 +466,11 @@ class TestingServiceTest {
 
     private static TestingDto.RunCreateRequest itemsRequest(Long ownersFromRunId, Long... caseIds) {
         return new TestingDto.RunCreateRequest("x", null, null, java.util.Arrays.stream(caseIds)
-            .map(id -> new TestingDto.RunItemRequest(id, List.of("IOS"))).toList(), ownersFromRunId);
+            .map(id -> new TestingDto.RunItemRequest(id, List.of("IOS"))).toList(), ownersFromRunId, null, null);
     }
 
     private void assertBadRequest(TestingDto.RunCreateRequest req) {
-        assertStatus(400, () -> service.createRun(5L, req));
+        assertStatus(400, () -> service.createRun(5L, req, 7L));
     }
 
     private static void assertStatus(int status, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
