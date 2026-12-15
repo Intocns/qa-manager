@@ -52,7 +52,7 @@ public class CreateQaTool implements McpTool {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("updateId", Map.of("type", "integer", "description", "QA 를 등록할 업데이트(버전) id"));
         props.put("title", Map.of("type", "string", "maxLength", TITLE_MAX, "description", "제목"));
-        props.put("description", Map.of("type", "string", "maxLength", DESCRIPTION_MAX, "description", "설명"));
+        props.put("description", Map.of("type", "string", "maxLength", DESCRIPTION_MAX, "description", "설명 (Markdown)"));
         props.put("category", Map.of("type", "string", "maxLength", CATEGORY_MAX, "description", "분류"));
         props.put("priority", Map.of("type", "string", "enum", PRIORITY_CODES, "description", "우선순위(기본 medium)"));
         props.put("status", Map.of("type", "string", "enum", STATUS_CODES, "description", "상태(기본 needs_fix)"));

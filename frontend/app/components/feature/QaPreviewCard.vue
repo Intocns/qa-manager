@@ -2,6 +2,7 @@
 import { Paperclip } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import { markdownToPlain } from '~/utils/markdownText'
 import { formatDateTime } from '~/utils/format'
 import type { ProjectUpdate, QaItem } from '~/types/api'
 
@@ -67,7 +68,7 @@ const assignees = computed(() =>
       <p
         v-if="item.description"
         class="mt-2.5 line-clamp-[8] whitespace-pre-line break-words text-xs leading-relaxed text-slate-600 dark:text-slate-300"
-      >{{ item.description }}</p>
+      >{{ markdownToPlain(item.description) }}</p>
       <p v-else class="mt-2.5 text-xs text-slate-400 dark:text-slate-500">{{ $t('qa.preview.noDescription') }}</p>
       <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
         <dt class="text-slate-400 dark:text-slate-500">{{ $t('common.roles.tester') }}</dt>

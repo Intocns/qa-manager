@@ -1,3 +1,4 @@
+import { markdownToPlain } from '~/utils/markdownText'
 import type { QaItem } from '~/types/api'
 
 /** QA 목록 필터 상태. QAList(목록 페이지)와 상세 사이드바가 공유한다. */
@@ -78,7 +79,7 @@ export function applyQaFilter(
         .toLowerCase()
       return (
         item.title.toLowerCase().includes(s) ||
-        (item.description ?? '').toLowerCase().includes(s) ||
+        markdownToPlain(item.description).toLowerCase().includes(s) ||
         names.includes(s)
       )
     }

@@ -161,7 +161,7 @@ class TestingServiceTest {
         when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(item));
         when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차 (복제)"), 200L)));
 
-        service.duplicateRun(100L, " ");
+        service.duplicateRun(100L, " ", true);
 
         org.mockito.ArgumentCaptor<TestRun> runCaptor = org.mockito.ArgumentCaptor.forClass(TestRun.class);
         org.mockito.Mockito.verify(runRepository).save(runCaptor.capture());
@@ -178,7 +178,36 @@ class TestingServiceTest {
         assertThat(copy.getExecutedBy()).isEqualTo(8L);
 
         when(runRepository.findById(999L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.duplicateRun(999L, null)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.duplicateRun(999L, null, true)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void 런_복제에서_점검_상태를_유지하지_않으면_담당자만_남고_모두_대기로_시작한다() {
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
+        rs.assignOwner("IOS", 3L);
+        ReflectionTestUtils.setField(rs, "note", "지난 회차 메모");
+        TestRunCase item = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 11L);
+        item.recordResult("FAIL", "버튼 안 보임", 55L, 8L);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(rs));
+        when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
+        when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(item));
+        when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "2차"), 200L)));
+
+        service.duplicateRun(100L, "2차", false);
+
+        org.mockito.ArgumentCaptor<TestRunSuite> suiteCaptor = org.mockito.ArgumentCaptor.forClass(TestRunSuite.class);
+        org.mockito.Mockito.verify(runSuiteRepository).save(suiteCaptor.capture());
+        assertThat(suiteCaptor.getValue().getOwners()).containsEntry("IOS", 3L);
+        assertThat(suiteCaptor.getValue().getNote()).isNull();
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        TestRunCase copy = runCasesCaptor.getValue().get(0);
+        assertThat(copy.getPlatform()).isEqualTo("IOS");
+        assertThat(copy.getResult()).isEqualTo("PENDING");
+        assertThat(copy.getNote()).isNull();
+        assertThat(copy.getQaItemId()).isNull();
+        assertThat(copy.getExecutedBy()).isNull();
     }
 
     @Test

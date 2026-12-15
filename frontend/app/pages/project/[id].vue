@@ -5,11 +5,9 @@ import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateDetailPanel from '~/components/feature/UpdateDetailPanel.vue'
 import UpdateListPanel from '~/components/feature/UpdateListPanel.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
-import NewUpdateModal from '~/components/feature/NewUpdateModal.vue'
-import DuplicateUpdateModal from '~/components/feature/DuplicateUpdateModal.vue'
+import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
-import NewQAModal from '~/components/feature/NewQAModal.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
 import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
@@ -50,20 +48,14 @@ const updates = ref<ProjectUpdate[]>([])
 const pinnedUpdateIds = ref(new Set<number>())
 const items = ref<QaItem[]>([])
 const members = ref<Member[]>([])
-const allProjects = ref<Project[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
-const updateModalOpen = ref(false)
 const reorderModalOpen = ref(false)
-const qaModalOpen = ref(false)
-const qaDefaultUpdateId = ref<number | undefined>()
 
 const projectEditOpen = ref(false)
 const projectDeleteOpen = ref(false)
 
-const updateEditOpen = ref(false)
-const updateEditTarget = ref<ProjectUpdate | null>(null)
 const updateDeleteOpen = ref(false)
 const updateDeleteTarget = ref<ProjectUpdate | null>(null)
 
@@ -118,18 +110,11 @@ function openRunMenu(run: TestRun, e: MouseEvent) {
 }
 onClickOutside(runMenuEl, () => { runMenu.value = null }, { ignore: ['[data-run-menu-trigger]'] })
 useEventListener('scroll', () => { runMenu.value = null }, { capture: true, passive: true })
-async function duplicateRunFromList(run: TestRun) {
+/** 복제할 런 — 있으면 복제 창을 연다 (개요의 테스트 런 카드 · 런 목록 ⋯ 메뉴) */
+const duplicateRunTarget = ref<TestRun | null>(null)
+function openRunDuplicate(run: TestRun) {
   runMenu.value = null
-  if (runBusy.value) return
-  runBusy.value = true
-  try {
-    await testingApi.duplicateRun(run.id)
-    await loadRuns()
-  } catch (e: any) {
-    await alertDialog({ message: e?.data?.message ?? t('testrun.duplicate.failed') })
-  } finally {
-    runBusy.value = false
-  }
+  duplicateRunTarget.value = run
 }
 async function deleteRunFromList(run: TestRun) {
   runMenu.value = null
@@ -177,18 +162,16 @@ async function load() {
   try {
     project.value = await projectsApi.get(projectId.value)
     // 서로 독립인 요청은 병렬로. QA 는 이 프로젝트 것만 서버에서 거른다 (전체 QA 를 받아 클라이언트에서 거르지 않는다).
-    const [ups, pins, qas, mem, projs] = await Promise.all([
+    const [ups, pins, qas, mem] = await Promise.all([
       updatesApi.listByProject(projectId.value),
       updatesApi.pins(projectId.value).catch(() => []), // 고정은 부가 정보라 실패해도 화면은 연다
       qaApi.list({ projectId: projectId.value }),
-      membersApi.list(), // 모달용 보조 데이터
-      projectsApi.list(),
+      membersApi.list(), // 담당자 이름·필터용
     ])
     updates.value = ups
     pinnedUpdateIds.value = new Set(pins)
     items.value = qas
     members.value = mem
-    allProjects.value = projs
     await loadRuns()
   } catch (e: any) {
     error.value = e?.data?.message ?? t('project.errors.loadFailed')
@@ -384,20 +367,15 @@ async function onQaStatusChange(qaId: number, status: QaStatusUpper) {
   items.value = items.value.map((q) => (q.id === qaId ? updated : q))
   void sidebar.reload()
 }
-function onAddInlineQa(updateId: number) {
-  qaDefaultUpdateId.value = updateId
-  qaModalOpen.value = true
+function openNewUpdate() {
+  void router.push({ path: '/update/new', query: { project: projectId.value } })
 }
-function onUpdateCreated(u: ProjectUpdate) {
-  updates.value = [u, ...updates.value]
-  selectUpdate(u.id)
+/** 새 QA 화면으로. updateId: 그 업데이트를 골라서 시작 */
+function openNewQa(updateId?: number) {
+  void router.push({ path: '/qa/new', query: { project: projectId.value, update: updateId } })
 }
 function onUpdatesReordered(reordered: ProjectUpdate[]) {
   updates.value = reordered
-}
-function onQaCreated(q: QaItem) {
-  items.value = [q, ...items.value]
-  void sidebar.reload()
 }
 
 function onProjectEdited(updated: Project) {
@@ -413,25 +391,10 @@ async function confirmProjectDelete() {
 }
 
 function openUpdateEdit(u: ProjectUpdate) {
-  updateEditTarget.value = u
-  updateEditOpen.value = true
+  void router.push(`/update/${u.id}/edit`)
 }
-function onUpdateEdited(u: ProjectUpdate) {
-  updates.value = updates.value.map((x) => (x.id === u.id ? u : x))
-}
-const updateDuplicateOpen = ref(false)
-const updateDuplicateTarget = ref<ProjectUpdate | null>(null)
 function openUpdateDuplicate(u: ProjectUpdate) {
-  updateDuplicateTarget.value = u
-  updateDuplicateOpen.value = true
-}
-/** 복제본은 맨 위에 놓인다. 함께 복제된 QA·테스트 런은 서버에서 다시 받는다. */
-async function onUpdateDuplicated(u: ProjectUpdate) {
-  updates.value = [u, ...updates.value]
-  selectUpdate(u.id)
-  const [qas] = await Promise.all([qaApi.list({ projectId: projectId.value }), loadRuns()])
-  items.value = qas
-  void sidebar.reload()
+  void router.push(`/update/${u.id}/duplicate`)
 }
 function openUpdateDelete(u: ProjectUpdate) {
   updateDeleteTarget.value = u
@@ -627,7 +590,7 @@ async function confirmUpdateDelete() {
             type="button"
             role="menuitem"
             class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
-            @click="duplicateRunFromList(runMenu.run)"
+            @click="openRunDuplicate(runMenu.run)"
           >
             <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
           </button>
@@ -687,14 +650,14 @@ async function confirmUpdateDelete() {
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-600"
-              @click="updateModalOpen = true"
+              @click="openNewUpdate"
             >
               <Plus class="h-3.5 w-3.5" /> {{ $t('project.updates.newUpdate') }}
             </button>
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md bg-blue-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600"
-              @click="qaDefaultUpdateId = selectedUpdate?.id; qaModalOpen = true"
+              @click="openNewQa(selectedUpdate?.id)"
             >
               <Plus class="h-3.5 w-3.5" /> {{ $t('project.updates.newQa') }}
             </button>
@@ -774,8 +737,9 @@ async function confirmUpdateDelete() {
             :total-count="qaFiltering ? (itemsByUpdate.get(selectedUpdate.id)?.length ?? 0) : undefined"
             :runs="runsByUpdate.get(selectedUpdate.id) ?? []"
             @change-status="onUpdateStatus"
-            @add-qa="onAddInlineQa"
+            @add-qa="openNewQa"
             @new-run="(id) => openNewRun({ update: id })"
+            @duplicate-run="openRunDuplicate"
             @edit="openUpdateEdit"
             @duplicate="openUpdateDuplicate"
             @remove="openUpdateDelete"
@@ -786,12 +750,6 @@ async function confirmUpdateDelete() {
       </section>
       </div>
 
-      <NewUpdateModal
-        :open="updateModalOpen"
-        :project-id="project.id"
-        @close="updateModalOpen = false"
-        @created="onUpdateCreated"
-      />
       <ReorderUpdateModal
         :open="reorderModalOpen"
         :project-id="project.id"
@@ -799,22 +757,7 @@ async function confirmUpdateDelete() {
         @close="reorderModalOpen = false"
         @reordered="onUpdatesReordered"
       />
-      <NewUpdateModal
-        :open="updateEditOpen"
-        :project-id="project.id"
-        mode="edit"
-        :update="updateEditTarget"
-        @close="updateEditOpen = false; updateEditTarget = null"
-        @updated="onUpdateEdited"
-      />
-      <DuplicateUpdateModal
-        :open="updateDuplicateOpen"
-        :update="updateDuplicateTarget"
-        :qa-count="updateDuplicateTarget ? (itemsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
-        :run-count="updateDuplicateTarget ? (runsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
-        @close="updateDuplicateOpen = false; updateDuplicateTarget = null"
-        @duplicated="onUpdateDuplicated"
-      />
+      <DuplicateRunModal :run="duplicateRunTarget" @close="duplicateRunTarget = null" @duplicated="loadRuns" />
       <NewProjectModal
         :open="projectEditOpen"
         mode="edit"
@@ -835,16 +778,6 @@ async function confirmUpdateDelete() {
         :message="$t('project.deleteUpdate.message')"
         @confirm="confirmUpdateDelete"
         @cancel="updateDeleteOpen = false; updateDeleteTarget = null"
-      />
-      <NewQAModal
-        :open="qaModalOpen"
-        :projects="allProjects"
-        :updates="updates"
-        :members="members"
-        :default-project-id="project.id"
-        :default-update-id="qaDefaultUpdateId ?? updates[0]?.id"
-        @close="qaModalOpen = false; qaDefaultUpdateId = undefined"
-        @created="onQaCreated"
       />
     </template>
   </section>

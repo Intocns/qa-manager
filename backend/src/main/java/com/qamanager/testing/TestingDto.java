@@ -171,8 +171,11 @@ public class TestingDto {
 
     public record RunUpdateRequest(@NotNull Boolean closed) {}
 
-    /** 런 복제 — 이름을 비우면 「원본 이름 (복제)」 */
-    public record RunDuplicateRequest(@Size(max = 150) String name) {}
+    /**
+     * 런 복제 — 이름을 비우면 「원본 이름 (복제)」.
+     * keepResults: 결과·메모·테스터·연결 QA 를 유지할지. false 면 모두 대기 상태로 시작하고, 생략하면 유지한다.
+     */
+    public record RunDuplicateRequest(@Size(max = 150) String name, Boolean keepResults) {}
 
     public record RunCaseResponse(
         Long id, Long runId, Long runSuiteId, Long caseId, String platform, int sortOrder,

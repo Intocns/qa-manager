@@ -433,16 +433,16 @@ public class TestingService {
     }
 
     /**
-     * 런을 같은 업데이트에 그대로 복제한다 — 실행 항목·결과·메모·테스터·연결 QA, 회차별 시나리오 정보까지.
-     * 복제본은 진행 중(열림) 상태로 시작한다.
+     * 런을 같은 업데이트에 복제한다 — 실행 항목과 회차별 시나리오 정보·담당자는 항상 옮긴다.
+     * keepResults 면 결과·메모·테스터·연결 QA 까지, 아니면 모두 대기 상태로. 복제본은 진행 중(열림) 상태로 시작한다.
      */
     @Transactional
-    public TestingDto.RunDetailResponse duplicateRun(Long runId, String name) {
+    public TestingDto.RunDetailResponse duplicateRun(Long runId, String name, boolean keepResults) {
         TestRun src = findRun(runId);
         String copyName = name == null || name.isBlank() ? src.getName() + " (복제)" : name.trim();
         if (copyName.length() > 150) copyName = copyName.substring(0, 150);
         TestRun run = runRepository.save(new TestRun(src.getUpdateId(), copyName));
-        TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), true, Map.of());
+        TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, Map.of());
         return getRunDetail(run.getId());
     }
 

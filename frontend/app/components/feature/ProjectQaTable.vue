@@ -5,6 +5,7 @@ import AppSelect from '~/components/base/AppSelect.vue'
 import SortableTh from '~/components/base/SortableTh.vue'
 import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
+import { markdownToPlain } from '~/utils/markdownText'
 import type { ProjectQaSortKey } from '~/utils/projectQaFilter'
 import type { SortDir } from '~/utils/queryState'
 import type { ProjectUpdate, QaItem, QaStatusUpper } from '~/types/api'
@@ -58,7 +59,7 @@ const versionById =computed(() => new Map(props.updates.map((u) => [u.id, u.vers
           >
             <td class="px-5 py-3">
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>{{ item.title }}</p>
-              <p v-if="item.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ item.description }}</p>
+              <p v-if="item.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ markdownToPlain(item.description) }}</p>
             </td>
             <td class="whitespace-nowrap px-5 py-3">
               <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ versionById.get(item.updateId) ?? '-' }}</span>

@@ -65,9 +65,9 @@ export function useTesting() {
     createRun: (updateId: number, body: TestRunCreateRequest) =>
       api<TestRunDetail>(`/api/updates/${updateId}/test-runs`, { method: 'POST', body }),
     getRun: (id: number) => api<TestRunDetail>(`/api/test-runs/${id}`),
-    /** 결과까지 그대로 복제한 새 런 (같은 업데이트, 열린 상태). 이름을 비우면 「원본 이름 (복제)」 */
-    duplicateRun: (id: number, name?: string) =>
-      api<TestRunDetail>(`/api/test-runs/${id}/duplicate`, { method: 'POST', body: { name } }),
+    /** 복제한 새 런 (같은 업데이트, 열린 상태). keepResults 가 false 면 결과·메모를 비우고 대기로 시작한다 */
+    duplicateRun: (id: number, body: { name: string; keepResults: boolean }) =>
+      api<TestRunDetail>(`/api/test-runs/${id}/duplicate`, { method: 'POST', body }),
     deleteRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),
     updateRun: (id: number, body: { closed: boolean }) =>
       api<TestRun>(`/api/test-runs/${id}`, { method: 'PATCH', body }),

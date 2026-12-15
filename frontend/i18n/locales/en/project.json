@@ -78,7 +78,8 @@
       "content": "Content",
       "contentPlaceholder": "Describe the changes and what to check.",
       "createFailed": "Failed to create the update.",
-      "updateFailed": "Failed to save changes."
+      "updateFailed": "Failed to save changes.",
+      "loadFailed": "Could not load the update."
     },
     "reorderModal": {
       "title": "Reorder Updates",

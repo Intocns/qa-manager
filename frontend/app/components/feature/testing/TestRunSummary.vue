@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ListChecks, Plus } from '@lucide/vue'
+import { Copy, ListChecks, Plus } from '@lucide/vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import type { TestRun } from '~/types/api'
 import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 
 const props = defineProps<{ runs: TestRun[] }>()
-const emit = defineEmits<{ 'new-run': [] }>()
+const emit = defineEmits<{ 'new-run': []; duplicate: [run: TestRun] }>()
 
 /** 최근 생성 순으로 표시 */
 const sortedRuns = computed(() =>
@@ -35,10 +35,10 @@ const chips = resultChips
     </div>
 
     <ul v-if="runs.length > 0" class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-      <li v-for="r in sortedRuns" :key="r.id">
+      <li v-for="r in sortedRuns" :key="r.id" class="flex items-center transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
         <NuxtLink
           :to="`/run/${r.id}`"
-          class="block px-3 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+          class="block min-w-0 flex-1 py-2 pl-3 pr-1"
         >
           <span class="flex items-center gap-2">
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-200">{{ r.name }}</span>
@@ -63,6 +63,15 @@ const chips = resultChips
           </span>
           <PlatformProgress :stats="r.platformStats" class="mt-1 text-3xs" />
         </NuxtLink>
+        <button
+          type="button"
+          class="mr-2 shrink-0 rounded p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+          :title="$t('testrun.duplicate.title')"
+          :aria-label="$t('testrun.duplicate.buttonFor', { name: r.name })"
+          @click="emit('duplicate', r)"
+        >
+          <Copy class="h-3.5 w-3.5" />
+        </button>
       </li>
     </ul>
   </div>

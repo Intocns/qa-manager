@@ -513,12 +513,15 @@ public class TestingToolsConfig {
     @Bean
     McpTool duplicateTestRunTool() {
         return new FunctionalTool("duplicate_test_run", SCOPE_WRITE,
-                "테스트 런을 같은 업데이트에 그대로 복제한다. 실행 항목의 결과·메모·테스터·연결 QA 와 회차별 시나리오 정보까지 "
-                        + "지금 상태 그대로 복사되고, 복제본은 진행 중(열림) 상태로 시작한다. name 을 비우면 「원본 이름 (복제)」.",
+                "테스트 런을 같은 업데이트에 복제한다. 실행 항목과 회차별 시나리오 정보·담당자가 복사되고, 결과·메모·테스터·연결 QA 도 "
+                        + "유지된다. keepResults 를 false 로 주면 모든 실행 항목이 미수행으로 시작한다. "
+                        + "복제본은 진행 중(열림) 상태로 시작한다. name 을 비우면 「원본 이름 (복제)」.",
                 object(List.of("runId"),
                         "runId", integer("복제할 테스트 런 id"),
-                        "name", string("복제본 이름", NAME_MAX)),
-                (args, memberId) -> testing.duplicateRun(args.requireLong("runId"), args.optString("name", NAME_MAX)));
+                        "name", string("복제본 이름", NAME_MAX),
+                        "keepResults", bool("현재 점검 상태(결과·메모·테스터·연결 QA) 유지 (기본 true)")),
+                (args, memberId) -> testing.duplicateRun(args.requireLong("runId"), args.optString("name", NAME_MAX),
+                        args.optBool("keepResults", true)));
     }
 
     @Bean

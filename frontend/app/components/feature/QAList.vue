@@ -5,6 +5,7 @@ import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
+import { markdownToPlain } from '~/utils/markdownText'
 import { saveQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaItem } from '~/types/api'
 
@@ -126,7 +127,7 @@ function rememberFilter() {
     <!-- Filters -->
     <div class="flex flex-col gap-3 border-b border-slate-100 p-4 md:p-5 dark:border-slate-800">
       <div class="flex flex-wrap items-center gap-2.5">
-        <div class="relative min-w-[220px] flex-1">
+        <div class="relative min-w-56 flex-1">
           <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input
             v-model="search"
@@ -151,7 +152,7 @@ function rememberFilter() {
       <!-- 멤버 필터 행 -->
       <div class="flex flex-wrap items-center gap-2.5 text-xs">
         <span class="text-slate-400 dark:text-slate-500">{{ $t('qa.list.membersLabel') }}</span>
-        <div class="min-w-[180px]">
+        <div class="min-w-44">
           <AppSelect
             v-model="testerFilter"
             size="md"
@@ -166,7 +167,7 @@ function rememberFilter() {
             :placeholder="$t('qa.list.allTesters')"
           />
         </div>
-        <div class="min-w-[180px]">
+        <div class="min-w-44">
           <AppSelect
             v-model="assigneeFilter"
             size="md"
@@ -218,7 +219,7 @@ function rememberFilter() {
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ item.id }}</span>{{ item.title }}</p>
               <!-- wrapper 가 hidden/block 을 담당해, 클램프(display:-webkit-box)가 sm:block 에 덮이지 않게 함 -->
               <div class="mt-1 hidden sm:block">
-                <p class="line-clamp-2 text-xs text-slate-400 dark:text-slate-500">{{ item.description }}</p>
+                <p class="line-clamp-2 text-xs text-slate-400 dark:text-slate-500">{{ markdownToPlain(item.description) }}</p>
               </div>
             </td>
             <td class="hidden whitespace-nowrap px-5 py-4 md:table-cell">

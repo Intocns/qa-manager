@@ -3,7 +3,6 @@ import { FolderPlus, Plus } from '@lucide/vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import QAList, { type QaListQuery } from '~/components/feature/QAList.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
-import NewQAModal from '~/components/feature/NewQAModal.vue'
 import TeamsSetupNotice from '~/components/feature/TeamsSetupNotice.vue'
 import MyTestTodos from '~/components/feature/testing/MyTestTodos.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
@@ -25,7 +24,6 @@ const updates = ref<ProjectUpdate[]>([])
 const members = ref<Member[]>([])
 const loading = ref(true)
 const projectModalOpen = ref(false)
-const qaModalOpen = ref(false)
 const teamsNoticeOpen = ref(false)
 
 // QA 목록은 서버 페이징으로 가져온다 (10/50/100).
@@ -120,14 +118,6 @@ async function onProjectCreated(p: Project) {
   await sidebar.reload()
   router.push(`/project/${p.id}`)
 }
-async function onQaCreated() {
-  // 서버 페이징/집계 기준과 어긋나지 않게 재조회한다.
-  myStats.value = null
-  overallStats.value = await qaApi.dashboardStats()
-  if (myOnly.value) myStats.value = await qaApi.dashboardStats(true)
-  await loadQaPage()
-  void sidebar.reload()
-}
 </script>
 
 <template>
@@ -149,7 +139,7 @@ async function onQaCreated() {
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600"
-          @click="qaModalOpen = true"
+          @click="router.push('/qa/new')"
         >
           <Plus class="h-4 w-4" />
           {{ $t('dashboard.header.newQaItem') }}
@@ -223,14 +213,6 @@ async function onQaCreated() {
     </section>
 
     <NewProjectModal :open="projectModalOpen" @close="projectModalOpen = false" @created="onProjectCreated" />
-    <NewQAModal
-      :open="qaModalOpen"
-      :projects="projects"
-      :updates="updates"
-      :members="members"
-      @close="qaModalOpen = false"
-      @created="onQaCreated"
-    />
     <TeamsSetupNotice
       :open="teamsNoticeOpen"
       @close="teamsNoticeOpen = false"

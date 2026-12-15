@@ -29,8 +29,6 @@
       "ungrouped": "Uncategorized",
       "emptyCases": "Create test cases in the Test Cases tab first.",
       "loadFailed": "Failed to load test cases.",
-      "create": "Create",
-      "creating": "Creating...",
       "createFailed": "Failed to create the test run.",
       "platformLabel": "Apply OS and owner to all",
       "platformHint": "Cases with no OS selected run once without a platform. Each OS can have its own owner.",
@@ -58,14 +56,11 @@
       "sourceLoadFailed": "Failed to load the previous run.",
       "retestSuffix": " (retest)",
       "discardConfirm": "Your run setup will be lost. Leave anyway?",
-      "discard": "Leave",
       "replaceConfirm": "The cases, OS, owners and order you picked will be replaced by the new setup. Continue?",
       "replace": "Replace",
       "ownerFor": "{name} · {platform} owner",
       "ownerForAll": "{platform} owner for all scenarios",
-      "ownersMixed": "Several",
-      "back": "Back",
-      "noProject": "Project not found. Open this page again from the project's test runs."
+      "ownersMixed": "Several"
     },
     "detail": {
       "back": "Back to project",
@@ -183,12 +178,16 @@
     "duplicate": {
       "button": "Duplicate",
       "title": "Duplicate test run",
-      "description": "Creates a new run in the same update with every result, note, tester, linked QA and scenario detail copied as they are now. The new run starts open.",
+      "description": "Creates a new run in the same update with the same scenarios, assignees and run items. The new run starts open.",
       "defaultName": "{name} (copy)",
       "submit": "Duplicate",
       "submitting": "Duplicating...",
       "failed": "Could not duplicate the test run.",
-      "newFromRun": "New run from this"
+      "newFromRun": "New run from this",
+      "buttonFor": "Duplicate {name}",
+      "keepResults": "Keep current test status",
+      "keepResultsOn": "Results, notes, testers and linked QA items carry over to the new run.",
+      "keepResultsOff": "Results and notes are cleared, and every item starts as pending."
     },
     "scope": {
       "mine": "Mine",

@@ -3,12 +3,13 @@ import { CircleDot, FileText, GitCommitHorizontal, Loader2, Plus, Save, Trash2 }
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
-import QaRefText from '~/components/base/QaRefText.vue'
-import QaTagTextarea from '~/components/base/QaTagTextarea.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { useSelectOptions } from '~/composables/useSelectOptions'
 import { attachmentFileName, isPdfUrl, openPdfInNewTab } from '~/utils/attachments'
-import type { GithubCommit, Member, ProjectUpdate, QaItem, QaPatchRequest, QaStatusUpper } from '~/types/api'
+import { QA_DESCRIPTION_MAX, type GithubCommit, type Member, type ProjectUpdate, type QaItem, type QaPatchRequest, type QaStatusUpper } from '~/types/api'
+
+const RichTextEditor = defineAsyncComponent(() => import('~/components/base/RichTextEditor.vue'))
+const RichTextView = defineAsyncComponent(() => import('~/components/base/RichTextView.vue'))
 
 const props = defineProps<{
   item: QaItem
@@ -25,7 +26,6 @@ const emit = defineEmits<{
 }>()
 
 const qaApi = useQa()
-const upload = useUpload()
 const github = useGithub()
 const { t } = useI18n()
 const { qaStatus: qaStatusOptions, priority: priorityOptions } = useSelectOptions()
@@ -33,7 +33,6 @@ const { confirmDialog } = useAppDialog()
 
 const editing = ref(false)
 const saving = ref(false)
-const uploading = ref(false)
 const error = ref<string | null>(null)
 const lightboxIndex = ref<number | null>(null)
 const attachments = computed<string[]>(() => (editing.value ? form.images : props.item.images))
@@ -115,61 +114,8 @@ async function onSave() {
   }
 }
 
-function ensureNamed(f: File): File {
-  if (f.name && f.name.length > 0) return f
-  const ext = (f.type.split('/')[1] ?? 'png').replace(/[^a-z0-9]/gi, '')
-  return new File([f], `clipboard-${Date.now()}.${ext}`, { type: f.type })
-}
-
-async function uploadFiles(files: Iterable<File>) {
-  uploading.value = true
-  error.value = null
-  try {
-    for (const file of files) {
-      const url = await upload.uploadFile(ensureNamed(file), 'qa_image')
-      form.images.push(url)
-    }
-  } catch (e: any) {
-    console.error('QAInfoPanel upload failed', e)
-    error.value = e?.data?.message ?? e?.message ?? t('qa.upload.failed')
-  } finally {
-    uploading.value = false
-  }
-}
-
-async function onPickFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-  await uploadFiles(Array.from(input.files))
-  input.value = ''
-}
-
-/** 클립보드 이미지 paste → 자동 업로드 (편집 모드에서만 동작) */
-async function onPaste(e: ClipboardEvent) {
-  console.debug('[paste] QAInfoPanel editing=', editing.value, e.clipboardData?.types, e.clipboardData?.files?.length, e.clipboardData?.items?.length)
-  if (!editing.value) return
-  const cd = e.clipboardData
-  if (!cd) return
-  const files: File[] = []
-  // 1) 일부 브라우저는 files 에 직접 노출
-  if (cd.files && cd.files.length > 0) {
-    for (const f of Array.from(cd.files)) {
-      if (f.type.startsWith('image/')) files.push(f)
-    }
-  }
-  // 2) items fallback
-  if (files.length === 0 && cd.items) {
-    for (const item of Array.from(cd.items)) {
-      if (item.kind === 'file' && item.type.startsWith('image/')) {
-        const f = item.getAsFile()
-        if (f) files.push(f)
-      }
-    }
-  }
-  if (files.length === 0) return
-  e.preventDefault()
-  await uploadFiles(files)
-}
+const descriptionLabelId = useId()
+const { uploading, onPickFile, onPaste } = useAttachmentUpload((url) => form.images.push(url), (message) => { error.value = message })
 
 function removeImage(idx: number) {
   form.images.splice(idx, 1)
@@ -297,7 +243,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
         <button
           v-if="editing"
           type="button"
-          :disabled="saving"
+          :disabled="saving || form.description.length > QA_DESCRIPTION_MAX"
           class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
           @click="onSave"
         >
@@ -329,7 +275,7 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
       <div v-if="(updates?.length ?? 0) > 0" class="inline-flex items-center gap-1">
         <span class="text-slate-400 dark:text-slate-500">{{ $t('qa.fields.update') }}</span>
         <AppSelect
-          class="max-w-[180px]"
+          class="max-w-44"
           size="xs"
           :model-value="item.updateId"
           :disabled="saving"
@@ -438,21 +384,20 @@ async function onQuickMemberChange(slot: 'tester' | 'assignee1' | 'assignee2', i
 
     <!-- 본문 -->
     <div class="mt-5">
-      <h2 class="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('qa.fields.description') }}</h2>
-      <QaTagTextarea
+      <h2 :id="descriptionLabelId" class="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('qa.fields.description') }}</h2>
+      <RichTextEditor
         v-if="editing"
         v-model="form.description"
+        qa-tags
         :qa-items="qaItems"
-        :exclude-id="item.id"
-        rows="5"
+        :exclude-qa-id="item.id"
+        :max-length="QA_DESCRIPTION_MAX"
         :placeholder="$t('qa.info.descriptionPlaceholder')"
-        class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
-        @paste="onPaste"
+        :labelledby="descriptionLabelId"
+        @paste.capture="onPaste"
       />
-      <p v-else class="text-unbump whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
-        <QaRefText v-if="item.description" :text="item.description" />
-        <template v-else>—</template>
-      </p>
+      <RichTextView v-else-if="item.description" class="text-unbump" full qa-refs :text="item.description" />
+      <p v-else class="text-unbump text-sm text-slate-700 dark:text-slate-200">—</p>
     </div>
 
     <!-- 편집 모드: 상태/우선순위/카테고리 + 테스터/담당자1/담당자2 -->

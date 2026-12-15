@@ -57,7 +57,7 @@ public class TestRunController {
     @PostMapping("/api/test-runs/{id}/duplicate")
     public TestingDto.RunDetailResponse duplicate(@PathVariable Long id,
                                                   @RequestBody(required = false) @Valid TestingDto.RunDuplicateRequest req) {
-        return service.duplicateRun(id, req == null ? null : req.name());
+        return service.duplicateRun(id, req == null ? null : req.name(), req == null || !Boolean.FALSE.equals(req.keepResults()));
     }
 
     @DeleteMapping("/api/test-runs/{id}")
