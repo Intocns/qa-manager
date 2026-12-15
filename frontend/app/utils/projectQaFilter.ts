@@ -12,8 +12,6 @@ export interface ProjectQaFilter {
   view: ProjectQaView
   statuses: QaStatus[]
   priority: QaPriority | 'all'
-  /** 업데이트 id 문자열 또는 'all' */
-  updateId: string
   testerId: number | null
   assigneeId: number | null
   mineOnly: boolean
@@ -34,7 +32,6 @@ export function emptyProjectQaFilter(): ProjectQaFilter {
     view: 'grouped',
     statuses: [],
     priority: 'all',
-    updateId: 'all',
     testerId: null,
     assigneeId: null,
     mineOnly: false,
@@ -44,19 +41,17 @@ export function emptyProjectQaFilter(): ProjectQaFilter {
   }
 }
 
-/** 쿼리 → 상태. 모르는 값은 기본값으로 떨어뜨린다. (업데이트 필터 키는 upd — update 는 '해당 업데이트로 스크롤'이 이미 쓴다) */
+/** 쿼리 → 상태. 모르는 값은 기본값으로 떨어뜨린다. (업데이트는 필터가 아니라 화면이 왼쪽 목록의 선택(?update=)으로 다룬다) */
 export function parseProjectQaQuery(query: LocationQuery): ProjectQaFilter {
   const statuses = queryString(query, 'status').split(',')
   const priority = queryString(query, 'priority')
   const sortRaw = queryString(query, 'sort') as ProjectQaSortKey
   const sort = SORT_KEYS.includes(sortRaw) ? sortRaw : 'update'
   const dirRaw = queryString(query, 'dir')
-  const upd = queryId(query, 'upd')
   return {
     view: queryString(query, 'qaView') === 'list' ? 'list' : 'grouped',
     statuses: QA_STATUS_KEYS.filter((s) => statuses.includes(s)),
     priority: (QA_PRIORITY_KEYS as string[]).includes(priority) ? (priority as QaPriority) : 'all',
-    updateId: upd != null ? String(upd) : 'all',
     testerId: queryId(query, 'tester'),
     assigneeId: queryId(query, 'assignee'),
     mineOnly: queryString(query, 'mine') === '1',
@@ -72,7 +67,6 @@ export function projectQaQueryPatch(f: ProjectQaFilter): Record<string, string |
     qaView: f.view === 'list' ? 'list' : undefined,
     status: f.statuses.length ? f.statuses.join(',') : undefined,
     priority: f.priority !== 'all' ? f.priority : undefined,
-    upd: f.updateId !== 'all' ? f.updateId : undefined,
     tester: f.testerId != null ? String(f.testerId) : undefined,
     assignee: f.assigneeId != null ? String(f.assigneeId) : undefined,
     mine: f.mineOnly ? '1' : undefined,
@@ -86,7 +80,6 @@ export function projectQaQueryPatch(f: ProjectQaFilter): Record<string, string |
 export function isProjectQaFiltering(f: ProjectQaFilter): boolean {
   return f.statuses.length > 0
     || f.priority !== 'all'
-    || f.updateId !== 'all'
     || f.testerId != null
     || f.assigneeId != null
     || f.mineOnly
@@ -100,7 +93,6 @@ export function toQaFilterState(f: ProjectQaFilter, projectId?: number): QaFilte
     statuses: f.statuses,
     priority: f.priority,
     projectId: projectId != null ? String(projectId) : 'all',
-    updateId: f.updateId,
     testerId: f.testerId,
     assigneeId: f.assigneeId,
     mineOnly: f.mineOnly,

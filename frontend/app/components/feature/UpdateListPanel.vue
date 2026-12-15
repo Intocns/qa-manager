@@ -3,17 +3,19 @@ import { Pin, PinOff } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import type { ProjectUpdate } from '~/types/api'
 
-/** 프로젝트 개요 왼쪽의 업데이트 목록. 고르면 오른쪽 상세(UpdateDetailPanel)가 바뀐다. */
+/** 프로젝트 개요 왼쪽의 업데이트 목록. 고른 업데이트의 QA 가 오른쪽에 나온다. */
 defineProps<{
   /** 보일 순서대로 (고정한 업데이트가 앞) */
   updates: ProjectUpdate[]
-  selectedId: number | null
+  selectedId: number | 'all' | null
+  /** '모든 업데이트' 줄에 보일 QA 수. 없으면 줄을 보이지 않는다('목록' 보기에서만 쓴다) */
+  allCount?: number
   pinnedIds: Set<number>
   /** 업데이트 id → QA 수. matched 는 필터가 걸렸을 때 조건에 맞는 수 */
   qaCounts: Map<number, { total: number; matched?: number }>
   runCounts: Map<number, number>
 }>()
-const emit = defineEmits<{ select: [updateId: number]; togglePin: [updateId: number] }>()
+const emit = defineEmits<{ select: [updateId: number | 'all']; togglePin: [updateId: number] }>()
 </script>
 
 <template>
@@ -22,6 +24,22 @@ const emit = defineEmits<{ select: [updateId: number]; togglePin: [updateId: num
     class="max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:max-h-none"
   >
     <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+      <li v-if="allCount != null">
+        <button
+          type="button"
+          :aria-current="selectedId === 'all' ? 'true' : undefined"
+          :class="[
+            'flex w-full items-center justify-between gap-2 border-l-4 px-3 py-3 text-left transition',
+            selectedId === 'all'
+              ? 'border-emerald-500 bg-emerald-50/60 dark:border-emerald-400 dark:bg-emerald-500/10'
+              : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60',
+          ]"
+          @click="emit('select', 'all')"
+        >
+          <span class="text-sm font-medium text-slate-800 dark:text-slate-100">{{ $t('qa.filter.allUpdates') }}</span>
+          <span class="text-2xs tabular-nums text-slate-400 dark:text-slate-500">{{ $t('project.updateList.qa', { n: allCount }) }}</span>
+        </button>
+      </li>
       <li v-for="u in updates" :key="u.id" class="relative">
         <button
           type="button"

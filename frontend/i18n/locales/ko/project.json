@@ -136,7 +136,9 @@
       "runs": "테스트 런 {n}개",
       "pin": "{name} 상단 고정",
       "unpin": "{name} 고정 해제",
-      "pinFailed": "고정 상태를 바꾸지 못했습니다."
+      "pinFailed": "고정 상태를 바꾸지 못했습니다.",
+      "selectPrompt": "업데이트를 선택하면 QA 항목과 테스트 런이 여기에 표시됩니다.",
+      "selectPromptList": "업데이트를 선택하면 QA 항목이 여기에 표시됩니다."
     }
   }
 }

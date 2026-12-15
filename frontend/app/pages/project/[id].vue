@@ -18,7 +18,7 @@ import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
 import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
 import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
 import { applyQaFilter, saveQaFilter } from '~/utils/qaFilter'
-import { mergeQuery } from '~/utils/queryState'
+import { mergeQuery, queryId } from '~/utils/queryState'
 import {
   defaultSortDir,
   emptyProjectQaFilter,
@@ -83,9 +83,11 @@ useHead({ title: computed(() => {
   return name
 }) })
 /** 왼쪽 목록에서 고른 업데이트 (?update=) — 새로고침·뒤로 가기·검색 결과 링크에서 유지된다 */
-const focusUpdateId = computed(() => (typeof route.query.update === 'string' ? Number(route.query.update) : null))
-function selectUpdate(id: number) {
-  void router.replace({ query: { ...route.query, update: String(id) } })
+const focusUpdateId = computed(() => queryId(route.query, 'update') ?? queryId(route.query, 'upd')) // upd: 예전 링크의 업데이트 필터
+/** '목록' 보기에서 모든 업데이트의 QA 를 고른 경우 (?update=all) */
+const allUpdatesSelected = computed(() => qaFilter.value.view === 'list' && route.query.update === 'all')
+function selectUpdate(id: number | 'all') {
+  void router.replace({ query: { ...route.query, update: String(id), upd: undefined } })
 }
 
 /** 테스트 케이스 화면 내부 뷰: 리스트 | 플로우(그래프) */
@@ -234,11 +236,7 @@ if (import.meta.client) {
 
 /* ─────────────── QA 보기·필터 (URL 쿼리가 원본) ───────────────
  * 새로고침·뒤로 가기·링크 공유에서 유지되도록 상태를 쿼리에 둔다. 바꿀 때는 자기 키만 patch 한다(tab, view 등은 그대로). */
-const qaFilter = computed(() => {
-  const f = parseProjectQaQuery(route.query)
-  // '업데이트별' 보기는 왼쪽 목록에서 업데이트를 고르므로 업데이트 필터를 쓰지 않는다
-  return f.view === 'grouped' ? { ...f, updateId: 'all' } : f
-})
+const qaFilter = computed(() => parseProjectQaQuery(route.query))
 const qaFiltering = computed(() => isProjectQaFiltering(qaFilter.value))
 function patchQaFilter(patch: Partial<ProjectQaFilter>) {
   void router.replace({ query: mergeQuery(route.query, projectQaQueryPatch({ ...qaFilter.value, ...patch })) })
@@ -299,7 +297,7 @@ function setHideReleased(v: boolean) {
   hideReleased.value = v
   // 배포완료 업데이트를 보고 있었다면 선택을 풀어 함께 숨긴다
   if (v && focusUpdateId.value != null && releasedUpdateIds.value.has(focusUpdateId.value)) {
-    void router.replace({ query: { ...route.query, update: undefined } })
+    void router.replace({ query: { ...route.query, update: undefined, upd: undefined } })
   }
 }
 const hiddenReleasedCount = computed(() => updates.value.length - visibleUpdates.value.length)
@@ -316,10 +314,10 @@ function groupByUpdate(list: QaItem[]) {
 const itemsByUpdate = computed(() => groupByUpdate(items.value))
 
 const releasedUpdateIds = computed(() => new Set(updates.value.filter((u) => u.status === 'released').map((u) => u.id)))
-// 숨긴 업데이트를 업데이트 필터로 고른 채 두면 결과가 영원히 0건이라 선택을 푼다.
-watch([hideReleased, releasedUpdateIds], ([hide, released]) => {
-  const id = qaFilter.value.updateId
-  if (hide && id !== 'all' && released.has(Number(id))) patchQaFilter({ updateId: 'all' })
+/** 숨긴 배포완료 업데이트의 QA 는 건수에서도 뺀다 (링크로 지정해 보고 있는 업데이트는 예외) */
+const hiddenUpdateIds = computed(() => {
+  if (!hideReleased.value) return undefined
+  return new Set([...releasedUpdateIds.value].filter((id) => id !== focusUpdateId.value))
 })
 
 function filterItems(f: ProjectQaFilter) {
@@ -328,7 +326,7 @@ function filterItems(f: ProjectQaFilter) {
     toQaFilterState(f),
     auth.user?.id,
     undefined,
-    hideReleased.value ? releasedUpdateIds.value : undefined,
+    hiddenUpdateIds.value,
   )
 }
 const filteredItems = computed(() => filterItems(qaFilter.value))
@@ -349,16 +347,14 @@ const shownUpdates = computed(() => {
   const pinned = pinnedUpdateIds.value
   return [...list.filter((u) => pinned.has(u.id)), ...list.filter((u) => !pinned.has(u.id))]
 })
-/** 오른쪽에 보일 업데이트 — 고른 것이 없거나 조건에 안 맞아 가려졌으면 맨 위 업데이트 */
-const selectedUpdate = computed(() => shownUpdates.value.find((u) => u.id === focusUpdateId.value) ?? shownUpdates.value[0] ?? null)
+/** 오른쪽에 보일 업데이트 — 직접 고르기 전이거나 조건에 안 맞아 가려졌으면 null (QA 를 보이지 않는다) */
+const selectedUpdate = computed(() => shownUpdates.value.find((u) => u.id === focusUpdateId.value) ?? null)
 const updateQaCounts = computed(() => new Map(updates.value.map((u) => [u.id, {
   total: itemsByUpdate.value.get(u.id)?.length ?? 0,
   matched: qaFiltering.value ? filteredByUpdate.value.get(u.id)?.length ?? 0 : undefined,
 }])))
 const updateRunCounts = computed(() => new Map([...runsByUpdate.value].map(([id, list]) => [id, list.length])))
 async function toggleUpdatePin(id: number) {
-  // 맨 위 업데이트를 기본으로 보던 중이면, 순서가 바뀌어도 보던 화면이 유지되도록 선택을 남긴다
-  if (selectedUpdate.value && focusUpdateId.value !== selectedUpdate.value.id) selectUpdate(selectedUpdate.value.id)
   try {
     const { pinned } = await updatesApi.togglePin(id)
     const next = new Set(pinnedUpdateIds.value)
@@ -371,13 +367,14 @@ async function toggleUpdatePin(id: number) {
 }
 const noMatchHiddenCount = computed(() => visibleUpdates.value.length - shownUpdates.value.length)
 
-/** 목록 보기 */
-const listItems = computed(() => sortProjectQa(filteredItems.value, updates.value, qaFilter.value.sort, qaFilter.value.dir))
+/** 목록 보기 — 왼쪽에서 고른 업데이트의 QA, '모든 업데이트' 면 모두 */
+const listItems = computed(() => sortProjectQa(allUpdatesSelected.value ? filteredItems.value : filteredByUpdate.value.get(selectedUpdate.value?.id ?? 0) ?? [], updates.value, qaFilter.value.sort, qaFilter.value.dir))
 /** 상세 사이드바가 같은 조건의 목록을 보이도록 필터를 넘긴다. 사이드바는 상태를 하나만 고를 수 있어, 여러 개면 '전체'로 넘긴다. */
 function openQaFromList(item: QaItem) {
   const f = qaFilter.value
   saveQaFilter({
     ...toQaFilterState(f, projectId.value),
+    updateId: selectedUpdate.value ? String(selectedUpdate.value.id) : 'all',
     statuses: undefined,
     status: f.statuses.length === 1 ? f.statuses[0]! : 'all',
   })
@@ -721,7 +718,7 @@ async function confirmUpdateDelete() {
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md bg-blue-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600"
-              @click="qaDefaultUpdateId = qaFilter.view === 'grouped' ? selectedUpdate?.id : undefined; qaModalOpen = true"
+              @click="qaDefaultUpdateId = selectedUpdate?.id; qaModalOpen = true"
             >
               <Plus class="h-3.5 w-3.5" /> {{ $t('project.updates.newQa') }}
             </button>
@@ -731,9 +728,7 @@ async function confirmUpdateDelete() {
         <ProjectQaFilterBar
           v-if="updates.length > 0"
           :hide-released="hideReleased"
-          :show-update="qaFilter.view === 'list'"
           :filter="qaFilter"
-          :updates="visibleUpdates"
           :members="members"
           :status-counts="statusCounts"
           :result-count="filteredItems.length"
@@ -746,18 +741,6 @@ async function confirmUpdateDelete() {
         <div v-if="updates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.empty') }}
         </div>
-        <ProjectQaTable
-          v-else-if="qaFilter.view === 'list'"
-          :items="listItems"
-          :updates="updates"
-          :sort="qaFilter.sort"
-          :dir="qaFilter.dir"
-          :filtering="qaFiltering"
-          @sort="onQaSort"
-          @open="openQaFromList"
-          @change-qa-status="onQaStatusChange"
-          @reset="resetQaFilter"
-        />
         <div v-else-if="visibleUpdates.length === 0" class="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
           {{ $t('project.updates.hiddenNotice', hiddenReleasedCount) }}
         </div>
@@ -769,12 +752,13 @@ async function confirmUpdateDelete() {
             @click="resetQaFilter"
           >{{ $t('project.filter.reset') }}</button>
         </div>
-        <!-- 왼쪽 업데이트 목록 | 오른쪽 선택한 업데이트 (좁은 화면에서는 위아래) -->
-        <div v-else-if="selectedUpdate" class="flex flex-col gap-4 lg:flex-row lg:items-start">
-          <div class="shrink-0 lg:sticky lg:top-4 lg:max-h-screen lg:w-72 lg:overflow-y-auto lg:pb-4">
+        <!-- 왼쪽 업데이트 목록 | 오른쪽은 업데이트를 골라야 나온다 (좁은 화면에서는 위아래) -->
+        <div v-else class="flex flex-col gap-4 lg:flex-row lg:items-start">
+          <div class="shrink-0 lg:sticky lg:top-4 lg:max-h-screen lg:w-64 lg:overflow-y-auto lg:pb-4 xl:w-72">
             <UpdateListPanel
               :updates="shownUpdates"
-              :selected-id="selectedUpdate.id"
+              :selected-id="allUpdatesSelected ? 'all' : selectedUpdate?.id ?? null"
+              :all-count="qaFilter.view === 'list' ? filteredItems.length : undefined"
               :pinned-ids="pinnedUpdateIds"
               :qa-counts="updateQaCounts"
               :run-counts="updateRunCounts"
@@ -785,7 +769,27 @@ async function confirmUpdateDelete() {
               {{ $t('project.filter.hiddenNoMatch', noMatchHiddenCount) }}
             </p>
           </div>
+          <div
+            v-if="!selectedUpdate && !allUpdatesSelected"
+            class="min-w-0 flex-1 rounded-xl border border-dashed border-slate-200 px-4 py-16 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500"
+          >
+            {{ $t(qaFilter.view === 'list' ? 'project.updateList.selectPromptList' : 'project.updateList.selectPrompt') }}
+          </div>
+          <ProjectQaTable
+            v-else-if="qaFilter.view === 'list'"
+            class="min-w-0 flex-1"
+            :items="listItems"
+            :updates="updates"
+            :sort="qaFilter.sort"
+            :dir="qaFilter.dir"
+            :filtering="qaFiltering"
+            @sort="onQaSort"
+            @open="openQaFromList"
+            @change-qa-status="onQaStatusChange"
+            @reset="resetQaFilter"
+          />
           <UpdateDetailPanel
+            v-else-if="selectedUpdate"
             :key="selectedUpdate.id"
             class="min-w-0 flex-1"
             :update="selectedUpdate"

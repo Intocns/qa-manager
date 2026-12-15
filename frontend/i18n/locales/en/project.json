@@ -136,7 +136,9 @@
       "runs": "Test runs {n}",
       "pin": "Pin {name} to top",
       "unpin": "Unpin {name}",
-      "pinFailed": "Failed to change the pin."
+      "pinFailed": "Failed to change the pin.",
+      "selectPrompt": "Select an update to see its QA items and test runs here.",
+      "selectPromptList": "Select an update to see its QA items here."
     }
   }
 }

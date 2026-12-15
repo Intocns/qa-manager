@@ -3,22 +3,20 @@ import { Search, X } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { QA_STATUS_KEYS, useSelectOptions } from '~/composables/useSelectOptions'
 import { isProjectQaFiltering, type ProjectQaFilter } from '~/utils/projectQaFilter'
-import type { Member, ProjectUpdate, QaPriority, QaStatus } from '~/types/api'
+import type { Member, QaPriority, QaStatus } from '~/types/api'
 
 /**
- * 프로젝트 개요의 QA 필터 바. '업데이트별'·'목록' 두 보기가 함께 쓴다(업데이트 선택은 '목록'에서만).
+ * 프로젝트 개요의 QA 필터 바. '업데이트별'·'목록' 두 보기가 함께 쓴다.
  * 상태는 여기서 갖지 않는다 — 상위가 URL 쿼리에서 읽어 내려주고, 바뀐 부분만 patch 로 올린다.
  */
 const props = defineProps<{
   filter: ProjectQaFilter
-  updates: ProjectUpdate[]
   members: Member[]
   /** 상태 칩에 보일 건수 — 상태를 뺀 나머지 조건을 적용한 결과 기준 */
   statusCounts: Record<QaStatus, number>
   resultCount: number
   hideReleased: boolean
   showMineOnly: boolean
-  showUpdate: boolean
 }>()
 const emit = defineEmits<{
   patch: [patch: Partial<ProjectQaFilter>]
@@ -57,10 +55,6 @@ function toggleStatus(s: QaStatus) {
 const priorityOptions = computed<{ value: QaPriority | 'all'; label: string }[]>(() => [
   { value: 'all', label: t('qa.filter.allPriorities') },
   ...[...priority.value].reverse(),
-])
-const updateOptions = computed(() => [
-  { value: 'all', label: t('qa.filter.allUpdates') },
-  ...props.updates.map((u) => ({ value: String(u.id), label: `${u.version} - ${u.title}` })),
 ])
 
 const filtering = computed(() => isProjectQaFiltering(props.filter))
@@ -103,14 +97,6 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
         :model-value="filter.priority"
         :options="priorityOptions"
         @update:model-value="(v) => emit('patch', { priority: v })"
-      />
-      <AppSelect
-        v-if="showUpdate"
-        class="min-w-36 max-w-64"
-        :model-value="filter.updateId"
-        :options="updateOptions"
-        searchable
-        @update:model-value="(v) => emit('patch', { updateId: v })"
       />
       <div class="min-w-40">
         <AppSelect
