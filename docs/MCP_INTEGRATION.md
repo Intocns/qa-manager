@@ -59,7 +59,8 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 - 새로 만들거나 다른 스위트로 옮긴 케이스는 그 스위트의 맨 뒤에 놓입니다.
 - 테스트 케이스의 스텝은 `{action, expected}` 목록입니다. `update_test_case` 에 `steps` 를 보내면 스텝 전체가 바뀌고, 화면에서 스텝에 붙인 참고 이미지는 사라집니다.
 - 플로우 `graph` 는 `{nodes, edges}` 전체를 보내며 보낸 내용으로 통째로 바뀝니다. 노드 종류는 `start` · `end` · `screen` · `action` · `decision` 이고 `start` 와 `end` 가 하나 이상 있어야 합니다. `position` 을 빼면 왼쪽에서 오른쪽으로 자동 배치합니다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지됩니다. 그래프가 바뀌면 그 플로우에서 만든 케이스에 "원본 변경" 표시가 붙습니다.
-- `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다.
+- `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다. 케이스마다 다른 OS를 지정하거나 이전 런 구성을 불러오는 것은 웹에서만 됩니다.
+- 종료된 런에는 `record_test_result` 와 `update_test_run_suite` 를 쓸 수 없습니다. `close_test_run` 에 `closed=false` 를 보내 다시 연 뒤 쓰세요.
 - 스텝·노드의 이미지는 MCP 로 넣을 수 없습니다(보내도 무시).
 - 도구 오류는 사람이 읽을 수 있는 메시지(`isError: true`)로 돌아옵니다. 기존 API 의 권한 규칙이 그대로 적용됩니다.
 - MCP 로 작성한 QA·댓글에 별도 표시는 없습니다. 요청은 API 감사 로그에 남습니다.

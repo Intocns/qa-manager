@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, Trash2 } from '@lucide/vue'
+import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, ListRestart, Trash2 } from '@lucide/vue'
 import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateAccordion from '~/components/feature/UpdateAccordion.vue'
@@ -172,11 +172,23 @@ function onNewRunFromList() {
   runModalUpdate.value = null
   runModalOpen.value = true
 }
-function onRunCreated(detail: TestRunDetail) {
+/** ⋯ 메뉴의 "이 구성으로 새 런" */
+const runModalSource = ref<number | null>(null)
+function onNewRunFrom(run: TestRun) {
+  runMenu.value = null
+  runModalUpdate.value = null
+  runModalSource.value = run.id
+  runModalOpen.value = true
+}
+function closeRunModal() {
   runModalOpen.value = false
   runModalUpdate.value = null
+  runModalSource.value = null
+}
+function onRunCreated(detail: TestRunDetail) {
+  closeRunModal()
   loadRuns()
-  // 새 런은 담당자부터 정한다
+  // 담당자가 없는 시나리오가 있으면 담당자부터 정한다
   router.push({ path: `/run/${detail.run.id}`, query: detail.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
 }
 
@@ -586,9 +598,17 @@ async function confirmUpdateDelete() {
           v-if="runMenu"
           ref="runMenuEl"
           role="menu"
-          class="fixed z-50 w-36 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          class="fixed z-50 w-44 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
           :style="{ top: runMenu.top + 'px', right: runMenu.right + 'px' }"
         >
+          <button
+            type="button"
+            role="menuitem"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+            @click="onNewRunFrom(runMenu.run)"
+          >
+            <ListRestart class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.duplicate.newFromRun') }}
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -738,7 +758,8 @@ async function confirmUpdateDelete() {
         :update-id="runModalUpdate?.id"
         :updates="updates"
         :project-id="project.id"
-        @close="runModalOpen = false; runModalUpdate = null"
+        :source-run-id="runModalSource"
+        @close="closeRunModal"
         @created="onRunCreated"
       />
 

@@ -16,6 +16,7 @@
       "otpInvalidCode": "The verification code is incorrect.",
       "memberNotFound": "Member not found.",
       "projectNotFound": "Project not found.",
+      "runClosed": "This run is closed. Reopen it to make changes.",
       "updateNotFound": "Update not found.",
       "qaNotFound": "QA item not found.",
       "commentNotFound": "Comment not found.",

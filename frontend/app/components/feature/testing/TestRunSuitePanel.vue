@@ -31,13 +31,18 @@ const form = reactive({
   completedAt: '',
   reviewedAt: '',
 })
-watch(() => props.suite, (s) => {
-  Object.assign(form, {
-    ownerMainId: s.ownerMainId, ownerSubId: s.ownerSubId, reviewerId: s.reviewerId,
-    status: s.status, result: s.result, note: s.note ?? '',
-    startedAt: s.startedAt ?? '', completedAt: s.completedAt ?? '', reviewedAt: s.reviewedAt ?? '',
-  })
-}, { immediate: true })
+const formOf = (s: TestRunSuite): typeof form => ({
+  ownerMainId: s.ownerMainId, ownerSubId: s.ownerSubId, reviewerId: s.reviewerId,
+  status: s.status, result: s.result, note: s.note ?? '',
+  startedAt: s.startedAt ?? '', completedAt: s.completedAt ?? '', reviewedAt: s.reviewedAt ?? '',
+})
+watch(() => props.suite, (s) => { Object.assign(form, formOf(s)) }, { immediate: true })
+/** 저장하지 않은 내용이 있는지 — 다른 항목으로 옮기기 전에 런 화면이 확인한다 */
+const dirty = computed(() => {
+  const saved = formOf(props.suite)
+  return !props.readonly && (Object.keys(saved) as (keyof typeof form)[]).some((k) => form[k] !== saved[k])
+})
+defineExpose({ dirty })
 
 const metrics = computed(() => runMetrics(props.cases))
 

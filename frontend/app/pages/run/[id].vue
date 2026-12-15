@@ -1,23 +1,24 @@
 <script setup lang="ts">
-import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
 import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
+import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import { PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
   Member,
   Project,
   ProjectUpdate,
   QaItem,
-  TestPlatform,
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
@@ -69,22 +70,39 @@ const selectedCaseSuite = computed(() => {
 const selectedSuiteId = ref<number | null>(null)
 const selectedSuite = computed(() => runSuites.value.find((s) => s.id === selectedSuiteId.value) ?? null)
 watch(selectedId, (id) => { if (id != null) selectedSuiteId.value = null })
-function selectSuite(id: number) {
+async function selectSuite(id: number) {
+  if (id === selectedSuiteId.value || !(await leaveSuitePanel())) return
   selectedSuiteId.value = id
   selectedId.value = null
 }
+async function selectCase(id: number) {
+  if (await leaveSuitePanel()) selectedId.value = id
+}
+/** 시나리오 정보에 저장하지 않은 내용이 있으면 옮기기 전에 확인한다 */
+const { confirmDialog } = useAppDialog()
+const suitePanel = ref<InstanceType<typeof TestRunSuitePanel> | null>(null)
+async function leaveSuitePanel() {
+  return !suitePanel.value?.dirty || confirmDialog({
+    message: t('testrun.suite.discardConfirm'), confirmLabel: t('testrun.suite.discard'), danger: true,
+  })
+}
+onBeforeRouteLeave(leaveSuitePanel)
+// 다른 런이나 다른 항목을 가리키는 링크로 옮길 때만 (보기·범위 전환은 아래에서 먼저 확인한다)
+onBeforeRouteUpdate((to, from) =>
+  to.params.id !== from.params.id || (to.query.case != null && to.query.case !== from.query.case) ? leaveSuitePanel() : true)
 
 /** 보기: 케이스 수행(기본) / 담당자 / 리포트 — ?view= 로 남아 새로고침·공유에서 유지 */
 const VIEWS = ['cases', 'assignees', 'report'] as const
 type View = (typeof VIEWS)[number]
 const view = computed<View>(() => VIEWS.find((v) => v === route.query.view) ?? 'cases')
-function setView(v: View) {
+async function setView(v: View) {
+  if (v === view.value || !(await leaveSuitePanel())) return
   void router.replace({ query: { ...route.query, view: v === 'cases' ? undefined : v } })
 }
 /** 담당자 탭·리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
-function openSuitePanel(id: number) {
-  setView('cases')
-  selectSuite(id)
+async function openSuitePanel(id: number) {
+  await setView('cases')
+  await selectSuite(id)
 }
 
 function applySuites(next: TestRunSuite[]) {
@@ -109,7 +127,8 @@ const scopeCounts = computed(() => ({ mine: cases.value.filter(isMyCase).length,
 const scopedCases = computed(() => (scope.value === 'mine' ? cases.value.filter(isMyCase) : cases.value))
 const scopedExecuted = computed(() => scopedCases.value.filter((c) => c.result !== 'PENDING').length)
 /** 특정 항목을 가리키던 case·suite 는 지운다 — 새로고침하면 그 항목 때문에 범위가 되돌아가므로 */
-function setScope(v: Scope) {
+async function setScope(v: Scope) {
+  if (v === scope.value || !(await leaveSuitePanel())) return
   chosenScope.value = v
   void router.replace({ query: { ...route.query, scope: v, case: undefined, suite: undefined } })
 }
@@ -144,15 +163,17 @@ const stepLightboxSrc = ref<string | null>(null)
 
 /* ─── 플랫폼 (실행 항목별 PC/Android/iOS, null=공통) ─── */
 const platformsInRun = computed(() => {
-  const out: TestPlatform[] = []
+  const out: PlatformKey[] = []
   for (const c of scopedCases.value) {
     if (c.platform && !out.includes(c.platform)) out.push(c.platform)
   }
+  // OS 항목과 공통 항목이 섞였을 때만 "공통" 으로 거를 수 있다
+  if (out.length > 0 && scopedCases.value.some((c) => !c.platform)) out.push('COMMON')
   return out
 })
-const platformFilter = ref<'all' | TestPlatform>('all')
+const platformFilter = ref<'all' | PlatformKey>('all')
 const visibleCases = computed(() =>
-  platformFilter.value === 'all' ? scopedCases.value : scopedCases.value.filter((c) => c.platform === platformFilter.value),
+  platformFilter.value === 'all' ? scopedCases.value : scopedCases.value.filter((c) => (c.platform ?? 'COMMON') === platformFilter.value),
 )
 
 /** 로컬 반영된 케이스 기준으로 재계산한 통계 (run.stats 는 로드 시점 값) */
@@ -340,6 +361,28 @@ watch(() => selectedCase.value?.qaItemId ?? null, async (qaId) => {
   }
 }, { immediate: true })
 
+/* ─── 이 구성으로 새 런 (결과는 비우고 담당자는 이어받는다) ─── */
+const newRunOpen = ref(false)
+const newRunOpening = ref(false)
+const newRunUpdates = ref<ProjectUpdate[]>([])
+async function openNewRun() {
+  if (!update.value || newRunOpening.value) return
+  newRunOpening.value = true
+  actionError.value = null
+  try {
+    newRunUpdates.value = await updatesApi.listByProject(update.value.projectId)
+    newRunOpen.value = true
+  } catch (e: any) {
+    actionError.value = e?.data?.message ?? t('testrun.modal.loadFailed')
+  } finally {
+    newRunOpening.value = false
+  }
+}
+function onNewRunCreated(d: TestRunDetail) {
+  newRunOpen.value = false
+  void router.push({ path: `/run/${d.run.id}`, query: d.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
+}
+
 /* ─── 런 복제 (결과까지 그대로) ─── */
 const duplicateOpen = ref(false)
 const duplicateName = ref('')
@@ -429,6 +472,7 @@ async function onQaCreated(qa: QaItem) {
 /* ─── 키보드 ↑/↓ 케이스 이동 (입력 포커스 중엔 무시) ─── */
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+  if (newRunOpen.value || duplicateOpen.value || qaOpen.value) return
   const el = e.target as HTMLElement | null
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
   const list = visibleCases.value
@@ -439,7 +483,7 @@ function onKeydown(e: KeyboardEvent) {
     : e.key === 'ArrowDown'
       ? Math.min(idx + 1, list.length - 1)
       : Math.max(idx - 1, 0)
-  selectedId.value = list[next]!.id
+  void selectCase(list[next]!.id)
   e.preventDefault()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -495,6 +539,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               :title="$t(`testrun.metric.${k}Hint`)"
               class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
             >{{ $t(`testrun.metric.${k}`) }} <b class="tabular-nums text-slate-700 dark:text-slate-200">{{ metrics[k] }}%</b></span>
+            <button
+              v-if="update"
+              type="button"
+              :disabled="newRunOpening"
+              class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+              @click="openNewRun"
+            >
+              <ListRestart class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.newFromRun') }}
+            </button>
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
@@ -609,7 +662,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
                   ]"
                   @click="platformFilter = p"
-                >{{ PLATFORM_LABELS[p] ?? p }}</button>
+                >{{ p === 'COMMON' ? $t('testrun.platform.common') : PLATFORM_LABELS[p] }}</button>
               </div>
             </div>
             <ul v-if="visibleCases.length > 0" class="max-h-[calc(100vh-16rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
@@ -644,7 +697,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     'flex w-full items-center gap-2 px-4 py-2.5 text-left transition',
                     c.id === selectedId ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
                   ]"
-                  @click="selectedId = c.id"
+                  @click="selectCase(c.id)"
                 >
                   <component :is="RESULT_META[c.result].icon" :class="['h-4 w-4 shrink-0', RESULT_META[c.result].cls]" />
                   <span
@@ -669,6 +722,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="min-w-0 flex-1">
           <TestRunSuitePanel
             v-if="selectedSuite"
+            ref="suitePanel"
             :suite="selectedSuite"
             :cases="cases.filter((c) => c.runSuiteId === selectedSuite!.id)"
             :members="members"
@@ -856,6 +910,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :default-description="qaDefaultDescription"
         @close="qaOpen = false"
         @created="onQaCreated"
+      />
+
+      <NewTestRunModal
+        v-if="newRunOpen && update"
+        :open="newRunOpen"
+        :project-id="update.projectId"
+        :updates="newRunUpdates"
+        :source-run-id="detail.run.id"
+        @close="newRunOpen = false"
+        @created="onNewRunCreated"
       />
 
       <!-- 런 복제 -->

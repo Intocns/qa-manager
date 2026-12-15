@@ -536,7 +536,7 @@ public class TestingToolsConfig {
     McpTool recordTestResultTool() {
         return new FunctionalTool("record_test_result", SCOPE_WRITE,
                 "테스트 런의 실행 항목 하나에 결과를 기록한다. 보낸 항목만 바뀐다. runCaseId 는 get_test_run 의 cases[].id 다. "
-                        + "실패한 항목은 create_qa 로 QA 를 등록한 뒤 qaItemId 로 연결할 수 있다.",
+                        + "실패한 항목은 create_qa 로 QA 를 등록한 뒤 qaItemId 로 연결할 수 있다. 종료된 런은 다시 열어야 기록할 수 있다.",
                 object(List.of("runCaseId"),
                         "runCaseId", integer("실행 항목 id"),
                         "result", oneOf("결과. PENDING 은 미실행으로 되돌림", RESULTS),
@@ -559,7 +559,7 @@ public class TestingToolsConfig {
         return new FunctionalTool("update_test_run_suite", SCOPE_WRITE,
                 "테스트 런의 회차별 시나리오 정보(담당자·확인자·상태·결과·날짜·비고)를 고친다. 보낸 항목만 바뀐다. "
                         + "runSuiteId 는 get_test_run 의 suites[].id, 멤버 id 는 list_members 로 찾는다. "
-                        + "멤버 id 에 0 을 보내면 지정을 풀고, note·날짜에 빈 문자열(\"\")을 보내면 지운다.",
+                        + "멤버 id 에 0 을 보내면 지정을 풀고, note·날짜에 빈 문자열(\"\")을 보내면 지운다. 종료된 런은 다시 열어야 고칠 수 있다.",
                 object(List.of("runSuiteId"),
                         "runSuiteId", integer("런 시나리오 id"),
                         "ownerMainId", integer("담당자(정) 멤버 id"),

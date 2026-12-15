@@ -30,14 +30,35 @@
       "create": "생성",
       "creating": "생성 중...",
       "createFailed": "테스트 런 생성에 실패했습니다.",
-      "platformLabel": "실행 플랫폼",
-      "platformHint": "선택하지 않으면 플랫폼 구분 없이 1회 실행됩니다",
+      "platformLabel": "OS 일괄 적용",
+      "platformHint": "OS를 고르지 않은 케이스는 구분 없이 1회 실행됩니다.",
       "itemCount": "실행 항목 {n}개",
-      "searchPlaceholder": "케이스 제목, 스위트 이름 검색",
+      "searchPlaceholder": "제목, TC ID, 스위트 이름 검색",
       "noSearchMatch": "검색 결과가 없습니다.",
       "expandSuite": "{name} 펼치기",
       "collapseSuite": "{name} 접기",
-      "updateLabel": "업데이트"
+      "updateLabel": "업데이트",
+      "platformReset": "시나리오 기본값으로",
+      "platformFor": "{name} · {platform}",
+      "platformMixed": "{platform} (일부 케이스만)",
+      "sourceLabel": "시작 구성",
+      "sourceAllCases": "전체 케이스",
+      "sourceRun": "이전 런: {name} · {version}",
+      "sourceScope": {
+        "all": "전체",
+        "failed": "실패·차단만",
+        "notPassed": "통과하지 못한 항목 전부"
+      },
+      "sourceOwners": "담당자와 확인자를 이어받고, 결과는 비웁니다. 케이스는 지금 내용으로 넣습니다.",
+      "sourceDeleted": "삭제된 케이스 {n}개를 제외했습니다.",
+      "sourceNa": "NA 항목 {n}개를 제외했습니다. 필요하면 시나리오에서 OS를 켜 주세요.",
+      "sourceEmpty": "이 범위에 해당하는 항목이 없습니다. 다른 범위를 고르거나 케이스를 직접 선택해 주세요.",
+      "sourceLoadFailed": "이전 런을 불러오지 못했습니다.",
+      "retestSuffix": " (재테스트)",
+      "discardConfirm": "작성 중인 런 구성이 사라집니다. 닫을까요?",
+      "discard": "닫기",
+      "replaceConfirm": "직접 고친 케이스와 OS 선택이 새 구성으로 바뀝니다. 계속할까요?",
+      "replace": "바꾸기"
     },
     "detail": {
       "back": "프로젝트로",
@@ -118,7 +139,9 @@
         "tcRate": "수행률"
       },
       "precondition": "시나리오 사전조건",
-      "expectedResult": "시나리오 예상결과"
+      "expectedResult": "시나리오 예상결과",
+      "discardConfirm": "저장하지 않은 시나리오 정보가 있습니다. 저장하지 않고 이동할까요?",
+      "discard": "이동"
     },
     "report": {
       "combined": "TC 합산",
@@ -146,7 +169,8 @@
       "defaultName": "{name} (복제)",
       "submit": "복제",
       "submitting": "복제 중...",
-      "failed": "테스트 런 복제에 실패했습니다."
+      "failed": "테스트 런 복제에 실패했습니다.",
+      "newFromRun": "이 구성으로 새 런"
     },
     "scope": {
       "mine": "내 담당",

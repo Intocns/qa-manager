@@ -12,6 +12,7 @@ import type {
   TestCasePriority,
   TestCaseUpdateRequest,
   TestRunCaseResult,
+  TestRunItemRequest,
   TestTodo,
   UpdateCreateRequest,
   UpdatePatchRequest,
@@ -46,6 +47,13 @@ const FORBIDDEN = () =>
 // 테스트 엔티티(스위트/케이스/플로우/런) 404 — 신규 i18n 키 없이 근사 키(qaNotFound)를 재사용.
 const TESTING_NOT_FOUND = () =>
   apiError(404, 'NOT_FOUND', tr('demo.api.qaNotFound', 'QA 항목을 찾을 수 없습니다.'))
+
+/** 종료된 런은 다시 열기 전까지 고칠 수 없다 (서버와 같은 409) */
+const requireOpenRun = (db: DemoDb, runId: number) => {
+  if (db.state.testRuns.find((r) => r.id === runId)?.closedAt) {
+    throw apiError(409, 'CONFLICT', tr('demo.api.runClosed', '종료된 런입니다. 수정하려면 다시 열어주세요.'))
+  }
+}
 
 const lower = (v: string | undefined): string => (v ?? '').toLowerCase()
 
@@ -1149,13 +1157,10 @@ const ROUTES: Route[] = [
       const updateId = Number(params[0])
       const upd = db.state.updates.find((u) => u.id === updateId)
       if (!upd) throw apiError(404, 'NOT_FOUND', tr('demo.api.updateNotFound', '업데이트를 찾을 수 없습니다.'))
-      const caseIds: number[] = Array.isArray(body?.caseIds) ? body.caseIds : []
-      // 플랫폼 다중 선택 시 케이스 × 플랫폼으로 실행 항목 확장. 비어 있으면 공통 1회(null).
-      const validPlatforms = ['PC', 'ANDROID', 'IOS']
-      const platforms: (string | null)[] = Array.isArray(body?.platforms) && body.platforms.length > 0
-        ? body.platforms.filter((p: string) => validPlatforms.includes(p))
-        : [null]
-      if (platforms.length === 0) platforms.push(null)
+      const items: TestRunItemRequest[] = Array.isArray(body?.items) ? body.items : []
+      const caseIds = items.map((i) => i.caseId)
+      // 같은 시나리오의 담당자·확인자를 이전 런에서 이어받는다
+      const ownersOf = (suiteId: number) => db.state.testRunSuites.find((x) => x.runId === body?.ownersFromRunId && x.suiteId === suiteId)
       const run: DemoTestRun = {
         id: db.nextId(),
         updateId,
@@ -1173,7 +1178,8 @@ const ROUTES: Route[] = [
           const rs: DemoTestRunSuite = {
             id: db.nextId(), runId: run.id, suiteId: s.id, sortOrder: i, code: s.code ?? null, name: s.name, category: s.category ?? null,
             priority: s.priority ?? null, precondition: s.precondition ?? null, expectedResult: s.expectedResult ?? null,
-            ownerMainId: null, ownerSubId: null, reviewerId: null, status: 'NOT_STARTED', result: 'PENDING', note: null,
+            ownerMainId: ownersOf(s.id)?.ownerMainId ?? null, ownerSubId: ownersOf(s.id)?.ownerSubId ?? null,
+            reviewerId: ownersOf(s.id)?.reviewerId ?? null, status: 'NOT_STARTED', result: 'PENDING', note: null,
             startedAt: null, completedAt: null, reviewedAt: null,
           }
           db.state.testRunSuites.push(rs)
@@ -1181,16 +1187,17 @@ const ROUTES: Route[] = [
         })
       // 선택한 케이스를 현재 내용 그대로 스냅샷 (이후 원본 수정과 분리).
       let order = 0
-      for (const caseId of caseIds) {
-        const t = db.state.testCases.find((x) => x.id === caseId)
+      for (const item of items) {
+        const t = db.state.testCases.find((x) => x.id === item.caseId)
         if (!t) continue
-        for (const platform of platforms) {
+        // OS를 고르지 않았으면 공통 1회(null)
+        for (const platform of item.platforms.length > 0 ? item.platforms : [null]) {
           const rc: DemoTestRunCase = {
             id: db.nextId(),
             runId: run.id,
             runSuiteId: t.suiteId != null ? runSuiteOf.get(t.suiteId) ?? null : null,
             caseId: t.id,
-            platform: platform as DemoTestRunCase['platform'],
+            platform,
             sortOrder: order++,
             title: t.title,
             precondition: t.precondition,
@@ -1262,6 +1269,7 @@ const ROUTES: Route[] = [
       requireUser(db)
       const rc = db.state.testRunCases.find((x) => x.id === Number(params[0]))
       if (!rc) throw TESTING_NOT_FOUND()
+      requireOpenRun(db, rc.runId)
       if (body?.result !== undefined) {
         rc.result = body.result as TestRunCaseResult
         // PENDING 으로 되돌리면 실행 이력도 초기화.
@@ -1282,6 +1290,7 @@ const ROUTES: Route[] = [
       requireUser(db)
       const suite = db.state.testRunSuites.find((s) => s.id === Number(params[0]))
       if (!suite) throw TESTING_NOT_FOUND()
+      requireOpenRun(db, suite.runId)
       const before = { ...suite }
       for (const k of ['ownerMainId', 'ownerSubId', 'reviewerId', 'status', 'result', 'note', 'startedAt', 'completedAt', 'reviewedAt'] as const) {
         Object.assign(suite, { [k]: body?.[k] ?? null })
@@ -1297,6 +1306,7 @@ const ROUTES: Route[] = [
     handler: ({ params, body, db }) => {
       requireUser(db)
       const runId = Number(params[0])
+      requireOpenRun(db, runId)
       const suites = db.state.testRunSuites.filter((s) => s.runId === runId && (body?.runSuiteIds ?? []).includes(s.id))
       const changes = suites.map((suite) => {
         const before = { ...suite }

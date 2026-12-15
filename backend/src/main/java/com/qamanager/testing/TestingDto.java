@@ -1,5 +1,6 @@
 package com.qamanager.testing;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -136,12 +137,25 @@ public class TestingDto {
                               LocalDateTime createdAt, RunStats stats,
                               List<Long> ownerMainIds, long unassignedSuites) {}
 
+    /**
+     * 런 생성 — 실행할 케이스는 items(케이스마다 플랫폼)나 caseIds + platforms(모든 케이스에 같은 플랫폼) 중 하나로만 보낸다.
+     * 플랫폼이 비어 있으면 구분 없는 공통 1회. 배열 순서가 런 안 순서가 된다.
+     */
     public record RunCreateRequest(
         @NotBlank @Size(max = 150) String name,
-        @NotEmpty List<Long> caseIds,
-        /** 실행 플랫폼(PC/ANDROID/IOS) 다중 선택. 비어 있으면 플랫폼 구분 없는 공통 1회. */
-        List<String> platforms
-    ) {}
+        List<Long> caseIds,
+        /** 실행 플랫폼(PC/ANDROID/IOS) 다중 선택 — caseIds 와 함께만 */
+        List<String> platforms,
+        List<@NotNull @Valid RunItemRequest> items,
+        /** 이 런에서 같은 시나리오의 담당자·확인자를 이어받는다 (상태·결과·날짜·비고는 비움) */
+        Long ownersFromRunId
+    ) {
+        public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms) {
+            this(name, caseIds, platforms, null, null);
+        }
+    }
+
+    public record RunItemRequest(@NotNull Long caseId, List<String> platforms) {}
 
     public record RunUpdateRequest(@NotNull Boolean closed) {}
 

@@ -601,6 +601,20 @@ export interface TestRun {
   unassignedSuites: number
 }
 
+/** 새 런에 넣을 케이스 하나와 실행할 OS. 비우면 OS 구분 없이 1회 */
+export interface TestRunItemRequest {
+  caseId: number
+  platforms: TestPlatform[]
+}
+
+export interface TestRunCreateRequest {
+  name: string
+  /** 배열 순서가 런 안 순서 */
+  items: TestRunItemRequest[]
+  /** 이 런에서 같은 시나리오의 담당자·확인자를 이어받는다 */
+  ownersFromRunId?: number
+}
+
 /** GET /api/me/test-todos — 로그인한 사람이 지금 할 테스트 (런 시나리오 하나) */
 export interface TestTodo {
   runSuiteId: number

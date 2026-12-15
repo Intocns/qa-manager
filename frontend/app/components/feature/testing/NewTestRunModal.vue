@@ -1,45 +1,42 @@
 <script setup lang="ts">
-import { ChevronDown, Loader2, Search } from '@lucide/vue'
+import { ChevronDown, Info, Loader2, Minus, Search } from '@lucide/vue'
 import AppDialog from '~/components/base/AppDialog.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
-import type { ProjectUpdate, TestCase, TestPlatform, TestRunDetail, TestSuite } from '~/types/api'
+import { PLATFORM_LABELS } from '~/utils/testRunMetrics'
+import {
+  defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, platformState,
+  RUN_NAME_MAX, RUN_PLATFORMS, SOURCE_SCOPES, toItems, togglePlatform,
+} from '~/utils/testRunSetup'
+import type { PlatformPlan, SourceScope } from '~/utils/testRunSetup'
+import type { ProjectUpdate, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
 
 const props = defineProps<{
   open: boolean
   projectId: number
-  /** 업데이트를 정해서 여는 경우(개요의 업데이트). updates 를 주면 안에서 고를 수 있고 이 값이 기본 선택. */
+  updates: ProjectUpdate[]
+  /** 업데이트를 정해서 여는 경우의 기본 선택(개요의 업데이트) */
   updateId?: number | null
-  /** 주면 업데이트 선택칸이 보인다 (테스트 런 화면) */
-  updates?: ProjectUpdate[]
-  /** updates 없이 열 때의 기본 런 이름 */
-  defaultName?: string
+  /** 이 런의 구성을 미리 채운다 ("이 구성으로 새 런") */
+  sourceRunId?: number | null
 }>()
 const emit = defineEmits<{ close: []; created: [detail: TestRunDetail] }>()
 
 const testingApi = useTesting()
+const { confirmDialog } = useAppDialog()
 const { t } = useI18n()
 
-/** 런을 만들 업데이트 — 기본: 넘겨받은 업데이트, 없으면 배포 전 업데이트 중 첫 번째 */
-const updateId = ref<number | null>(null)
-const updateOptions = computed(() => (props.updates ?? []).map((u) => ({
-  value: u.id as number | null,
-  label: `${u.version} · ${u.title}`,
-})))
-const nameFor = (id: number | null) => {
-  const u = props.updates?.find((x) => x.id === id)
-  return u ? t('project.runs.defaultRunName', { version: u.version }) : ''
-}
-/** 이름을 직접 고치지 않았으면 업데이트를 바꿀 때 기본 이름도 따라 바뀐다 */
-function onUpdateChange(id: number | null) {
-  if (name.value === nameFor(updateId.value)) name.value = nameFor(id)
-  updateId.value = id
-}
-
 const name = ref('')
+/** 업데이트·시작 구성에 맞춰 넣어 준 이름. 직접 고치지 않았으면 선택을 바꿀 때 따라 바뀐다. */
+const autoName = ref('')
+const updateId = ref<number | null>(null)
+const initialUpdateId = ref<number | null>(null)
 const suites = ref<TestSuite[]>([])
 const cases = ref<TestCase[]>([])
+const runs = ref<TestRun[]>([])
 const selected = ref(new Set<number>())
+/** 케이스별 실행 OS — 선택하지 않은 케이스의 값도 들고 있다 */
+const plan = ref<PlatformPlan>(new Map())
 /** 케이스 검색어 / 접은 스위트 — 아래 open watch(immediate)가 초기화하므로 그보다 먼저 선언한다 */
 const search = ref('')
 const collapsed = ref(new Set<string>())
@@ -47,50 +44,126 @@ const loading = ref(false)
 const submitting = ref(false)
 const error = ref<string | null>(null)
 
-/** 실행 플랫폼 다중 선택. 비어 있으면 플랫폼 구분 없는 공통 1회. */
-const PLATFORMS: { value: TestPlatform; label: string }[] = [
-  { value: 'PC', label: 'PC' },
-  { value: 'ANDROID', label: 'Android' },
-  { value: 'IOS', label: 'iOS' },
-]
-const selectedPlatforms = ref(new Set<TestPlatform>())
-function togglePlatform(p: TestPlatform) {
-  const next = new Set(selectedPlatforms.value)
-  if (next.has(p)) next.delete(p)
-  else next.add(p)
-  selectedPlatforms.value = next
+/* ─── 업데이트와 기본 이름 ─── */
+const versionOf = (id: number) => props.updates.find((u) => u.id === id)?.version ?? '-'
+const updateOptions = computed(() => props.updates.map((u) => ({
+  value: u.id as number | null,
+  label: `${u.version} · ${u.title}`,
+})))
+/** 같은 업데이트에서 다시 만들면 「이전 이름 (재테스트)」, 아니면 「버전 테스트」 */
+function defaultName() {
+  if (source.value && source.value.updateId === updateId.value) return fitRunName(source.value.name, t('testrun.modal.retestSuffix'))
+  return updateId.value == null ? '' : fitRunName(t('project.runs.defaultRunName', { version: versionOf(updateId.value) }))
 }
-/** 생성될 실행 항목 수 = 선택 케이스 × (선택 플랫폼 수 || 1) */
-const runItemCount = computed(() => selected.value.size * Math.max(selectedPlatforms.value.size, 1))
+function refreshName() {
+  const next = defaultName()
+  if (name.value === autoName.value) name.value = next
+  autoName.value = next
+}
+function onUpdateChange(id: number | null) {
+  updateId.value = id
+  refreshName()
+}
+
+/* ─── 시작 구성: 전체 케이스 또는 이전 런 ─── */
+const source = ref<TestRun | null>(null)
+const scope = ref<SourceScope>('all')
+const sourceLoading = ref(false)
+const sourceNotice = ref({ deletedCases: 0, excludedNa: 0 })
+const sourceOptions = computed(() => [
+  { value: null as number | null, label: t('testrun.modal.sourceAllCases') },
+  ...[...runs.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)
+    .map((r) => ({ value: r.id as number | null, label: t('testrun.modal.sourceRun', { name: r.name, version: versionOf(r.updateId) }) })),
+])
+/** 이미 받은 이전 런 — 범위만 바꿀 때 다시 받지 않는다 */
+const sourceDetails = new Map<number, TestRunDetail>()
+
+async function applySource(run: TestRun | null, nextScope: SourceScope) {
+  if (run) {
+    sourceLoading.value = true
+    error.value = null
+    try {
+      const detail = sourceDetails.get(run.id) ?? await testingApi.getRun(run.id)
+      sourceDetails.set(run.id, detail)
+      const picked = fromRun(detail.cases, cases.value, suites.value, nextScope)
+      selected.value = picked.selected
+      plan.value = picked.plan
+      sourceNotice.value = { deletedCases: picked.deletedCases, excludedNa: picked.excludedNa }
+    } catch (e: any) {
+      error.value = e?.data?.message ?? t('testrun.modal.sourceLoadFailed')
+      return false
+    } finally {
+      sourceLoading.value = false
+    }
+  } else {
+    // 런은 보통 전체 케이스 실행이 출발점
+    selected.value = new Set(cases.value.map((c) => c.id))
+    plan.value = defaultPlan(cases.value, suites.value)
+    sourceNotice.value = { deletedCases: 0, excludedNa: 0 }
+  }
+  source.value = run
+  scope.value = nextScope
+  selectionTouched.value = false
+  refreshName()
+  return true
+}
+async function changeSource(id: number | null, nextScope?: SourceScope) {
+  const run = runs.value.find((r) => r.id === id) ?? null
+  const target = nextScope ?? (run ? initialScope(run.stats) : 'all')
+  if (sourceLoading.value || (run?.id === source.value?.id && target === scope.value)) return
+  if (selectionTouched.value && !(await confirmDialog({
+    message: t('testrun.modal.replaceConfirm'), confirmLabel: t('testrun.modal.replace'),
+  }))) return
+  if (await applySource(run, target)) sourceTouched.value = true
+}
+
+/* ─── 닫기: 손댄 내용이 있으면 확인 ─── */
+/** 케이스·OS 선택을 직접 고쳤는지 (시작 구성을 바꾸면 다시 false) */
+const selectionTouched = ref(false)
+const sourceTouched = ref(false)
+const dirty = computed(() => selectionTouched.value || sourceTouched.value
+  || name.value !== autoName.value || updateId.value !== initialUpdateId.value)
+async function requestClose() {
+  if (submitting.value) return
+  if (dirty.value && !(await confirmDialog({
+    message: t('testrun.modal.discardConfirm'), confirmLabel: t('testrun.modal.discard'), danger: true,
+  }))) return
+  emit('close')
+}
 
 // 부모가 v-if 로 마운트와 동시에 open=true 를 넘기는 경우가 있어 immediate 로 초기 로드를 보장한다.
 watch(() => props.open, async (v) => {
   if (!v) return
-  updateId.value = props.updateId
-    ?? props.updates?.find((u) => u.status !== 'released')?.id
-    ?? props.updates?.[0]?.id
-    ?? null
-  name.value = nameFor(updateId.value) || props.defaultName || ''
+  source.value = null
   selected.value = new Set()
-  selectedPlatforms.value = new Set()
+  plan.value = new Map()
   search.value = ''
   collapsed.value = new Set()
+  selectionTouched.value = false
+  sourceTouched.value = false
+  sourceDetails.clear()
   error.value = null
+  const open = props.updates.filter((u) => u.status !== 'released')
+  updateId.value = props.updateId ?? open[0]?.id ?? props.updates[0]?.id ?? null
+  name.value = autoName.value = defaultName()
   loading.value = true
   try {
-    const [s, c] = await Promise.all([
+    const [s, c, r] = await Promise.all([
       testingApi.listSuites(props.projectId),
       testingApi.listCases(props.projectId),
+      testingApi.listRunsByProject(props.projectId),
     ])
     suites.value = s
     cases.value = c
-    // 기본값: 전체 선택 (런은 보통 전체 케이스 실행이 출발점)
-    selected.value = new Set(c.map((x) => x.id))
-    // 시나리오(스위트)에 지정한 기본 수행 OS를 합쳐 미리 체크한다
-    selectedPlatforms.value = new Set(s.flatMap((x) => x.platforms ?? []))
+    runs.value = r
+    const from = r.find((x) => x.id === props.sourceRunId) ?? null
+    // 이전 런의 업데이트가 아직 배포 전이면 같은 업데이트에서 다시 테스트하는 것으로 본다
+    if (from && props.updateId == null && open.some((u) => u.id === from.updateId)) updateId.value = from.updateId
+    if (!from || !(await applySource(from, initialScope(from.stats)))) await applySource(null, 'all') // 못 불러오면 오류를 보인 채 전체 케이스로
   } catch (e: any) {
     error.value = e?.data?.message ?? t('testrun.modal.loadFailed')
   } finally {
+    initialUpdateId.value = updateId.value
     loading.value = false
   }
 }, { immediate: true })
@@ -123,13 +196,16 @@ const groups = computed<CaseGroup[]>(() => {
   return list
 })
 
-/* ─── 검색: 케이스 제목 또는 스위트 이름. 스위트 이름이 맞으면 그 스위트의 케이스를 모두 보인다. ─── */
+/* ─── 검색: 케이스 제목·TC ID 또는 스위트 이름. 스위트 이름이 맞으면 그 스위트의 케이스를 모두 보인다. ─── */
 const searching = computed(() => search.value.trim() !== '')
 const visibleGroups = computed<CaseGroup[]>(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return groups.value
   return groups.value
-    .map((g) => (g.name.toLowerCase().includes(q) ? g : { ...g, cases: g.cases.filter((c) => c.title.toLowerCase().includes(q)) }))
+    .map((g) => (g.name.toLowerCase().includes(q) ? g : {
+      ...g,
+      cases: g.cases.filter((c) => c.title.toLowerCase().includes(q) || c.code?.toLowerCase().includes(q)),
+    }))
     .filter((g) => g.cases.length > 0)
 })
 const visibleCases = computed(() => visibleGroups.value.flatMap((g) => g.cases))
@@ -148,11 +224,15 @@ function isCollapsed(g: CaseGroup) {
 /** '전체 선택'은 지금 보이는 케이스(검색 결과)에만 적용한다 */
 const allSelected = computed(() => visibleCases.value.length > 0 && visibleCases.value.every((c) => selected.value.has(c.id)))
 
+function select(next: Set<number>) {
+  selected.value = next
+  selectionTouched.value = true
+}
 function toggleCase(id: number) {
   const next = new Set(selected.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
-  selected.value = next
+  select(next)
 }
 function groupChecked(g: CaseGroup) {
   return g.cases.every((c) => selected.value.has(c.id))
@@ -167,7 +247,7 @@ function toggleGroup(g: CaseGroup) {
     if (all) next.delete(c.id)
     else next.add(c.id)
   }
-  selected.value = next
+  select(next)
 }
 function toggleAll() {
   const next = new Set(selected.value)
@@ -176,34 +256,116 @@ function toggleAll() {
     if (all) next.delete(c.id)
     else next.add(c.id)
   }
-  selected.value = next
+  select(next)
 }
 
-const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0)
+/* ─── OS ───
+ * 시나리오 줄은 그 시나리오 전체(검색으로 가려진 케이스 포함)에, 일괄 적용은 모든 케이스에 적용한다.
+ */
+const allIds = computed(() => cases.value.map((c) => c.id))
+const selectedIds = computed(() => groups.value.flatMap((g) => g.cases.filter((c) => selected.value.has(c.id)).map((c) => c.id)))
+const groupIds = computed(() => new Map(groups.value.map((g) => {
+  const all = g.cases.map((c) => c.id)
+  return [g.key, { all, selected: all.filter((id) => selected.value.has(id)) }]
+})))
+const idsOf = (g: CaseGroup) => groupIds.value.get(g.key) ?? { all: [], selected: [] }
+function toggleOs(ids: { all: number[]; selected: number[] }, p: TestPlatform) {
+  plan.value = togglePlatform(plan.value, ids.selected, ids.all, p)
+  selectionTouched.value = true
+}
+function resetOs() {
+  plan.value = defaultPlan(cases.value, suites.value)
+  selectionTouched.value = true
+}
+/** 시나리오 줄과 OS가 다른 케이스에만 보이는 표시 */
+function caseOsLabel(g: CaseGroup, id: number) {
+  if (!selected.value.has(id) || !differsFromGroup(id, idsOf(g).selected, plan.value)) return null
+  const ps = plan.value.get(id) ?? []
+  return ps.length > 0 ? ps.map((p) => PLATFORM_LABELS[p]).join(' · ') : t('testrun.platform.common')
+}
+const OS_STATE_CLS = {
+  on: 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-400',
+  mixed: 'border-dashed border-emerald-500 text-emerald-700 dark:border-emerald-500/60 dark:text-emerald-400',
+  off: 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60',
+}
+/** 일괄 적용 줄과 시나리오 줄이 함께 쓰는 OS 버튼 */
+function osButtons(ids: { all: number[]; selected: number[] }) {
+  return RUN_PLATFORMS.map((p) => {
+    const state = platformState(ids.selected, plan.value, p)
+    return {
+      p, state, label: PLATFORM_LABELS[p],
+      pressed: state === 'mixed' ? 'mixed' as const : state === 'on',
+      title: state === 'mixed' ? t('testrun.modal.platformMixed', { platform: PLATFORM_LABELS[p] }) : undefined,
+    }
+  })
+}
+const allOs = computed(() => ({ all: allIds.value, selected: selectedIds.value }))
+
+const runItemCount = computed(() => itemCount(selectedIds.value, plan.value))
+const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0 && !sourceLoading.value)
 
 async function onSubmit() {
   if (submitting.value || !canSubmit.value) return
   submitting.value = true
   error.value = null
   try {
-    // 그룹 표시 순서(스위트 정렬 → 미분류)대로 caseIds 를 구성해 런 내 정렬을 자연스럽게 유지
-    const caseIds = groups.value.flatMap((g) => g.cases.filter((c) => selected.value.has(c.id)).map((c) => c.id))
-    const platforms = PLATFORMS.filter((p) => selectedPlatforms.value.has(p.value)).map((p) => p.value)
-    const detail = await testingApi.createRun(updateId.value!, { name: name.value.trim(), caseIds, platforms })
+    const detail = await testingApi.createRun(updateId.value!, {
+      name: name.value.trim(),
+      items: toItems(selectedIds.value, plan.value), // 화면에 보이는 순서(스위트 정렬 → 미분류)
+      ownersFromRunId: source.value?.id,
+    })
     emit('created', detail)
-    emit('close')
   } catch (e: any) {
     error.value = e?.data?.message ?? t('testrun.modal.createFailed')
   } finally {
     submitting.value = false
   }
 }
+/** 이전 런에서 자동으로 뺀 것과 고를 것이 없는 경우의 안내 */
+const sourceMessages = computed(() => [
+  sourceNotice.value.deletedCases > 0 && t('testrun.modal.sourceDeleted', sourceNotice.value.deletedCases),
+  sourceNotice.value.excludedNa > 0 && t('testrun.modal.sourceNa', sourceNotice.value.excludedNa),
+  selected.value.size === 0 && !selectionTouched.value && !sourceLoading.value && t('testrun.modal.sourceEmpty'),
+].filter((m): m is string => !!m))
 </script>
 
 <template>
-  <AppDialog :open="open" :title="$t('testrun.modal.title')" max-width="max-w-2xl" @close="emit('close')">
+  <AppDialog :open="open" :title="$t('testrun.modal.title')" max-width="max-w-2xl" @close="requestClose">
     <form id="new-testrun-form" class="space-y-4" @submit.prevent="onSubmit">
-      <label v-if="updates" class="block">
+      <div v-if="runs.length > 0 && cases.length > 0">
+        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.sourceLabel') }}</span>
+        <AppSelect
+          class="mt-1"
+          size="md"
+          :searchable="runs.length > 8"
+          :disabled="sourceLoading"
+          :model-value="source?.id ?? null"
+          :options="sourceOptions"
+          @update:model-value="(id: number | null) => changeSource(id)"
+        />
+        <template v-if="source">
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              v-for="s in SOURCE_SCOPES"
+              :key="s"
+              type="button"
+              :aria-pressed="scope === s"
+              :disabled="sourceLoading"
+              :class="['rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-60', scope === s ? OS_STATE_CLS.on : OS_STATE_CLS.off]"
+              @click="changeSource(source.id, s)"
+            >{{ $t(`testrun.modal.sourceScope.${s}`) }}</button>
+            <Loader2 v-if="sourceLoading" class="h-3.5 w-3.5 animate-spin text-slate-400 dark:text-slate-500" />
+          </div>
+          <ul class="mt-2 space-y-1 text-2xs text-slate-500 dark:text-slate-400">
+            <li>{{ $t('testrun.modal.sourceOwners') }}</li>
+            <li v-for="n in sourceMessages" :key="n" class="flex items-start gap-1 text-amber-600 dark:text-amber-400">
+              <Info class="mt-0.5 h-3 w-3 shrink-0" />{{ n }}
+            </li>
+          </ul>
+        </template>
+      </div>
+
+      <label class="block">
         <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.updateLabel') }}</span>
         <AppSelect class="mt-1" size="md" :model-value="updateId" :options="updateOptions" @update:model-value="onUpdateChange" />
       </label>
@@ -213,33 +375,11 @@ async function onSubmit() {
           v-model="name"
           type="text"
           required
-          maxlength="200"
+          :maxlength="RUN_NAME_MAX"
           :placeholder="$t('testrun.modal.namePlaceholder')"
           class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
         />
       </label>
-
-      <!-- 실행 플랫폼 (다중 선택 = 케이스 × 플랫폼으로 실행 항목 확장) -->
-      <div>
-        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
-        <div class="mt-1.5 flex items-center gap-2">
-          <button
-            v-for="p in PLATFORMS"
-            :key="p.value"
-            type="button"
-            :class="[
-              'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
-              selectedPlatforms.has(p.value)
-                ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-500/60 dark:bg-emerald-500/10 dark:text-emerald-400'
-                : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60',
-            ]"
-            @click="togglePlatform(p.value)"
-          >
-            {{ p.label }}
-          </button>
-          <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</span>
-        </div>
-      </div>
 
       <div>
         <div class="flex items-center justify-between gap-2">
@@ -279,6 +419,22 @@ async function onSubmit() {
             @keydown.enter.prevent
           />
         </div>
+        <!-- OS 일괄 적용 -->
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
+          <button
+            v-for="b in osButtons(allOs)"
+            :key="b.p"
+            type="button"
+            :aria-pressed="b.pressed"
+            :title="b.title"
+            :disabled="selectedIds.length === 0"
+            :class="['inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+            @click="toggleOs(allOs, b.p)"
+          >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+          <button type="button" class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="resetOs">{{ $t('testrun.modal.platformReset') }}</button>
+        </div>
+        <p class="mt-1 text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</p>
         <div
           v-if="visibleGroups.length === 0"
           class="mt-2 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
@@ -288,7 +444,7 @@ async function onSubmit() {
         <div v-else class="mt-2 max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
           <div v-for="g in visibleGroups" :key="g.key">
             <!-- 스위트(1단계) -->
-            <div class="sticky top-0 z-10 flex items-center gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800">
+            <div class="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-1.5 dark:bg-slate-800">
               <button
                 type="button"
                 class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
@@ -299,7 +455,7 @@ async function onSubmit() {
               >
                 <ChevronDown :class="['h-3.5 w-3.5 transition-transform', isCollapsed(g) && '-rotate-90']" />
               </button>
-              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+              <label class="flex min-w-32 flex-1 cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   :checked="groupChecked(g)"
@@ -310,9 +466,22 @@ async function onSubmit() {
                 <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
                 <span class="tabular-nums text-3xs text-slate-400 dark:text-slate-500">{{ g.cases.filter((c) => selected.has(c.id)).length }} / {{ g.cases.length }}</span>
               </label>
+              <div class="ml-auto flex shrink-0 items-center gap-1">
+                <button
+                  v-for="b in osButtons(idsOf(g))"
+                  :key="b.p"
+                  type="button"
+                  :aria-label="$t('testrun.modal.platformFor', { name: g.name, platform: b.label })"
+                  :aria-pressed="b.pressed"
+                  :title="b.title"
+                  :disabled="idsOf(g).selected.length === 0"
+                  :class="['inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-2xs font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+                  @click="toggleOs(idsOf(g), b.p)"
+                >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+              </div>
             </div>
             <!-- 케이스(2단계): 스위트 체크박스 아래로 들여 쓰고 세로선으로 소속을 보인다 -->
-            <div v-show="!isCollapsed(g)" class="ml-[1.4rem] border-l border-slate-200 dark:border-slate-700">
+            <div v-show="!isCollapsed(g)" class="ml-5.75 border-l border-slate-200 dark:border-slate-700">
             <label
               v-for="c in g.cases"
               :key="c.id"
@@ -324,7 +493,8 @@ async function onSubmit() {
                 class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
                 @change="toggleCase(c.id)"
               />
-              <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">{{ c.title }}</span>
+              <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200"><span v-if="c.code" class="mr-1.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ c.code }}</span>{{ c.title }}</span>
+              <span v-if="caseOsLabel(g, c.id)" class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ caseOsLabel(g, c.id) }}</span>
               <PriorityBadge :priority="c.priority" />
             </label>
             </div>
@@ -340,7 +510,7 @@ async function onSubmit() {
       <button
         type="button"
         class="rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
-        @click="emit('close')"
+        @click="requestClose"
       >{{ $t('common.actions.cancel') }}</button>
       <span v-if="canSubmit" class="mr-auto self-center text-xs tabular-nums text-slate-400 dark:text-slate-500">
         {{ $t('testrun.modal.itemCount', runItemCount) }}
