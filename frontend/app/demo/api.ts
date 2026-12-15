@@ -1300,6 +1300,13 @@ const ROUTES: Route[] = [
     },
   },
 
+  /* ── 빌드 · 패치노트 (데모: 빌드 기록 없음, 패치노트는 읽기 전용 빈 목록) ── */
+  { method: 'GET', pattern: /^\/api\/build$/, handler: () => undefined },
+  { method: 'GET', pattern: /^\/api\/patch-notes$/, handler: () => [] },
+  { method: 'POST', pattern: /^\/api\/patch-notes$/, handler: () => { throw FORBIDDEN() } },
+  { method: 'PUT', pattern: /^\/api\/patch-notes\/(\d+)$/, handler: () => { throw FORBIDDEN() } },
+  { method: 'DELETE', pattern: /^\/api\/patch-notes\/(\d+)$/, handler: () => { throw FORBIDDEN() } },
+
   /* ── Files (데모: 업로드는 useUpload 에서 data URL 로 우회) ── */
   { method: 'POST', pattern: /^\/api\/files\/presigned$/, handler: () => { throw FORBIDDEN() } },
 ]
