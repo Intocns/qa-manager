@@ -112,7 +112,10 @@ fi
 echo "▶ 이미지 빌드 (backend, frontend) — 두 색이 같은 이미지 태그를 쓴다"
 compose build backend frontend
 
-echo "▶ $next 기동"
+# 빌드 번호용 커밋 — 새 백엔드가 이 커밋으로 처음 뜰 때 build_log 에 기록한다 (사이드바 빌드 버전)
+export BUILD_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || true)
+
+echo "▶ $next 기동 (커밋 ${BUILD_COMMIT:-없음})"
 # shellcheck disable=SC2046
 compose up -d --no-deps --no-build $(services_of "$next")
 

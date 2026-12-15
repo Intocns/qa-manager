@@ -2,6 +2,7 @@
   "shell": {
     "nav": {
       "dashboard": "Dashboard",
+      "patchNotes": "Patch notes",
       "admin": "Admin",
       "notifications": "Notifications",
       "settings": "Settings",
@@ -38,7 +39,8 @@
         "dragHandle": "Drag to move",
         "empty": "No projects to reorder.",
         "saveFailed": "Could not save the order."
-      }
+      },
+      "buildVersion": "Build version"
     },
     "notifications": {
       "title": "Notifications",
@@ -205,6 +207,25 @@
         "update": "Updates",
         "test_case": "Test cases"
       }
+    },
+    "patchNotes": {
+      "title": "Patch notes",
+      "subtitle": "What changed in each deployment.",
+      "new": "New patch note",
+      "createTitle": "Write patch note",
+      "editTitle": "Edit patch note",
+      "fieldTitle": "Title",
+      "fieldBuild": "Build number",
+      "fieldBuildHint": "Leave empty to save without a build.",
+      "fieldContent": "Content",
+      "build": "Build #{n}",
+      "empty": "No patch notes yet.",
+      "loadFailed": "Couldn't load patch notes.",
+      "saveFailed": "Couldn't save.",
+      "deleteConfirm": "Delete this patch note?",
+      "deleteFailed": "Couldn't delete.",
+      "newBadge": "New patch notes",
+      "contentPlaceholder": "Describe what changed in this deployment"
     }
   }
 }

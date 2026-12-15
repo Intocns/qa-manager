@@ -781,3 +781,25 @@ export interface SearchTypeReport {
   sampleOrphan: number[]
   sampleStale: number[]
 }
+
+/** 지금 응답한 백엔드의 빌드 (GET /api/build). 기록이 없으면(로컬 개발) 응답 없음. */
+export interface BuildInfo {
+  number: number
+  commit: string
+  deployedAt: string
+}
+
+export interface PatchNote {
+  id: number
+  title: string
+  content: string | null
+  buildNumber: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PatchNoteRequest {
+  title: string
+  content?: string
+  buildNumber?: number | null
+}

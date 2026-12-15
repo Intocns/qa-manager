@@ -106,6 +106,9 @@ springdoc:
 
 # ─────────────── App-specific ───────────────
 app:
+  build:
+    # 배포 커밋 (deploy.sh 가 BUILD_COMMIT 으로 주입). 비우면 빌드 번호를 기록하지 않는다.
+    commit: ${BUILD_COMMIT:}
   jwt:
     # JWT_SECRET 미설정 시 부팅 실패 (기본값 두지 않음). 32바이트 이상 권장, 운영은 64바이트 이상.
     secret: ${JWT_SECRET}
