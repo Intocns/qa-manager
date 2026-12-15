@@ -151,6 +151,12 @@ async function loadRuns() {
 }
 /** 테스트 런 목록 화면용: 최근 생성 순 */
 const sortedRuns = computed(() => [...runs.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+/** 담당자(정) 이름 — 두 명까지, 더 있으면 "외 n명" */
+function runOwners(r: TestRun) {
+  const names = r.ownerMainIds.map((id) => members.value.find((m) => m.id === id)?.name ?? t('common.state.unknown'))
+  if (names.length <= 2) return names.join(', ')
+  return t('project.runs.ownersMore', { names: names.slice(0, 2).join(', '), n: names.length - 2 })
+}
 function updateVersion(updateId: number) {
   return updates.value.find((u) => u.id === updateId)?.version ?? '-'
 }
@@ -170,7 +176,8 @@ function onRunCreated(detail: TestRunDetail) {
   runModalOpen.value = false
   runModalUpdate.value = null
   loadRuns()
-  router.push(`/run/${detail.run.id}`)
+  // 새 런은 담당자부터 정한다
+  router.push({ path: `/run/${detail.run.id}`, query: detail.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
 }
 
 async function load() {
@@ -495,13 +502,14 @@ async function confirmUpdateDelete() {
             </button>
           </div>
         </div>
-        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <table class="w-full text-left text-sm">
             <thead class="border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50">
               <tr>
                 <th class="px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colName') }}</th>
                 <th class="w-40 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colUpdate') }}</th>
                 <th class="w-28 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colStatus') }}</th>
+                <th class="w-52 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colOwner') }}</th>
                 <th class="w-72 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colResult') }}</th>
                 <th class="w-32 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colCreated') }}</th>
                 <th class="w-12 px-2 py-3.5"><span class="sr-only">{{ $t('project.runs.colActions') }}</span></th>
@@ -527,6 +535,11 @@ async function confirmUpdateDelete() {
                         : 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400',
                     ]"
                   >{{ r.closedAt ? $t('project.runs.closed') : $t('project.runs.open') }}</span>
+                </td>
+                <td class="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-300">
+                  {{ runOwners(r) }}
+                  <span v-if="r.unassignedSuites > 0" class="whitespace-nowrap text-amber-600 dark:text-amber-400">{{ r.ownerMainIds.length > 0 ? '· ' : '' }}{{ $t('project.runs.unassigned', { n: r.unassignedSuites }) }}</span>
+                  <span v-else-if="r.ownerMainIds.length === 0" class="text-slate-400 dark:text-slate-500">—</span>
                 </td>
                 <td class="px-5 py-3.5">
                   <div class="flex items-center gap-2">
@@ -561,7 +574,7 @@ async function confirmUpdateDelete() {
                 </td>
               </tr>
               <tr v-if="runs.length === 0">
-                <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
+                <td colspan="7" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
               </tr>
             </tbody>
           </table>

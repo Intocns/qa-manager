@@ -19,9 +19,11 @@ import java.util.List;
 public class TestRunController {
 
     private final TestingService service;
+    private final TestAssignmentService assignments;
 
-    public TestRunController(TestingService service) {
+    public TestRunController(TestingService service, TestAssignmentService assignments) {
         this.service = service;
+        this.assignments = assignments;
     }
 
     @GetMapping("/api/updates/{updateId}/test-runs")
@@ -74,6 +76,19 @@ public class TestRunController {
     @PutMapping("/api/test-run-suites/{id}")
     public TestingDto.RunSuiteResponse updateRunSuite(@PathVariable Long id,
                                                       @RequestBody @Valid TestingDto.RunSuiteUpdateRequest req) {
-        return service.updateRunSuite(id, req);
+        return service.updateRunSuite(id, req, CurrentUser.getIdOrThrow());
+    }
+
+    /** 여러 시나리오의 담당자(정·부)·확인자를 한 번에 지정 — 보내지 않은 역할과 상태·비고는 그대로. */
+    @PatchMapping("/api/test-runs/{id}/assignees")
+    public List<TestingDto.RunSuiteResponse> assign(@PathVariable Long id,
+                                                    @RequestBody @Valid TestingDto.AssigneesUpdateRequest req) {
+        return assignments.assign(id, req, CurrentUser.getIdOrThrow());
+    }
+
+    /** 로그인한 사람이 지금 할 테스트 (대시보드). */
+    @GetMapping("/api/me/test-todos")
+    public List<TestingDto.TodoResponse> myTodos() {
+        return assignments.myTodos(CurrentUser.getIdOrThrow());
     }
 }

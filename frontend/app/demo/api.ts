@@ -12,11 +12,12 @@ import type {
   TestCasePriority,
   TestCaseUpdateRequest,
   TestRunCaseResult,
+  TestTodo,
   UpdateCreateRequest,
   UpdatePatchRequest,
 } from '~/types/api'
 import { useNuxtApp } from '#app'
-import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestSuite, DemoUpdate } from './types'
+import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestRunSuite, DemoTestSuite, DemoUpdate } from './types'
 import { DemoDb, getDemoDb } from './db'
 
 /** ofetch 와 유사한 에러 객체. composable 들이 e.data(ApiErrorBody) / e.status 를 읽는다. */
@@ -157,6 +158,56 @@ function requireAdmin(db: DemoDb) {
   return me
 }
 
+/* ─────────────── 테스트 담당자 (백엔드 TestAssignmentService 와 같은 규칙) ─────────────── */
+function notifyAssigned(db: DemoDb, runId: number, changes: { before: DemoTestRunSuite; after: DemoTestRunSuite }[]) {
+  const run = db.state.testRuns.find((r) => r.id === runId)
+  for (const m of db.state.members) {
+    if (!run || m.id === db.state.currentUserId) continue
+    const isOwner = (s: DemoTestRunSuite) => s.ownerMainId === m.id || s.ownerSubId === m.id
+    const owned = changes.filter((c) => isOwner(c.after) && !isOwner(c.before))
+    const review = changes.filter((c) => c.after.reviewerId === m.id && c.before.reviewerId !== m.id)
+    const names = changes.filter((c) => owned.includes(c) || review.includes(c)).map((c) => c.after.name)
+    if (names.length === 0) continue
+    const role = owned.length > 0 && review.length > 0 ? '담당자·확인자' : owned.length > 0 ? '담당자' : '확인자'
+    db.state.notifications.push({
+      id: db.nextId(), recipientId: m.id, type: 'test_run', title: run.name,
+      message: names.length === 1
+        ? `시나리오의 ${role}로 지정되었습니다: ${names[0]}`
+        : `시나리오 ${names.length}개의 ${role}로 지정되었습니다: ${names[0]} 외 ${names.length - 1}개`,
+      projectId: db.state.updates.find((u) => u.id === run.updateId)?.projectId ?? null,
+      qaItemId: null, testRunId: runId, actorId: db.state.currentUserId, read: false, createdAt: db.nowIso(),
+    })
+  }
+}
+
+function demoTestTodos(db: DemoDb, me: number): TestTodo[] {
+  const rank = (t: TestTodo) => (t.role === 'REVIEWER' ? 2 : t.role === 'OWNER_SUB' ? 3 : t.executed > 0 || t.status !== 'NOT_STARTED' ? 0 : 1)
+  return db.state.testRuns
+    .filter((r) => !r.closedAt)
+    .sort((a, b) => b.id - a.id)
+    .flatMap((run) => db.runSuites(run.id).flatMap((s): TestTodo[] => {
+      const update = db.state.updates.find((u) => u.id === run.updateId)
+      const project = db.state.projects.find((p) => p.id === update?.projectId)
+      const cases = db.state.testRunCases.filter((c) => c.runSuiteId === s.id).sort((a, b) => a.sortOrder - b.sortOrder)
+      const pending = cases.filter((c) => c.result === 'PENDING')
+      const toTest = pending.length > 0 || s.status === 'RETEST'
+      const toReview = cases.length > 0 && pending.length === 0 && s.result === 'PENDING'
+      const role = toTest && s.ownerMainId === me ? 'OWNER_MAIN'
+        : toReview && s.reviewerId === me ? 'REVIEWER'
+          : toTest && s.ownerSubId === me ? 'OWNER_SUB' : null
+      if (!role || !update || !project) return []
+      return [{
+        runSuiteId: s.id, runId: run.id, runName: run.name, updateVersion: update.version, projectId: project.id, projectName: project.name,
+        suiteCode: s.code, suiteName: s.name, role, status: s.status, total: cases.length, executed: cases.length - pending.length,
+        fail: cases.filter((c) => c.result === 'FAIL').length,
+        remaining: [...new Set(pending.map((c) => c.platform))]
+          .map((platform) => ({ platform, count: pending.filter((c) => c.platform === platform).length })),
+        nextRunCaseId: pending[0]?.id ?? null,
+      }]
+    }))
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 /* ─────────────── 연쇄 삭제 ─────────────── */
 /** QA 목록 공통 필터 (/api/qa · /api/qa/page) */
 function filterDemoQa(query: Record<string, unknown>, db: DemoDb) {
@@ -186,6 +237,7 @@ function cascadeDeleteUpdates(db: DemoDb, updateIds: number[]) {
   // 테스트 런은 업데이트 소속 — 함께 제거하고, 플로우는 연결만 해제.
   const runIds = s.testRuns.filter((r) => updateIds.includes(r.updateId)).map((r) => r.id)
   s.testRunCases = s.testRunCases.filter((c) => !runIds.includes(c.runId))
+  s.testRunSuites = s.testRunSuites.filter((x) => !runIds.includes(x.runId))
   s.testRuns = s.testRuns.filter((r) => !updateIds.includes(r.updateId))
   for (const f of s.testFlows) {
     if (f.updateId != null && updateIds.includes(f.updateId)) f.updateId = null
@@ -1112,6 +1164,21 @@ const ROUTES: Route[] = [
         createdAt: db.nowIso(),
       }
       db.state.testRuns.unshift(run)
+      // 케이스가 속한 스위트마다 런 시나리오를 만든다 (담당자는 비어 있음)
+      const runSuiteOf = new Map<number, number>()
+      db.state.testSuites
+        .filter((s) => db.state.testCases.some((c) => c.suiteId === s.id && caseIds.includes(c.id)))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .forEach((s, i) => {
+          const rs: DemoTestRunSuite = {
+            id: db.nextId(), runId: run.id, suiteId: s.id, sortOrder: i, code: s.code ?? null, name: s.name, category: s.category ?? null,
+            priority: s.priority ?? null, precondition: s.precondition ?? null, expectedResult: s.expectedResult ?? null,
+            ownerMainId: null, ownerSubId: null, reviewerId: null, status: 'NOT_STARTED', result: 'PENDING', note: null,
+            startedAt: null, completedAt: null, reviewedAt: null,
+          }
+          db.state.testRunSuites.push(rs)
+          runSuiteOf.set(s.id, rs.id)
+        })
       // 선택한 케이스를 현재 내용 그대로 스냅샷 (이후 원본 수정과 분리).
       let order = 0
       for (const caseId of caseIds) {
@@ -1121,6 +1188,7 @@ const ROUTES: Route[] = [
           const rc: DemoTestRunCase = {
             id: db.nextId(),
             runId: run.id,
+            runSuiteId: t.suiteId != null ? runSuiteOf.get(t.suiteId) ?? null : null,
             caseId: t.id,
             platform: platform as DemoTestRunCase['platform'],
             sortOrder: order++,
@@ -1181,6 +1249,7 @@ const ROUTES: Route[] = [
       requireUser(db)
       const id = Number(params[0])
       db.state.testRunCases = db.state.testRunCases.filter((c) => c.runId !== id)
+      db.state.testRunSuites = db.state.testRunSuites.filter((s) => s.runId !== id)
       db.state.testRuns = db.state.testRuns.filter((r) => r.id !== id)
       db.save()
       return null
@@ -1197,6 +1266,7 @@ const ROUTES: Route[] = [
         rc.result = body.result as TestRunCaseResult
         // PENDING 으로 되돌리면 실행 이력도 초기화.
         rc.executedAt = rc.result === 'PENDING' ? null : db.nowIso()
+        rc.executedBy = rc.result === 'PENDING' ? null : db.state.currentUserId
       }
       if (body?.note !== undefined) rc.note = body.note === '' ? null : body.note
       if (body?.qaItemId !== undefined) rc.qaItemId = body.qaItemId === 0 ? null : body.qaItemId
@@ -1204,6 +1274,43 @@ const ROUTES: Route[] = [
       return rc
     },
   },
+
+  {
+    method: 'PUT',
+    pattern: /^\/api\/test-run-suites\/(\d+)$/,
+    handler: ({ params, body, db }) => {
+      requireUser(db)
+      const suite = db.state.testRunSuites.find((s) => s.id === Number(params[0]))
+      if (!suite) throw TESTING_NOT_FOUND()
+      const before = { ...suite }
+      for (const k of ['ownerMainId', 'ownerSubId', 'reviewerId', 'status', 'result', 'note', 'startedAt', 'completedAt', 'reviewedAt'] as const) {
+        Object.assign(suite, { [k]: body?.[k] ?? null })
+      }
+      notifyAssigned(db, suite.runId, [{ before, after: suite }])
+      db.save()
+      return suite
+    },
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/test-runs\/(\d+)\/assignees$/,
+    handler: ({ params, body, db }) => {
+      requireUser(db)
+      const runId = Number(params[0])
+      const suites = db.state.testRunSuites.filter((s) => s.runId === runId && (body?.runSuiteIds ?? []).includes(s.id))
+      const changes = suites.map((suite) => {
+        const before = { ...suite }
+        for (const k of ['ownerMainId', 'ownerSubId', 'reviewerId'] as const) {
+          if (body?.[k] != null) suite[k] = body[k] === 0 ? null : body[k]
+        }
+        return { before, after: suite }
+      })
+      notifyAssigned(db, runId, changes)
+      db.save()
+      return suites
+    },
+  },
+  { method: 'GET', pattern: /^\/api\/me\/test-todos$/, handler: ({ db }) => demoTestTodos(db, requireUser(db).id) },
 
   /* ── GitHub (데모: 항상 "설정된 상태"로 시드, 설정 변경은 불가) ── */
   {

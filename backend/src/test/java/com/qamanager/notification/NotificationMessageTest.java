@@ -1,7 +1,10 @@
 package com.qamanager.notification;
 
+import com.qamanager.testing.TestAssignmentService.Assigned;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,5 +58,16 @@ class NotificationMessageTest {
     void withExcerpt_fitsMessageColumn() {
         String msg = NotificationService.withExcerpt("내 코멘트에 답글이 달렸습니다", "가".repeat(1000));
         assertThat(msg.length()).isLessThanOrEqualTo(NotificationService.MESSAGE_MAX);
+    }
+
+    @Test
+    @DisplayName("테스트 담당 지정 문구 — 하나면 이름만, 여러 개면 첫 이름 외 n개")
+    void assignedMessage_groupsSuites() {
+        assertThat(NotificationService.assignedMessage(new Assigned(List.of("결제"), true, false)))
+            .isEqualTo("시나리오의 담당자로 지정되었습니다: 결제");
+        assertThat(NotificationService.assignedMessage(new Assigned(List.of("앱 로그인", "결제", "검색"), true, false)))
+            .isEqualTo("시나리오 3개의 담당자로 지정되었습니다: 앱 로그인 외 2개");
+        assertThat(NotificationService.assignedMessage(new Assigned(List.of("앱 로그인", "결제"), true, true)))
+            .isEqualTo("시나리오 2개의 담당자·확인자로 지정되었습니다: 앱 로그인 외 1개");
     }
 }

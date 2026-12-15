@@ -104,7 +104,10 @@
       "colResult": "Results",
       "colActions": "More",
       "deleteConfirm": "Delete the test run \"{name}\"? All results and scenario details are deleted with it. This cannot be undone.",
-      "deleteFailed": "Could not delete the test run."
+      "deleteFailed": "Could not delete the test run.",
+      "colOwner": "Owner",
+      "ownersMore": "{names} +{n}",
+      "unassigned": "{n} unassigned"
     },
     "filter": {
       "viewLabel": "View",

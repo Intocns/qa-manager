@@ -5,11 +5,12 @@ import QAList, { type QaListQuery } from '~/components/feature/QAList.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
 import TeamsSetupNotice from '~/components/feature/TeamsSetupNotice.vue'
+import MyTestTodos from '~/components/feature/testing/MyTestTodos.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import type { Member, Project, ProjectUpdate, QaPage, QaDashboardStats } from '~/types/api'
 
 /**
- * 대시보드. 프로젝트 목록은 사이드바로 옮겨졌고, 여기는 QA 현황 요약 + 전체 QA 목록만 보여준다.
+ * 대시보드. 프로젝트 목록은 사이드바로 옮겨졌고, 여기는 내가 할 테스트 + QA 현황 요약 + 전체 QA 목록을 보여준다.
  */
 const projectsApi = useProjects()
 const updatesApi = useUpdates()
@@ -156,6 +157,8 @@ async function onQaCreated() {
       </div>
     </header>
 
+    <MyTestTodos />
+
     <section class="mb-6">
       <div class="mb-3 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('dashboard.stats.title') }}</h2>
@@ -168,7 +171,7 @@ async function onQaCreated() {
           {{ $t('dashboard.stats.myOnly') }}
         </label>
       </div>
-      <div v-if="loading" class="h-[116px] animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
+      <div v-if="loading" class="h-29 animate-pulse rounded-xl border border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex h-full items-center gap-6">
           <div class="h-10 w-10 rounded-lg bg-slate-100 dark:bg-slate-800/60" />
           <div class="space-y-2"><div class="h-3 w-16 rounded bg-slate-200 dark:bg-slate-800" /><div class="h-7 w-12 rounded bg-slate-200 dark:bg-slate-800" /></div>

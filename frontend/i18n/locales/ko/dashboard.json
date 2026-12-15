@@ -19,6 +19,23 @@
       "totalCount": "총 {count}건",
       "prev": "이전",
       "next": "다음"
+    },
+    "todos": {
+      "title": "내가 할 테스트",
+      "role": {
+        "OWNER_MAIN": "담당",
+        "OWNER_SUB": "담당(부)",
+        "REVIEWER": "확인"
+      },
+      "remaining": "{items} 남음",
+      "remainingCount": "{n}개 남음",
+      "allDone": "수행 완료",
+      "fail": "실패 {n}",
+      "continue": "이어서 테스트",
+      "start": "테스트 시작",
+      "review": "결과 확인",
+      "more": "{n}개 더 보기",
+      "loadFailed": "내가 할 테스트를 불러오지 못했습니다."
     }
   }
 }

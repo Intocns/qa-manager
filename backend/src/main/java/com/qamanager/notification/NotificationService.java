@@ -11,6 +11,7 @@ import com.qamanager.qa.item.QaItem;
 import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.qa.item.QaItemService;
 import com.qamanager.qa.shared.QaStatus;
+import com.qamanager.testing.TestAssignmentService;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -148,6 +149,22 @@ public class NotificationService {
         publishOne(ev.mentionedMemberId(), ev.actorMemberId(), "mention", ev.qaTitle(), msg, ev.projectId(), ev.qaItemId());
     }
 
+    /** 테스트 런의 담당자·확인자로 새로 지정됐을 때 — 여러 시나리오를 한 번에 맡아도 사람마다 하나 */
+    @EventListener
+    @Transactional
+    public void onTestRunAssigned(TestAssignmentService.TestRunAssignedEvent ev) {
+        ev.assignedByMember().forEach((memberId, assigned) -> publishOne(memberId, ev.actorMemberId(), "test_run",
+            ev.runName(), assignedMessage(assigned), ev.projectId(), null, ev.runId()));
+    }
+
+    /** 예: "시나리오 3개의 담당자로 지정되었습니다: 앱 로그인 외 2개". package-private for test. */
+    static String assignedMessage(TestAssignmentService.Assigned a) {
+        int n = a.suiteNames().size();
+        String role = a.owner() && a.reviewer() ? "담당자·확인자" : a.owner() ? "담당자" : "확인자";
+        return (n == 1 ? "시나리오의 " : "시나리오 " + n + "개의 ") + role + "로 지정되었습니다: "
+            + a.suiteNames().getFirst() + (n == 1 ? "" : " 외 " + (n - 1) + "개");
+    }
+
     /** "<문구>: <댓글 발췌>". 발췌가 비면 문구만. package-private for test. */
     static String withExcerpt(String phrase, String content) {
         String ex = excerpt(content, EXCERPT_MAX);
@@ -185,6 +202,11 @@ public class NotificationService {
 
     private void publishOne(Long recipientId, Long actorId, String type, String title, String message,
                             Long projectId, Long qaItemId) {
+        publishOne(recipientId, actorId, type, title, message, projectId, qaItemId, null);
+    }
+
+    private void publishOne(Long recipientId, Long actorId, String type, String title, String message,
+                            Long projectId, Long qaItemId, Long testRunId) {
         TeamMember recipient = memberRepository.findById(recipientId).orElse(null);
         if (recipient == null) return;
         TeamMember actor = actorId == null ? null : memberRepository.findById(actorId).orElse(null);
@@ -192,7 +214,7 @@ public class NotificationService {
         QaItem qa = qaItemId == null ? null : qaRepository.findById(qaItemId).orElse(null);
 
         Notification n = notificationRepository.save(
-            new Notification(recipient, actor, type, truncate(title, TITLE_MAX), truncate(message, MESSAGE_MAX), project, qa)
+            new Notification(recipient, actor, type, truncate(title, TITLE_MAX), truncate(message, MESSAGE_MAX), project, qa, testRunId)
         );
         sse.publish(recipientId, "notification", NotificationDto.Response.from(n));
 

@@ -102,7 +102,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     await Promise.all(targets.map((n) => markRead(n.id).catch(() => { /* 개별 실패는 무시 */ })))
   }
 
-  /** 알림 열기: 안읽음이면 읽음 처리하고 연결된 QA(없으면 프로젝트)로 이동. 알림센터 클릭과 데스크톱 알림 클릭이 함께 쓴다 */
+  /** 알림 열기: 안읽음이면 읽음 처리하고 연결된 QA·테스트 런(없으면 프로젝트)으로 이동. 알림센터 클릭과 데스크톱 알림 클릭이 함께 쓴다 */
   async function openNotification(id: number) {
     const n = items.value.find((x) => x.id === id)
     if (!n) return
@@ -110,6 +110,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
       try { await markRead(id) } catch { /* 읽음 처리 실패해도 이동은 진행 */ }
     }
     if (n.qaItemId) await router.push(`/qa/${n.qaItemId}`)
+    else if (n.testRunId) await router.push(`/run/${n.testRunId}?scope=mine`)
     else if (n.projectId) await router.push(`/project/${n.projectId}`)
   }
 

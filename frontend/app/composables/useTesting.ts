@@ -1,5 +1,6 @@
 import type {
   FlowGraph,
+  TestAssigneesRequest,
   TestCase,
   TestCaseCreateRequest,
   TestCaseLastResult,
@@ -14,6 +15,7 @@ import type {
   TestRunDetail,
   TestRunSuite,
   TestSuite,
+  TestTodo,
 } from '~/types/api'
 
 /** 테스트 케이스 관리(스위트/케이스/플로우/런) API 클라이언트. */
@@ -76,5 +78,10 @@ export function useTesting() {
     updateRunSuite: (id: number, body: Pick<TestRunSuite, 'ownerMainId' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'
       | 'note' | 'startedAt' | 'completedAt' | 'reviewedAt'>) =>
       api<TestRunSuite>(`/api/test-run-suites/${id}`, { method: 'PUT', body }),
+    /** 여러 시나리오의 담당자만 바꾼다 — 상태·결과·비고는 그대로 */
+    assignRunSuites: (runId: number, body: TestAssigneesRequest) =>
+      api<TestRunSuite[]>(`/api/test-runs/${runId}/assignees`, { method: 'PATCH', body }),
+    /** 로그인한 사람이 지금 할 테스트 */
+    myTodos: () => api<TestTodo[]>('/api/me/test-todos'),
   }
 }

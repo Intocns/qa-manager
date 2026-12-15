@@ -19,6 +19,23 @@
       "totalCount": "{count} total",
       "prev": "Previous",
       "next": "Next"
+    },
+    "todos": {
+      "title": "My tests",
+      "role": {
+        "OWNER_MAIN": "Owner",
+        "OWNER_SUB": "Backup",
+        "REVIEWER": "Review"
+      },
+      "remaining": "{items} left",
+      "remainingCount": "{n} left",
+      "allDone": "All executed",
+      "fail": "{n} failed",
+      "continue": "Continue",
+      "start": "Start testing",
+      "review": "Review result",
+      "more": "Show {n} more",
+      "loadFailed": "Could not load your tests."
     }
   }
 }

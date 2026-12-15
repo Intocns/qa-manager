@@ -131,8 +131,10 @@ public class TestingDto {
 
     public record RunStats(long total, long pass, long fail, long blocked, long skip, long nt, long na, long pending) {}
 
+    /** ownerMainIds: 시나리오 담당자(정) — 시나리오 순서, 중복 없음. unassignedSuites: 담당자(정)가 없는 시나리오 수 */
     public record RunResponse(Long id, Long updateId, String name, LocalDateTime closedAt,
-                              LocalDateTime createdAt, RunStats stats) {}
+                              LocalDateTime createdAt, RunStats stats,
+                              List<Long> ownerMainIds, long unassignedSuites) {}
 
     public record RunCreateRequest(
         @NotBlank @Size(max = 150) String name,
@@ -173,6 +175,23 @@ public class TestingDto {
         Long ownerMainId, Long ownerSubId, Long reviewerId,
         @NotBlank String status, @NotBlank String result, String note,
         LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt
+    ) {}
+
+    /** 여러 시나리오의 담당자 일괄 지정 — 보내지 않은 역할은 유지, 0 은 해제 */
+    public record AssigneesUpdateRequest(
+        @NotEmpty List<@NotNull Long> runSuiteIds, Long ownerMainId, Long ownerSubId, Long reviewerId
+    ) {}
+
+    public record PlatformCount(String platform, long count) {}
+
+    /**
+     * 로그인한 사람이 지금 할 테스트 — 런 시나리오 하나.
+     * role: OWNER_MAIN / OWNER_SUB / REVIEWER. nextRunCaseId: 남은 첫 실행 항목 (없으면 null)
+     */
+    public record TodoResponse(
+        Long runSuiteId, Long runId, String runName, String updateVersion, Long projectId, String projectName,
+        String suiteCode, String suiteName, String role, String status,
+        long total, long executed, long fail, List<PlatformCount> remaining, Long nextRunCaseId
     ) {}
 
     public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases) {}

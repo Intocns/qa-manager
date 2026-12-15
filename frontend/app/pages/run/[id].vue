@@ -6,15 +6,18 @@ import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
+import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
+import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
-import { runMetrics } from '~/utils/testRunMetrics'
+import { PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
   Member,
   Project,
   ProjectUpdate,
   QaItem,
+  TestPlatform,
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
@@ -34,6 +37,7 @@ const qaApi = useQa()
 const updatesApi = useUpdates()
 const projectsApi = useProjects()
 const membersApi = useMembers()
+const auth = useAuthStore()
 
 const detail = ref<TestRunDetail | null>(null)
 useHead({ title: computed(() => detail.value?.run.name ?? '') })
@@ -42,6 +46,8 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 /** 결과/메모 저장 등 개별 액션 실패 메시지 */
 const actionError = ref<string | null>(null)
+
+const isClosed = computed(() => !!detail.value?.run.closedAt)
 
 /* ─── 회차별 시나리오 (런 × 스위트) ─── */
 const runSuites = computed(() => [...(detail.value?.suites ?? [])].sort((a, b) => a.sortOrder - b.sortOrder))
@@ -68,21 +74,66 @@ function selectSuite(id: number) {
   selectedId.value = null
 }
 
-/** 보기: 케이스 수행(기본) / 리포트 — ?view=report 로 남아 새로고침·공유에서 유지 */
-const view = computed<'cases' | 'report'>(() => (route.query.view === 'report' ? 'report' : 'cases'))
-function setView(v: 'cases' | 'report') {
-  void router.replace({ query: { ...route.query, view: v === 'report' ? 'report' : undefined } })
+/** 보기: 케이스 수행(기본) / 담당자 / 리포트 — ?view= 로 남아 새로고침·공유에서 유지 */
+const VIEWS = ['cases', 'assignees', 'report'] as const
+type View = (typeof VIEWS)[number]
+const view = computed<View>(() => VIEWS.find((v) => v === route.query.view) ?? 'cases')
+function setView(v: View) {
+  void router.replace({ query: { ...route.query, view: v === 'cases' ? undefined : v } })
 }
-/** 리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
-function openSuiteFromReport(id: number) {
+/** 담당자 탭·리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
+function openSuitePanel(id: number) {
   setView('cases')
   selectSuite(id)
 }
 
-function applySuite(next: TestRunSuite) {
+function applySuites(next: TestRunSuite[]) {
   if (!detail.value) return
-  detail.value = { ...detail.value, suites: (detail.value.suites ?? []).map((s) => (s.id === next.id ? next : s)) }
+  const byId = new Map(next.map((s) => [s.id, s]))
+  detail.value = { ...detail.value, suites: (detail.value.suites ?? []).map((s) => byId.get(s.id) ?? s) }
 }
+
+/* ─── 보는 범위: 내 담당 / 전체 ───
+ * 내가 담당자(정·부)나 확인자인 시나리오가 있는 진행 중 런에서만 고를 수 있고, 처음에는 "내 담당" 으로 연다.
+ * 처음 정한 범위는 담당자를 바꿔도 그대로 둔다 — 전체를 보던 중에 목록이 갑자기 줄지 않게.
+ */
+type Scope = 'mine' | 'all'
+const isOwner = (s: TestRunSuite) => auth.user != null && (s.ownerMainId === auth.user.id || s.ownerSubId === auth.user.id)
+const isMine = (s: TestRunSuite) => isOwner(s) || (auth.user != null && s.reviewerId === auth.user.id)
+const mySuiteIds = computed(() => new Set(runSuites.value.filter(isMine).map((s) => s.id)))
+const isMyCase = (c: TestRunCase) => c.runSuiteId != null && mySuiteIds.value.has(c.runSuiteId)
+const canScope = computed(() => !isClosed.value && mySuiteIds.value.size > 0)
+const chosenScope = ref<Scope>('all')
+const scope = computed<Scope>(() => (canScope.value ? chosenScope.value : 'all'))
+const scopeCounts = computed(() => ({ mine: cases.value.filter(isMyCase).length, all: cases.value.length }))
+const scopedCases = computed(() => (scope.value === 'mine' ? cases.value.filter(isMyCase) : cases.value))
+const scopedExecuted = computed(() => scopedCases.value.filter((c) => c.result !== 'PENDING').length)
+/** 특정 항목을 가리키던 case·suite 는 지운다 — 새로고침하면 그 항목 때문에 범위가 되돌아가므로 */
+function setScope(v: Scope) {
+  chosenScope.value = v
+  void router.replace({ query: { ...route.query, scope: v, case: undefined, suite: undefined } })
+}
+/** 내 담당이면 내가 수행할 첫 미수행 항목(확인만 맡았으면 첫 미수행 항목), 전체면 첫 항목 */
+function firstCaseId(): number | null {
+  const list = visibleCases.value
+  if (scope.value === 'mine') {
+    const pending = list.filter((c) => c.result === 'PENDING')
+    const owned = new Set(runSuites.value.filter(isOwner).map((s) => s.id))
+    const first = pending.find((c) => c.runSuiteId != null && owned.has(c.runSuiteId)) ?? pending[0]
+    if (first) return first.id
+  }
+  return list[0]?.id ?? null
+}
+watch(scope, () => {
+  if (platformFilter.value !== 'all' && !platformsInRun.value.includes(platformFilter.value)) platformFilter.value = 'all'
+  const outOfScope = selectedSuiteId.value != null
+    ? scope.value === 'mine' && !mySuiteIds.value.has(selectedSuiteId.value)
+    : !scopedCases.value.some((c) => c.id === selectedId.value)
+  if (!outOfScope) return
+  selectedSuiteId.value = null
+  selectedId.value = firstCaseId()
+})
+const unassignedCount = computed(() => runSuites.value.filter((s) => s.ownerMainId == null).length)
 
 /** 테스터·담당자 이름 표시용 */
 const members = ref<Member[]>([])
@@ -92,20 +143,17 @@ const memberName = (id: number | null | undefined) => members.value.find((m) => 
 const stepLightboxSrc = ref<string | null>(null)
 
 /* ─── 플랫폼 (실행 항목별 PC/Android/iOS, null=공통) ─── */
-const PLATFORM_LABELS: Record<string, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 const platformsInRun = computed(() => {
-  const out: string[] = []
-  for (const c of cases.value) {
+  const out: TestPlatform[] = []
+  for (const c of scopedCases.value) {
     if (c.platform && !out.includes(c.platform)) out.push(c.platform)
   }
   return out
 })
-const platformFilter = ref<string>('all')
+const platformFilter = ref<'all' | TestPlatform>('all')
 const visibleCases = computed(() =>
-  platformFilter.value === 'all' ? cases.value : cases.value.filter((c) => c.platform === platformFilter.value),
+  platformFilter.value === 'all' ? scopedCases.value : scopedCases.value.filter((c) => c.platform === platformFilter.value),
 )
-
-const isClosed = computed(() => !!detail.value?.run.closedAt)
 
 /** 로컬 반영된 케이스 기준으로 재계산한 통계 (run.stats 는 로드 시점 값) */
 const stats = computed(() => {
@@ -136,8 +184,9 @@ const caseGroups = computed(() => {
   }
   return groups
 })
+/** 왼쪽 목록의 진행률 — 보는 범위 기준 (위쪽 통계는 항상 전체) */
 const percent = computed(() =>
-  stats.value.total > 0 ? Math.round((stats.value.executed / stats.value.total) * 100) : 0,
+  scopedCases.value.length > 0 ? Math.round((scopedExecuted.value / scopedCases.value.length) * 100) : 0,
 )
 
 async function load() {
@@ -147,11 +196,15 @@ async function load() {
   try {
     const d = await testingApi.getRun(runId.value)
     detail.value = d
-    const sorted = [...d.cases].sort((a, b) => a.sortOrder - b.sortOrder)
-    // ?case=<실행 항목 id> 로 들어오면(케이스 수행 이력 등) 그 항목을 고른다
-    const wanted = Number(route.query.case)
-    selectedId.value = sorted.find((c) => c.id === wanted)?.id ?? sorted[0]?.id ?? null
-    selectedSuiteId.value = null
+    platformFilter.value = 'all'
+    // ?case=<실행 항목 id> / ?suite=<런 시나리오 id> 로 들어오면(수행 이력·내가 할 테스트 등) 그것을 고른다
+    const wantedCase = cases.value.find((c) => c.id === Number(route.query.case))
+    const wantedSuite = wantedCase ? undefined : runSuites.value.find((s) => s.id === Number(route.query.suite))
+    // 내 담당이 아닌 것을 가리키는 링크면 전체로 연다
+    const notMine = (wantedCase && !isMyCase(wantedCase)) || (wantedSuite && !isMine(wantedSuite))
+    chosenScope.value = route.query.scope === 'all' || !canScope.value || notMine ? 'all' : 'mine'
+    selectedSuiteId.value = wantedSuite?.id ?? null
+    selectedId.value = wantedSuite ? null : wantedCase?.id ?? firstCaseId()
     membersApi.list().then((ms) => { members.value = ms }).catch(() => {})
     // 업데이트 정보(버전·제목/뒤로가기 경로)는 실패해도 페이지는 동작한다
     try {
@@ -169,8 +222,16 @@ if (import.meta.client) onMounted(load)
 watch(runId, () => { if (import.meta.client) load() })
 // 같은 런 안에서 ?case 만 바뀌어도(수행 이력 링크 등) 그 항목을 고른다
 watch(() => route.query.case, (raw) => {
-  const id = Number(raw)
-  if (detail.value?.cases.some((c) => c.id === id)) selectedId.value = id
+  const c = cases.value.find((x) => x.id === Number(raw))
+  if (!c) return
+  if (!isMyCase(c)) chosenScope.value = 'all'
+  selectedId.value = c.id
+})
+// 같은 런을 보던 중 담당 지정 알림 등으로 ?scope=mine 이 되면 따라간다. 방금 지정됐다면 담당 정보부터 다시 받는다
+watch(() => route.query.scope, (raw) => {
+  if (!detail.value || (raw !== 'mine' && raw !== 'all')) return
+  if (raw === 'mine' && !canScope.value) void load()
+  else chosenScope.value = raw
 })
 // 고른 항목이 목록 밖(스크롤 아래)에 있으면 보이게 한다 — 링크로 들어오거나 키보드로 옮길 때
 watch(selectedId, (id) => {
@@ -456,10 +517,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <p v-if="actionError" class="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ actionError }}</p>
 
-      <!-- 보기 전환: 케이스 수행 / 리포트 -->
+      <!-- 보기 전환: 케이스 수행 / 담당자 / 리포트 -->
       <nav class="mb-4 flex gap-4 border-b border-slate-200 text-sm dark:border-slate-800">
         <button
-          v-for="v in (['cases', 'report'] as const)"
+          v-for="v in VIEWS"
           :key="v"
           type="button"
           :class="[
@@ -477,17 +538,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :cases="cases"
         :suites="runSuites"
         :members="members"
-        @select-suite="openSuiteFromReport"
+        @select-suite="openSuitePanel"
+      />
+      <TestRunAssignees
+        v-else-if="view === 'assignees'"
+        :key="detail.run.id"
+        :run-id="detail.run.id"
+        :cases="cases"
+        :suites="runSuites"
+        :members="members"
+        :readonly="isClosed"
+        @saved="applySuites"
+        @select-suite="openSuitePanel"
       />
 
-      <div v-else class="flex flex-col gap-4 lg:flex-row">
+      <template v-else>
+      <!-- 보는 범위와 담당자 미지정 안내 -->
+      <div v-if="canScope || (!isClosed && unassignedCount > 0)" class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div v-if="canScope" class="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+          <button
+            v-for="s in (['mine', 'all'] as const)"
+            :key="s"
+            type="button"
+            :aria-pressed="scope === s"
+            :class="[
+              'rounded-md px-3 py-1 font-medium transition-colors',
+              scope === s ? 'bg-white text-slate-800 shadow-sm dark:bg-slate-900 dark:text-slate-100' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+            ]"
+            @click="setScope(s)"
+          >{{ $t(`testrun.scope.${s}`) }} <span class="tabular-nums">{{ scopeCounts[s] }}</span></button>
+        </div>
+        <span v-if="!isClosed && unassignedCount > 0" class="ml-auto text-slate-500 dark:text-slate-400">
+          {{ $t('testrun.scope.unassigned', { n: unassignedCount }) }} ·
+          <button type="button" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="setView('assignees')">{{ $t('testrun.scope.assign') }}</button>
+        </span>
+      </div>
+
+      <div class="flex flex-col gap-4 lg:flex-row">
         <!-- 좌측: 케이스 목록 -->
         <aside class="w-full shrink-0 lg:w-96">
           <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <div class="flex items-center justify-between text-xs">
                 <span class="font-semibold text-slate-600 dark:text-slate-300">{{ $t('testrun.detail.caseListTitle') }}</span>
-                <span class="tabular-nums text-slate-400 dark:text-slate-500">{{ stats.executed }}/{{ stats.total }}</span>
+                <span class="tabular-nums text-slate-400 dark:text-slate-500">{{ scopedExecuted }}/{{ scopedCases.length }}</span>
               </div>
               <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div class="h-full rounded-full bg-emerald-500 transition-all dark:bg-emerald-400" :style="{ width: percent + '%' }" />
@@ -535,6 +629,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
                     <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
                   </span>
+                  <TestOwnerName :member-id="g.suite.ownerMainId" :members="members" class="max-w-28 shrink-0" />
                   <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
                 </button>
               </li>
@@ -578,7 +673,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             :cases="cases.filter((c) => c.runSuiteId === selectedSuite!.id)"
             :members="members"
             :readonly="isClosed"
-            @saved="applySuite"
+            @saved="applySuites([$event])"
           />
           <div v-else-if="selectedCase" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div class="flex flex-wrap items-center gap-2">
@@ -599,7 +694,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
             <!-- 통합테스트 양식 정보 (런 생성 시점 스냅샷) -->
             <dl
-              v-if="selectedCase.code || selectedCase.categoryMid || selectedCase.categorySub || selectedCase.screenId || selectedCase.requirementId || selectedCase.executedBy"
+              v-if="selectedCaseSuite || selectedCase.code || selectedCase.categoryMid || selectedCase.categorySub || selectedCase.screenId || selectedCase.requirementId || selectedCase.executedBy"
               class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"
             >
               <div v-for="f in [
@@ -610,6 +705,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               ].filter((x) => x.v)" :key="f.k" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t(`testcase.fields.${f.k}`) }}</dt>
                 <dd class="text-slate-600 dark:text-slate-300">{{ f.v }}</dd>
+              </div>
+              <div v-if="selectedCaseSuite" class="flex gap-1">
+                <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.suite.ownerMainId') }}</dt>
+                <dd class="min-w-0"><TestOwnerName :member-id="selectedCaseSuite.ownerMainId" :members="members" /></dd>
               </div>
               <div v-if="selectedCase.executedBy" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.tester') }}</dt>
@@ -745,6 +844,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
       </div>
+      </template>
 
       <NewQAModal
         :open="qaOpen"

@@ -81,7 +81,7 @@
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/notifications` | 내 알림 목록 — 항목마다 `title`(QA 제목, 구버전 알림은 null) + `message`(본문) |
+| GET | `/api/notifications` | 내 알림 목록 — 항목마다 `title`(QA 제목 또는 테스트 런 이름, 구버전 알림은 null) + `message`(본문) + 이동할 `qaItemId` / `testRunId` |
 | GET | `/api/notifications/unread-count` | 안읽음 개수 |
 | PATCH | `/api/notifications/{id}/read` | 읽음 처리 |
 | PATCH | `/api/notifications/read-all` | 전체 읽음 |

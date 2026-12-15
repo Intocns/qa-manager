@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import AppTooltip from '~/components/base/AppTooltip.vue'
+import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { formatDate } from '~/utils/format'
-import { combinedByCase, runMetrics } from '~/utils/testRunMetrics'
+import { combinedByCase, PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
 import type { Member, TestPlatform, TestRunCase, TestRunCaseResult, TestRunSuite } from '~/types/api'
 
 /**
@@ -28,7 +29,6 @@ const SEGMENTS: { key: TestRunCaseResult; cls: string }[] = [
   { key: 'PENDING', cls: 'bg-slate-200 dark:bg-slate-700' },
 ]
 const resultLabel = (r: TestRunCaseResult) => (r === 'NT' || r === 'NA' ? r : t(`testrun.result.${r.toLowerCase()}`))
-const PLATFORM_LABELS: Record<TestPlatform, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
 interface Bar { label: string; total: number; parts: { key: TestRunCaseResult; cls: string; n: number }[] }
 function bar(label: string, results: TestRunCaseResult[]): Bar {
@@ -166,6 +166,8 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
               <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.resultLabel') }}</th>
               <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.statusLabel') }}</th>
               <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.completedAt') }}</th>
+              <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.ownerMainId') }}</th>
+              <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.ownerSubId') }}</th>
               <th class="whitespace-nowrap px-4 py-2.5 font-medium">{{ $t('testrun.suite.reviewerId') }}</th>
             </tr>
           </thead>
@@ -197,6 +199,8 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
               <td class="px-3 py-2.5"><TestResultBadge :result="s.result" /></td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ $t(`testrun.suite.status.${s.status}`) }}</td>
               <td class="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{{ s.completedAt ? formatDate(s.completedAt) : '—' }}</td>
+              <td class="whitespace-nowrap px-3 py-2.5"><TestOwnerName :member-id="s.ownerMainId" :members="members" /></td>
+              <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.ownerSubId) }}</td>
               <td class="whitespace-nowrap px-4 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.reviewerId) }}</td>
             </tr>
           </tbody>

@@ -591,7 +591,7 @@ public class TestingToolsConfig {
                             note == null ? cur.note() : note.isEmpty() ? null : note,
                             date(args, "startedAt", cur.startedAt()),
                             date(args, "completedAt", cur.completedAt()),
-                            date(args, "reviewedAt", cur.reviewedAt())));
+                            date(args, "reviewedAt", cur.reviewedAt())), memberId);
                 });
     }
 

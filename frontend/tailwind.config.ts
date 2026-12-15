@@ -28,6 +28,9 @@ export default {
         thumb: '12.5rem', // 200px — 테스트 스텝 참고 이미지 썸네일
         panel: '42rem', // 672px — 오른쪽 상세 패널(테스트 케이스) 최대폭
       },
+      width: {
+        feed: '25rem', // 400px — 알림 목록 (데스크톱)
+      },
       minWidth: {
         search: '11.25rem', // 180px — 필터 바 검색 입력 최소폭
       },

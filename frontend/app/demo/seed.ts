@@ -1,4 +1,4 @@
-import type { DemoState } from './types'
+import type { DemoState, DemoTestRunCase, DemoTestRunSuite } from './types'
 
 export type SeedLocale = 'ko' | 'en'
 
@@ -24,14 +24,40 @@ function resolveSeedLocale(): SeedLocale {
  */
 export function createSeed(locale?: SeedLocale): DemoState {
   const state = createKoSeed()
+  addCommonRunCases(state)
   if ((locale ?? resolveSeedLocale()) === 'en') applyEnglishTexts(state)
   fillNotificationTitles(state)
   return state
 }
 
-/** 알림 제목 = 연결된 QA 제목 (백엔드가 title 에 QA 제목 스냅샷을 넣는 것과 동일). 언어 적용 후 호출한다. */
+/** 「공통」 시나리오의 실행 항목 — 내용은 원본 케이스와 같으므로 복사해서 만든다 */
+function addCommonRunCases(s: DemoState): void {
+  const add = (id: number, runId: number, runSuiteId: number, caseId: number, sortOrder: number, done: Partial<DemoTestRunCase> = {}) => {
+    const { title, precondition, steps, priority } = s.testCases.find((c) => c.id === caseId)!
+    s.testRunCases.push({
+      id, runId, runSuiteId, caseId, platform: 'PC', sortOrder, title, precondition, steps, priority,
+      result: 'PENDING', note: null, qaItemId: null, executedAt: null, ...done,
+    })
+  }
+  add(4, 1, 2, 4, 3)
+  add(5, 1, 2, 5, 4)
+  add(6, 2, 3, 4, 0, { result: 'PASS', executedBy: 2, executedAt: '2026-04-12T09:30:00' })
+  add(7, 2, 3, 5, 1, { result: 'PASS', executedBy: 2, executedAt: '2026-04-12T09:40:00' })
+}
+
+/** 회차별 시나리오 시드 — 담당자만 다르고 나머지는 빈 값 */
+function seedRunSuite(id: number, runId: number, suiteId: number, name: string, sortOrder: number, rest: Partial<DemoTestRunSuite> = {}): DemoTestRunSuite {
+  return {
+    id, runId, suiteId, sortOrder, name, code: null, category: null, priority: null, precondition: null, expectedResult: null,
+    ownerMainId: null, ownerSubId: null, reviewerId: null, status: 'NOT_STARTED', result: 'PENDING', note: null,
+    startedAt: null, completedAt: null, reviewedAt: null, ...rest,
+  }
+}
+
+/** 알림 제목 = 연결된 QA 제목·테스트 런 이름 (백엔드가 title 에 QA 제목 스냅샷을 넣는 것과 동일). 언어 적용 후 호출한다. */
 function fillNotificationTitles(s: DemoState): void {
   for (const n of s.notifications) {
+    if (n.testRunId != null) n.title = s.testRuns.find((r) => r.id === n.testRunId)?.name ?? null
     if (n.title != null || n.qaItemId == null) continue
     n.title = s.qa.find((q) => q.id === n.qaItemId)?.title ?? null
   }
@@ -110,6 +136,7 @@ function createKoSeed(): DemoState {
       { id: 81, recipientId: 1, type: 'mention', title: null, message: '코멘트에서 언급되었습니다: @김민준 님, 프론트 catch 블록 누락 확인 부탁드립니다.', projectId: 1, qaItemId: 1, actorId: 2, read: false, createdAt: '2026-05-14T10:20:00' },
       { id: 82, recipientId: 1, type: 'qa', title: null, message: 'QA가 배정되었습니다', projectId: 1, qaItemId: 4, actorId: 4, read: false, createdAt: '2026-04-22T09:12:00' },
       { id: 83, recipientId: 1, type: 'reply', title: null, message: '내 코멘트에 답글이 달렸습니다: PR 확인 완료. 머지 감사합니다!', projectId: 1, qaItemId: 1, actorId: 2, read: true, createdAt: '2026-04-09T11:00:00' },
+      { id: 94, recipientId: 1, type: 'test_run', title: null, message: '시나리오의 담당자로 지정되었습니다: 결제', projectId: 1, qaItemId: null, testRunId: 1, actorId: 4, read: false, createdAt: '2026-04-10T09:00:00' },
       // 박서연(2) — BE 개발자
       { id: 84, recipientId: 2, type: 'qa', title: null, message: 'QA가 배정되었습니다', projectId: 1, qaItemId: 2, actorId: 4, read: false, createdAt: '2026-05-13T15:40:00' },
       { id: 85, recipientId: 2, type: 'mention', title: null, message: '코멘트에서 언급되었습니다: 확인했습니다. @박서연 님, PaymentErrorBoundary에 처리 로직 추가해서 PR 올렸어요. #2842', projectId: 1, qaItemId: 1, actorId: 1, read: false, createdAt: '2026-04-08T13:05:00' },
@@ -181,20 +208,27 @@ function createKoSeed(): DemoState {
 
     testRuns: [
       { id: 1, updateId: 1, name: 'v2.3.0 결제 회귀', closedAt: null, createdAt: '2026-04-10T00:00:00' },
+      { id: 2, updateId: 1, name: 'v2.3.0 공통 점검', closedAt: null, createdAt: '2026-04-09T00:00:00' },
+    ],
+
+    testRunSuites: [
+      seedRunSuite(1, 1, 1, '결제', 0, { ownerMainId: 1, ownerSubId: 2, reviewerId: 4, status: 'IN_PROGRESS', startedAt: '2026-04-11' }),
+      seedRunSuite(2, 1, 2, '공통', 1),
+      seedRunSuite(3, 2, 2, '공통', 0, { ownerMainId: 2, reviewerId: 1, status: 'DONE', startedAt: '2026-04-12', completedAt: '2026-04-12' }),
     ],
 
     /* 런 케이스는 생성 시점의 케이스 스냅샷(caseId 는 원본 참조용). */
     testRunCases: [
-      { id: 1, runId: 1, caseId: 1, platform: 'PC', sortOrder: 0, title: '정상 카드 결제', precondition: '테스트 카드가 등록된 계정으로 로그인한 상태', steps: [
+      { id: 1, runId: 1, runSuiteId: 1, caseId: 1, platform: 'PC', sortOrder: 0, title: '정상 카드 결제', precondition: '테스트 카드가 등록된 계정으로 로그인한 상태', steps: [
         { action: '상품을 장바구니에 담고 결제 화면으로 이동한다', expected: '주문 금액과 결제 수단이 표시된다' },
         { action: '등록된 카드로 결제 버튼을 누른다', expected: '결제가 승인되고 완료 화면이 표시된다' },
         { action: '주문 내역을 확인한다', expected: '주문이 결제 완료 상태로 표시된다' },
       ], priority: 'P0', result: 'PASS', note: null, qaItemId: null, executedAt: '2026-04-11T10:20:00' },
-      { id: 2, runId: 1, caseId: 2, platform: 'ANDROID', sortOrder: 1, title: '잔액 부족 카드 결제 거절', precondition: '잔액이 부족한 테스트 카드 보유', steps: [
+      { id: 2, runId: 1, runSuiteId: 1, caseId: 2, platform: 'ANDROID', sortOrder: 1, title: '잔액 부족 카드 결제 거절', precondition: '잔액이 부족한 테스트 카드 보유', steps: [
         { action: '잔액 부족 카드로 결제를 시도한다', expected: '결제가 거절된다' },
         { action: '안내 문구를 확인한다', expected: '"잔액이 부족합니다" 문구가 한국어로 표시된다' },
       ], priority: 'P0', result: 'FAIL', note: '잔액 부족 문구가 영어로 나옴', qaItemId: 2, executedAt: '2026-04-11T10:35:00' },
-      { id: 3, runId: 1, caseId: 3, platform: 'IOS', sortOrder: 2, title: '간편결제 토스 결제', precondition: '토스 앱이 설치된 기기', steps: [
+      { id: 3, runId: 1, runSuiteId: 1, caseId: 3, platform: 'IOS', sortOrder: 2, title: '간편결제 토스 결제', precondition: '토스 앱이 설치된 기기', steps: [
         { action: '결제 수단에서 토스페이를 선택한다', expected: '토스 앱 인증 화면으로 이동한다' },
         { action: '토스 앱에서 인증을 완료한다', expected: '앱으로 복귀하고 결제 완료 화면이 표시된다' },
       ], priority: 'P1', result: 'PENDING', note: null, qaItemId: null, executedAt: null },
@@ -311,6 +345,7 @@ const EN_TEXTS = {
 
   testRuns: {
     1: { name: 'v2.3.0 Payment Regression' },
+    2: { name: 'v2.3.0 Common Check' },
   } as Record<number, { name: string }>,
 
   testRunCases: {
@@ -343,6 +378,7 @@ const EN_TEXTS = {
     91: 'New QA item created',
     92: 'A QA item was assigned to you',
     93: 'New comment: Confirmed the schema change. Will patch the adapter and redeploy.',
+    94: 'You were assigned as owner of a scenario: Payment',
   } as Record<number, string>,
 }
 
@@ -375,5 +411,6 @@ function applyEnglishTexts(s: DemoState): void {
     }
   }
   for (const r of s.testRuns) Object.assign(r, EN_TEXTS.testRuns[r.id])
-  for (const rc of s.testRunCases) Object.assign(rc, EN_TEXTS.testRunCases[rc.id])
+  for (const rc of s.testRunCases) Object.assign(rc, EN_TEXTS.testRunCases[rc.id] ?? EN_TEXTS.testCases[rc.caseId!])
+  for (const rs of s.testRunSuites) Object.assign(rs, EN_TEXTS.testSuites[rs.suiteId!])
 }
