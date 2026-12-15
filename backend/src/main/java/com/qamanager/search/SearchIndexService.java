@@ -292,7 +292,8 @@ public class SearchIndexService {
     }
 
     Content contentOf(ProjectUpdate u) {
-        return new Content(u.getProject().getId(), u.getId(), null, u.getVersion() + " " + u.getTitle(), u.getDescription(), u.getStatus().getCode());
+        return new Content(u.getProject().getId(), u.getId(), null, u.getVersion() + " " + u.getTitle(),
+            MarkdownText.toPlain(u.getDescription()), u.getStatus().getCode());
     }
 
     Content contentOf(QaItem q) {

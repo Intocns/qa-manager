@@ -27,8 +27,8 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `update_comment` | `qa:write` | 본인 댓글 본문 수정 (이미지 유지) | `commentId` `content` |
 | `delete_comment` | `qa:write` | 본인 댓글 삭제 | `commentId` |
 | `toggle_comment_reaction` | `qa:write` | 댓글 이모지 반응 달기 / 떼기 | `commentId` `emoji` |
-| `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 | `projectId` `version` `title` `description?` `status?` |
-| `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·설명·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
+| `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 — `description` 은 화면의 '내용'(Markdown) | `projectId` `version` `title` `description?` `status?` |
+| `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·내용(`description`, Markdown)·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
 | `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` |
 | `reorder_updates` | `qa:write` | 업데이트 노출 순서 변경 (프로젝트의 업데이트 id 전부) | `projectId` `updateIds[]` |
 | `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께) | `updateId` |

@@ -77,7 +77,8 @@
       "version": "Version",
       "status": "Status",
       "title": "Title",
-      "description": "Description",
+      "content": "Content",
+      "contentPlaceholder": "Describe the changes and what to check.",
       "createFailed": "Failed to create the update.",
       "updateFailed": "Failed to save changes."
     },

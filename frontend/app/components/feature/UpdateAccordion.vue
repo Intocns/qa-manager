@@ -2,7 +2,6 @@
 import { ChevronDown, Copy, Pencil, Plus, Trash2 } from '@lucide/vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
-import ExpandableText from '~/components/base/ExpandableText.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
 import { emptyQaFilter, saveQaFilter } from '~/utils/qaFilter'
@@ -10,6 +9,8 @@ import TestRunSummary from '~/components/feature/testing/TestRunSummary.vue'
 import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
 import { formatDate } from '~/utils/format'
 import type { ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, UpdateStatus } from '~/types/api'
+
+const RichTextView = defineAsyncComponent(() => import('~/components/base/RichTextView.vue'))
 
 const props = defineProps<{
   update: ProjectUpdate
@@ -166,7 +167,7 @@ function rememberFilter() {
         </button>
       </div>
 
-      <ExpandableText v-if="update.description" :text="update.description" :lines="3" />
+      <RichTextView v-if="update.description" :text="update.description" />
 
       <!-- 테스트 런 (카드 머리에 제목·새 런 버튼이 있다) -->
       <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
