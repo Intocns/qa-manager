@@ -7,7 +7,7 @@ import type { Member, Notification, Project, ProjectUpdate, QaComment, QaItem } 
 
 /**
  * 알림 페이지 — Teams 활동 피드처럼 왼쪽 목록, 오른쪽에 고른 알림의 QA 내용을 그 자리에서 보여준다.
- * 모바일(md 미만)에서는 목록만 보이고, 알림을 누르면 QA 상세 페이지로 이동한다.
+ * 모바일(md 미만)에서는 목록만 보이고, 알림을 누르면 QA 상세 페이지로 이동한다. 테스트 런 알림은 항상 런으로 이동한다.
  */
 definePageMeta({ fullBleed: true })
 
@@ -86,8 +86,8 @@ async function loadQa(qaId: number | null) {
 }
 
 async function select(n: Notification) {
-  if (!isDesktop.value) {
-    // 모바일: 분할 화면 대신 상세 페이지로
+  if (!isDesktop.value || n.testRunId) {
+    // 모바일은 분할 화면 대신 상세 페이지로, 테스트 런 알림은 오른쪽에 보여줄 QA 가 없으므로 바로 런으로
     await notifs.openNotification(n.id)
     return
   }
@@ -128,13 +128,13 @@ function typeLabel(n: Notification) {
 <template>
   <div class="flex h-[calc(100vh-theme(spacing.header))] min-h-0 flex-1 md:h-screen">
     <!-- 목록 -->
-    <section class="flex w-full shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:w-[400px]">
+    <section class="flex w-full shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:w-feed">
       <div class="flex h-header shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
         <span class="flex items-center gap-2">
           <span class="text-base font-semibold text-slate-800 dark:text-slate-100">{{ $t('shell.notifications.title') }}</span>
           <span
             v-if="notifs.unreadCount > 0"
-            class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
+            class="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-2xs font-medium text-white"
           >{{ notifs.unreadCount }}</span>
         </span>
         <button
@@ -208,9 +208,14 @@ function typeLabel(n: Notification) {
         </div>
 
         <div v-if="!selected.qaItemId" class="rounded-xl border border-slate-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900">
-          <p class="text-sm text-slate-500 dark:text-slate-400">{{ $t('shell.notifications.noQa') }}</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400">{{ selected.testRunId ? selected.message : $t('shell.notifications.noQa') }}</p>
           <NuxtLink
-            v-if="selected.projectId"
+            v-if="selected.testRunId"
+            :to="`/run/${selected.testRunId}?scope=mine`"
+            class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
+          >{{ $t('shell.notifications.openRun') }} →</NuxtLink>
+          <NuxtLink
+            v-else-if="selected.projectId"
             :to="`/project/${selected.projectId}`"
             class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
           >{{ $t('shell.notifications.openProject') }} →</NuxtLink>

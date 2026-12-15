@@ -219,7 +219,7 @@ public class TeamsNotifier {
         String testMessage = "[테스트] Teams 알림이 정상적으로 연결되었습니다.";
         try {
             Map<String, Object> card = buildCard(new NotificationPayload(
-                "test", null, testMessage, null, null, null, null
+                "test", null, testMessage, null, null, null, null, null
             ));
             botClient.sendAdaptiveCard(serviceUrl, conversationId, "Teams 알림 테스트", card);
             TestSendResult r = b.sent(true).build();
@@ -291,20 +291,23 @@ public class TeamsNotifier {
         if (deepLink != null) {
             card.put("actions", List.of(Map.of(
                 "type", "Action.OpenUrl",
-                "title", "QA 열기",
+                "title", p.testRunId() != null ? "테스트 런 열기" : "QA 열기",
                 "url", deepLink
             )));
         }
         return card;
     }
 
-    private String buildDeepLink(NotificationPayload p) {
+    String buildDeepLink(NotificationPayload p) {
         if (linkBaseUrl == null || linkBaseUrl.isBlank()) return null;
         if (p.qaItemId() != null) {
             return linkBaseUrl + "/qa/" + p.qaItemId();
         }
+        if (p.testRunId() != null) {
+            return linkBaseUrl + "/run/" + p.testRunId() + "?scope=mine";
+        }
         if (p.projectId() != null) {
-            return linkBaseUrl + "/projects/" + p.projectId();
+            return linkBaseUrl + "/project/" + p.projectId();
         }
         return null;
     }
@@ -360,6 +363,7 @@ public class TeamsNotifier {
         Long projectId,
         String projectName,
         Long qaItemId,
+        Long testRunId,
         String actorName
     ) {
         public static NotificationPayload from(Notification n) {
@@ -370,6 +374,7 @@ public class TeamsNotifier {
                 n.getProject() == null ? null : n.getProject().getId(),
                 n.getProject() == null ? null : n.getProject().getName(),
                 n.getQaItem() == null ? null : n.getQaItem().getId(),
+                n.getTestRunId(),
                 n.getActor() == null ? null : n.getActor().getName()
             );
         }

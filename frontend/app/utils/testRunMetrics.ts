@@ -1,4 +1,6 @@
-import type { TestRunCase, TestRunCaseResult, TestRunStats } from '~/types/api'
+import type { TestPlatform, TestRunCase, TestRunCaseResult, TestRunStats } from '~/types/api'
+
+export const PLATFORM_LABELS: Record<TestPlatform, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
 /**
  * 플랫폼별 결과를 TC 하나의 결과로 합치는 우선순위 (통합테스트 양식).

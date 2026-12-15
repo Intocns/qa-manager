@@ -104,7 +104,10 @@
       "colResult": "결과",
       "colActions": "더보기",
       "deleteConfirm": "「{name}」 테스트 런을 삭제할까요? 실행 결과와 시나리오 정보가 모두 함께 삭제되며 되돌릴 수 없습니다.",
-      "deleteFailed": "테스트 런 삭제에 실패했습니다."
+      "deleteFailed": "테스트 런 삭제에 실패했습니다.",
+      "colOwner": "담당자",
+      "ownersMore": "{names} 외 {n}명",
+      "unassigned": "미지정 {n}"
     },
     "filter": {
       "viewLabel": "보기 방식",

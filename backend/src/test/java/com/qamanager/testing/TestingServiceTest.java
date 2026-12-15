@@ -34,6 +34,7 @@ class TestingServiceTest {
     @Mock TeamMemberRepository memberRepository;
     @Mock ProjectRepository projectRepository;
     @Mock ProjectUpdateRepository updateRepository;
+    @Mock TestAssignmentService assignments;
     @InjectMocks TestingService service;
 
     @Captor ArgumentCaptor<List<TestRunCase>> runCasesCaptor;
@@ -181,12 +182,13 @@ class TestingServiceTest {
     void 런_시나리오_수정은_상태와_결과_값을_검증한다() {
         TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
 
         assertThatThrownBy(() -> service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
-            null, null, null, "WHAT", "PASS", null, null, null, null))).isInstanceOf(ApiException.class);
+            null, null, null, "WHAT", "PASS", null, null, null, null), 7L)).isInstanceOf(ApiException.class);
 
         service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
-            null, null, null, "DONE", "PASS", " 결함 2건 ", null, null, null));
+            null, null, null, "DONE", "PASS", " 결함 2건 ", null, null, null), 7L);
         assertThat(rs.getStatus()).isEqualTo("DONE");
         assertThat(rs.getNote()).isEqualTo("결함 2건");
     }

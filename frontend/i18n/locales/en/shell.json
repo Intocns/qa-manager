@@ -53,7 +53,8 @@
       "noQa": "This notification is not linked to a QA item.",
       "openProject": "Open project",
       "loadFailed": "Could not load the QA item.",
-      "noMatch": "No notifications match this filter."
+      "noMatch": "No notifications match this filter.",
+      "openRun": "Open test run"
     },
     "user": {
       "editProfile": "Edit profile"

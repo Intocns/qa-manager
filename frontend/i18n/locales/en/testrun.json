@@ -135,7 +135,8 @@
       "colCategory": "Category",
       "view": {
         "cases": "Cases",
-        "report": "Report"
+        "report": "Report",
+        "assignees": "Assignees"
       }
     },
     "duplicate": {
@@ -146,6 +147,30 @@
       "submit": "Duplicate",
       "submitting": "Duplicating...",
       "failed": "Could not duplicate the test run."
+    },
+    "scope": {
+      "mine": "Mine",
+      "all": "All",
+      "unassigned": "{n} without an owner",
+      "assign": "Assign"
+    },
+    "owner": {
+      "me": "{name} (me)",
+      "none": "Unassigned"
+    },
+    "assignees": {
+      "selectAll": "Select all",
+      "selectRow": "Select {name}",
+      "selected": "{n} selected",
+      "keep": "Keep",
+      "apply": "Apply",
+      "applying": "Applying...",
+      "items": "Items",
+      "progress": "Progress",
+      "bulkHint": "Select scenarios to assign people to several at once.",
+      "closedHint": "Assignees can't be changed in a closed run. Reopen the run to change them.",
+      "unsorted": "Uncategorized cases ({n}) can't have an assignee. Put them in a scenario before creating a run.",
+      "empty": "There are no scenarios to assign."
     }
   }
 }

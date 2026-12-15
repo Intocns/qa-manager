@@ -135,7 +135,8 @@
       "colCategory": "대분류",
       "view": {
         "cases": "케이스 수행",
-        "report": "리포트"
+        "report": "리포트",
+        "assignees": "담당자"
       }
     },
     "duplicate": {
@@ -146,6 +147,30 @@
       "submit": "복제",
       "submitting": "복제 중...",
       "failed": "테스트 런 복제에 실패했습니다."
+    },
+    "scope": {
+      "mine": "내 담당",
+      "all": "전체",
+      "unassigned": "담당자 미지정 {n}개",
+      "assign": "지정하기"
+    },
+    "owner": {
+      "me": "{name} (나)",
+      "none": "미지정"
+    },
+    "assignees": {
+      "selectAll": "전체 선택",
+      "selectRow": "{name} 선택",
+      "selected": "{n}개 선택",
+      "keep": "그대로",
+      "apply": "적용",
+      "applying": "적용 중...",
+      "items": "항목",
+      "progress": "진행",
+      "bulkHint": "시나리오를 선택하면 담당자를 한 번에 지정할 수 있습니다.",
+      "closedHint": "종료된 런은 담당자를 바꿀 수 없습니다. 바꾸려면 런을 다시 열어주세요.",
+      "unsorted": "미분류 케이스 {n}개는 담당자를 지정할 수 없습니다. 시나리오에 넣은 뒤 런을 만들어 주세요.",
+      "empty": "담당자를 지정할 시나리오가 없습니다."
     }
   }
 }

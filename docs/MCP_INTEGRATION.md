@@ -47,7 +47,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `get_test_run` | `qa:read` | 런 상세(시나리오 중요도·사전조건·예상결과, 실행 항목별 결과·메모·연결 QA) | `runId` `result?` |
 | `create_test_run` | `qa:write` | 업데이트에 테스트 런 생성 (런 안 순서 = `caseIds` 순서) | `updateId` `name` `caseIds[]` `platforms?` |
 | `record_test_result` | `qa:write` | 실행 항목에 결과·메모·QA 연결 기록 | `runCaseId` `result?` `note?` `qaItemId?` |
-| `update_test_run_suite` | `qa:write` | 런 시나리오의 담당자·확인자·상태·결과·날짜·비고 수정 | `runSuiteId` 등 |
+| `update_test_run_suite` | `qa:write` | 런 시나리오의 담당자·확인자·상태·결과·날짜·비고 수정. 새로 지정된 사람에게 알림이 감 | `runSuiteId` 등 |
 | `close_test_run` | `qa:write` | 런 종료 / 다시 열기 | `runId` `closed?` |
 | `duplicate_test_run` | `qa:write` | 런을 결과까지 그대로 복제 (복제본은 열린 상태) | `runId` `name?` |
 | `delete_test_run` | `qa:write` | 런 삭제 (실행 항목·결과 함께 삭제) | `runId` |

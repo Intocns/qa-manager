@@ -54,6 +54,10 @@ public class Notification {
     @JoinColumn(name = "qa_item_id")
     private QaItem qaItem;
 
+    /** 테스트 담당자·확인자 지정 알림이 가리키는 런 (그 외 알림은 null) */
+    @Column(name = "test_run_id")
+    private Long testRunId;
+
     @Column(name = "is_read", nullable = false)
     private boolean read;
 
@@ -64,7 +68,7 @@ public class Notification {
     protected Notification() {}
 
     public Notification(TeamMember recipient, TeamMember actor, String type, String title, String message,
-                        Project project, QaItem qaItem) {
+                        Project project, QaItem qaItem, Long testRunId) {
         this.recipient = recipient;
         this.actor = actor;
         this.type = type;
@@ -72,6 +76,7 @@ public class Notification {
         this.message = message;
         this.project = project;
         this.qaItem = qaItem;
+        this.testRunId = testRunId;
         this.read = false;
     }
 
@@ -85,6 +90,7 @@ public class Notification {
     public String getMessage() { return message; }
     public Project getProject() { return project; }
     public QaItem getQaItem() { return qaItem; }
+    public Long getTestRunId() { return testRunId; }
     public boolean isRead() { return read; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

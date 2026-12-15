@@ -196,7 +196,7 @@ class TestingToolsTest {
                 "note", "", "completedAt", "2027-01-05"), ME);
 
         ArgumentCaptor<TestingDto.RunSuiteUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.RunSuiteUpdateRequest.class);
-        verify(testing).updateRunSuite(eq(4L), captor.capture());
+        verify(testing).updateRunSuite(eq(4L), captor.capture(), eq(ME));
         TestingDto.RunSuiteUpdateRequest r = captor.getValue();
         assertThat(r.ownerMainId()).isEqualTo(11L);
         assertThat(r.ownerSubId()).isNull();
@@ -372,7 +372,7 @@ class TestingToolsTest {
     @Test
     void get_test_run_은_결과로_거를_수_있다() {
         TestingDto.RunResponse run = new TestingDto.RunResponse(2L, 4L, "1차", null, null,
-                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0));
+                new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0), List.of(), 0);
         when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(), List.of(
                 runCase(1, "PASS"), runCase(2, "FAIL"))));
 

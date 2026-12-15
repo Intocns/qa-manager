@@ -189,6 +189,7 @@ QA 저장 트랜잭션 커밋
 | V20 | `search_document` — 통합 검색 인덱스 (종류·id·제목·본문·바이그램 FULLTEXT) |
 | V21 | `search_document.content_hash` — 내용 해시 (관리자 상태 검사가 원본과 대조) |
 | V24 | `mcp_oauth_client` / `mcp_connection` / `mcp_token` — MCP OAuth 클라이언트 · 연결(동의 1회 = 1행) · 토큰(SHA-256 해시만 저장). [MCP_INTEGRATION.md](MCP_INTEGRATION.md) |
+| V30 | 알림 `test_run_id` 컬럼 — 테스트 담당자·확인자 지정 알림이 여는 런 |
 
 ## 6. 기술 결정 기록
 

@@ -33,6 +33,7 @@ public class TestingService {
     private final TeamMemberRepository memberRepository;
     private final ProjectRepository projectRepository;
     private final ProjectUpdateRepository updateRepository;
+    private final TestAssignmentService assignments;
 
     public TestingService(TestSuiteRepository suiteRepository,
                           TestCaseRepository caseRepository,
@@ -42,7 +43,8 @@ public class TestingService {
                           TestRunSuiteRepository runSuiteRepository,
                           TeamMemberRepository memberRepository,
                           ProjectRepository projectRepository,
-                          ProjectUpdateRepository updateRepository) {
+                          ProjectUpdateRepository updateRepository,
+                          TestAssignmentService assignments) {
         this.suiteRepository = suiteRepository;
         this.caseRepository = caseRepository;
         this.flowRepository = flowRepository;
@@ -52,6 +54,7 @@ public class TestingService {
         this.memberRepository = memberRepository;
         this.projectRepository = projectRepository;
         this.updateRepository = updateRepository;
+        this.assignments = assignments;
     }
 
     /* ─────────────── Suite ─────────────── */
@@ -360,18 +363,20 @@ public class TestingService {
     }
 
     @Transactional
-    public TestingDto.RunSuiteResponse updateRunSuite(Long id, TestingDto.RunSuiteUpdateRequest req) {
+    public TestingDto.RunSuiteResponse updateRunSuite(Long id, TestingDto.RunSuiteUpdateRequest req, Long memberId) {
         TestRunSuite s = runSuiteRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다."));
         validateEnum(TestRunSuite.Status.class, req.status(), "시나리오 상태");
         validateEnum(TestRunSuite.Result.class, req.result(), "시나리오 결과");
-        for (Long memberId : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) {
-            if (memberId != null && !memberRepository.existsById(memberId)) {
-                throw ApiException.badRequest("존재하지 않는 멤버입니다: " + memberId);
+        for (Long assignee : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) {
+            if (assignee != null && !memberRepository.existsById(assignee)) {
+                throw ApiException.badRequest("존재하지 않는 멤버입니다: " + assignee);
             }
         }
+        TestAssignmentService.Assignees before = TestAssignmentService.Assignees.of(s);
         s.replace(req.ownerMainId(), req.ownerSubId(), req.reviewerId(), req.status(), req.result(), req.note(),
             req.startedAt(), req.completedAt(), req.reviewedAt());
+        assignments.publishNewlyAssigned(findRun(s.getRunId()), List.of(new TestAssignmentService.Change(s, before)), memberId);
         return TestingDto.RunSuiteResponse.from(s);
     }
 
@@ -471,7 +476,9 @@ public class TestingService {
         for (Object[] row : runCaseRepository.countResultsByRunIds(ids)) {
             counts.computeIfAbsent((Long) row[0], k -> new HashMap<>()).put((String) row[1], (Long) row[2]);
         }
-        return runs.stream().map(r -> toRunResponse(r, statsOf(counts.getOrDefault(r.getId(), Map.of())))).toList();
+        Map<Long, List<Long>> owners = mainOwners(ids);
+        return runs.stream().map(r -> toRunResponse(r, statsOf(counts.getOrDefault(r.getId(), Map.of())),
+            owners.getOrDefault(r.getId(), List.of()))).toList();
     }
 
     private TestingDto.RunStats statsOf(List<TestRunCase> items) {
@@ -487,8 +494,22 @@ public class TestingService {
             c.getOrDefault("NA", 0L), c.getOrDefault("PENDING", 0L));
     }
 
+    /** 런 id → 시나리오마다 담당자(정) id. 미지정은 null 로 남긴다. */
+    private Map<Long, List<Long>> mainOwners(List<Long> runIds) {
+        Map<Long, List<Long>> out = new HashMap<>();
+        for (Object[] row : runSuiteRepository.findMainOwnersByRunIds(runIds)) {
+            out.computeIfAbsent((Long) row[0], k -> new ArrayList<>()).add((Long) row[1]);
+        }
+        return out;
+    }
+
     private TestingDto.RunResponse toRunResponse(TestRun r, TestingDto.RunStats stats) {
-        return new TestingDto.RunResponse(r.getId(), r.getUpdateId(), r.getName(), r.getClosedAt(), r.getCreatedAt(), stats);
+        return toRunResponse(r, stats, mainOwners(List.of(r.getId())).getOrDefault(r.getId(), List.of()));
+    }
+
+    private TestingDto.RunResponse toRunResponse(TestRun r, TestingDto.RunStats stats, List<Long> owners) {
+        return new TestingDto.RunResponse(r.getId(), r.getUpdateId(), r.getName(), r.getClosedAt(), r.getCreatedAt(), stats,
+            owners.stream().filter(Objects::nonNull).distinct().toList(), owners.stream().filter(Objects::isNull).count());
     }
 
     private TestingDto.RunCaseResponse toRunCaseResponse(TestRunCase c) {

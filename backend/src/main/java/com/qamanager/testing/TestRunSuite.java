@@ -121,6 +121,13 @@ public class TestRunSuite extends BaseEntity {
         return copy;
     }
 
+    /** 담당자만 바꾼다 (null 은 비움). 상태·결과·날짜·비고는 그대로. */
+    public void assign(Long ownerMainId, Long ownerSubId, Long reviewerId) {
+        this.ownerMainId = ownerMainId;
+        this.ownerSubId = ownerSubId;
+        this.reviewerId = reviewerId;
+    }
+
     /** 전체 교체 (null 은 비움). status/result 는 호출 측에서 검증한 값. */
     public void replace(Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result,
                         String note, LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt) {

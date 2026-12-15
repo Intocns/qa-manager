@@ -26,9 +26,10 @@ import type {
 } from './types'
 import { createSeed } from './seed'
 
+// v10: 런 시나리오(담당자) 시드.
 // v9: 플로우 노드 참고 이미지 시드. (v8: 실행 항목 플랫폼, v7: 테스트 케이스 관리 시드)
 // (v6: 계정 권한(accountRole) 추가, v5: 시드 다국어화(ko/en), v4: OTP 체험 계정(hanboan) 추가, v3: 다중 GitHub repo + 알림센터 시드)
-const LS_KEY = 'qa-demo-state-v9'
+const LS_KEY = 'qa-demo-state-v10'
 
 /** 호출 시점에 i18n 에 lazy 접근. nuxt 컨텍스트 밖(테스트 등)에서는 한국어 폴백. */
 function tr(key: string, fallback: string): string {
@@ -153,6 +154,7 @@ export class DemoDb {
       projectId: n.projectId,
       projectName: project?.name ?? null,
       qaItemId: n.qaItemId,
+      testRunId: n.testRunId ?? null,
       actorId: n.actorId,
       actorName: actor?.name ?? null,
       read: n.read,
@@ -213,13 +215,28 @@ export class DemoDb {
     }
   }
 
+  runSuites(runId: number) {
+    return this.state.testRunSuites.filter((s) => s.runId === runId).sort((a, b) => a.sortOrder - b.sortOrder)
+  }
+
   runDto(r: DemoTestRun): TestRun {
-    return { id: r.id, updateId: r.updateId, name: r.name, closedAt: r.closedAt, createdAt: r.createdAt, stats: this.runStats(r.id) }
+    const owners = this.runSuites(r.id).map((s) => s.ownerMainId)
+    return {
+      id: r.id,
+      updateId: r.updateId,
+      name: r.name,
+      closedAt: r.closedAt,
+      createdAt: r.createdAt,
+      stats: this.runStats(r.id),
+      ownerMainIds: [...new Set(owners.filter((id) => id != null))],
+      unassignedSuites: owners.filter((id) => id == null).length,
+    }
   }
 
   runDetailDto(r: DemoTestRun): TestRunDetail {
     return {
       run: this.runDto(r),
+      suites: this.runSuites(r.id),
       cases: this.state.testRunCases
         .filter((c) => c.runId === r.id)
         .sort((a, b) => a.sortOrder - b.sortOrder),

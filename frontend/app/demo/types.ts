@@ -3,7 +3,7 @@
  * 관계는 모두 id 참조로 보관하고, API 응답 시 db.ts 의 *Dto 변환기가
  * ~/types/api 의 DTO 형태(AssigneeSummary 조립 등)로 바꾼다.
  */
-import type { GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestSuite, UpdateStatus } from '~/types/api'
+import type { GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestRunSuite, TestSuite, UpdateStatus } from '~/types/api'
 
 export interface DemoMember {
   id: number
@@ -85,6 +85,7 @@ export interface DemoNotification {
   message: string
   projectId: number | null
   qaItemId: number | null
+  testRunId?: number | null
   actorId: number | null
   read: boolean
   createdAt: string
@@ -96,8 +97,9 @@ export interface DemoNotification {
 export type DemoTestSuite = TestSuite
 export type DemoTestCase = TestCase
 export type DemoTestFlow = TestFlow
-export type DemoTestRun = Omit<TestRun, 'stats'>
+export type DemoTestRun = Omit<TestRun, 'stats' | 'ownerMainIds' | 'unassignedSuites'>
 export type DemoTestRunCase = TestRunCase
+export type DemoTestRunSuite = TestRunSuite
 
 export interface DemoState {
   members: DemoMember[]
@@ -119,6 +121,7 @@ export interface DemoState {
   testFlows: DemoTestFlow[]
   testRuns: DemoTestRun[]
   testRunCases: DemoTestRunCase[]
+  testRunSuites: DemoTestRunSuite[]
   /** 모든 엔티티 공용 id 시퀀스 (시드 최대 id 이후부터 증가) */
   seq: number
   /** 현재 로그인한 데모 사용자 id (없으면 미인증) */

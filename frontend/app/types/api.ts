@@ -355,7 +355,7 @@ export interface ReactionRequest {
 }
 
 /* ─────────────── Notification ─────────────── */
-export type NotificationType = 'qa' | 'update' | 'project' | 'mention' | 'comment' | 'reply'
+export type NotificationType = 'qa' | 'update' | 'project' | 'mention' | 'comment' | 'reply' | 'test_run'
 
 export interface Notification {
   id: number
@@ -367,6 +367,8 @@ export interface Notification {
   projectId: number | null
   projectName: string | null
   qaItemId: number | null
+  /** 테스트 담당자·확인자 지정 알림이 가리키는 런 */
+  testRunId: number | null
   actorId: number | null
   actorName: string | null
   read: boolean
@@ -593,6 +595,38 @@ export interface TestRun {
   closedAt: string | null
   createdAt: string
   stats: TestRunStats
+  /** 시나리오 담당자(정) — 시나리오 순서, 중복 없음 */
+  ownerMainIds: number[]
+  /** 담당자(정)가 없는 시나리오 수 */
+  unassignedSuites: number
+}
+
+/** GET /api/me/test-todos — 로그인한 사람이 지금 할 테스트 (런 시나리오 하나) */
+export interface TestTodo {
+  runSuiteId: number
+  runId: number
+  runName: string
+  updateVersion: string
+  projectId: number
+  projectName: string
+  suiteCode: string | null
+  suiteName: string
+  role: 'OWNER_MAIN' | 'OWNER_SUB' | 'REVIEWER'
+  status: TestRunSuiteStatus
+  total: number
+  executed: number
+  fail: number
+  remaining: { platform: TestPlatform | null; count: number }[]
+  /** 남은 첫 실행 항목. 없으면 null */
+  nextRunCaseId: number | null
+}
+
+/** PATCH /api/test-runs/{id}/assignees — 보내지 않은 역할은 유지, 0 은 해제 */
+export interface TestAssigneesRequest {
+  runSuiteIds: number[]
+  ownerMainId?: number
+  ownerSubId?: number
+  reviewerId?: number
 }
 
 export interface TestRunCase extends TestCaseDetailFields {
