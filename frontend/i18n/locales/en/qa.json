@@ -74,7 +74,7 @@
       "moveUpdateFailed": "Failed to move to another update",
       "statusChangeFailed": "Failed to change status",
       "assigneeChangeFailed": "Failed to change assignee",
-      "descriptionPlaceholder": "Enter a description (paste images, use #number to tag a QA item)",
+      "descriptionPlaceholder": "Write a description. Type # to tag a QA item, or paste an image to attach it.",
       "noAttachments": "No attachments",
       "linkedCommits": "Linked commits",
       "loadingCommits": "Loading commits...",
@@ -119,11 +119,12 @@
       "selectUpdate": "Select an update",
       "selectUpdateError": "Please select an update.",
       "createGithubIssue": "Also create a GitHub issue",
-      "descriptionPlaceholder": "Enter a description (click here and paste to attach images, use #number to tag a QA item)",
+      "descriptionPlaceholder": "Write a description. Type # to tag a QA item, or paste an image to attach it.",
       "closeConfirm": "You have unsaved changes. Close anyway?",
       "createFailed": "Failed to create the QA item.",
-      "create": "Create",
-      "creating": "Creating…"
+      "loadFailed": "Could not load this page.",
+      "noRunCase": "The case was not found in this test run. Please open this page again from the run.",
+      "linkFailed": "QA #{id} was created, but it could not be linked to the test case. ({reason})"
     },
     "expandable": {
       "more": "Show more",

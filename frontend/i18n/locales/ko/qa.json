@@ -74,7 +74,7 @@
       "moveUpdateFailed": "업데이트 이동 실패",
       "statusChangeFailed": "상태 변경 실패",
       "assigneeChangeFailed": "담당자 변경 실패",
-      "descriptionPlaceholder": "설명을 입력하세요 (이미지 붙여넣기 가능, #번호 로 QA 태그)",
+      "descriptionPlaceholder": "설명을 입력하세요. # 을 입력하면 QA 를 태그하고, 이미지를 붙여넣으면 첨부됩니다.",
       "noAttachments": "첨부 파일 없음",
       "linkedCommits": "연결된 커밋",
       "loadingCommits": "커밋을 불러오는 중...",
@@ -119,11 +119,12 @@
       "selectUpdate": "업데이트 선택",
       "selectUpdateError": "업데이트를 선택하세요.",
       "createGithubIssue": "GitHub 이슈도 함께 생성",
-      "descriptionPlaceholder": "설명을 입력하세요 (이미지 붙여넣기 하려면 여기 누르고 붙여넣기 하세요, #번호 로 QA 태그)",
+      "descriptionPlaceholder": "설명을 입력하세요. # 을 입력하면 QA 를 태그하고, 이미지를 붙여넣으면 첨부됩니다.",
       "closeConfirm": "작성 중인 내용이 있습니다. 닫으시겠습니까?",
       "createFailed": "QA 생성에 실패했습니다.",
-      "create": "생성",
-      "creating": "생성 중…"
+      "loadFailed": "등록 화면을 불러오지 못했습니다.",
+      "noRunCase": "테스트 런에서 케이스를 찾을 수 없습니다. 런 화면에서 다시 열어 주세요.",
+      "linkFailed": "QA #{id} 를 만들었지만 테스트 케이스에 연결하지 못했습니다. ({reason})"
     },
     "expandable": {
       "more": "더보기",

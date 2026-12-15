@@ -29,8 +29,6 @@
       "ungrouped": "미분류",
       "emptyCases": "테스트 케이스 탭에서 먼저 케이스를 만드세요.",
       "loadFailed": "테스트 케이스를 불러오지 못했습니다.",
-      "create": "생성",
-      "creating": "생성 중...",
       "createFailed": "테스트 런 생성에 실패했습니다.",
       "platformLabel": "OS·담당자 일괄 적용",
       "platformHint": "OS를 고르지 않은 케이스는 구분 없이 1회 실행됩니다. 담당자는 OS마다 다르게 지정할 수 있습니다.",
@@ -58,14 +56,11 @@
       "sourceLoadFailed": "이전 런을 불러오지 못했습니다.",
       "retestSuffix": " (재테스트)",
       "discardConfirm": "작성 중인 런 구성이 사라집니다. 나갈까요?",
-      "discard": "나가기",
       "replaceConfirm": "직접 고친 케이스, OS, 담당자, 순서가 새 구성으로 바뀝니다. 계속할까요?",
       "replace": "바꾸기",
       "ownerFor": "{name} · {platform} 담당자",
       "ownerForAll": "모든 시나리오의 {platform} 담당자",
-      "ownersMixed": "여러 명",
-      "back": "뒤로",
-      "noProject": "프로젝트를 찾을 수 없습니다. 프로젝트의 테스트 런 화면에서 다시 열어 주세요."
+      "ownersMixed": "여러 명"
     },
     "detail": {
       "back": "프로젝트로",
@@ -183,12 +178,16 @@
     "duplicate": {
       "button": "복제",
       "title": "테스트 런 복제",
-      "description": "지금까지의 결과·메모·테스터·연결 QA와 시나리오 정보까지 그대로 복사한 새 런을 같은 업데이트에 만듭니다. 새 런은 진행 중 상태로 시작합니다.",
+      "description": "시나리오와 담당자, 실행 항목을 그대로 가진 새 런을 같은 업데이트에 만듭니다. 새 런은 진행 중 상태로 시작합니다.",
       "defaultName": "{name} (복제)",
       "submit": "복제",
       "submitting": "복제 중...",
       "failed": "테스트 런 복제에 실패했습니다.",
-      "newFromRun": "이 구성으로 새 런"
+      "newFromRun": "이 구성으로 새 런",
+      "buttonFor": "{name} 복제",
+      "keepResults": "현재 점검 상태 유지",
+      "keepResultsOn": "지금까지의 결과, 메모, 테스터, 연결된 QA를 새 런에도 그대로 둡니다.",
+      "keepResultsOff": "결과와 메모를 비우고 모든 항목이 대기 상태로 시작합니다."
     },
     "scope": {
       "mine": "내 담당",

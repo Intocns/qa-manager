@@ -55,7 +55,7 @@ public class QaToolsConfig {
                 object(List.of("qaId"),
                         "qaId", integer("QA id"),
                         "title", string("제목", CreateQaTool.TITLE_MAX),
-                        "description", string("설명", CreateQaTool.DESCRIPTION_MAX),
+                        "description", string("설명 (Markdown)", CreateQaTool.DESCRIPTION_MAX),
                         "category", string("분류", CreateQaTool.CATEGORY_MAX),
                         "status", oneOf("상태", STATUS_CODES),
                         "priority", oneOf("우선순위", PRIORITY_CODES),

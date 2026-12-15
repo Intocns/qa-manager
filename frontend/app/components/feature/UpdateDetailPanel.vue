@@ -3,6 +3,7 @@ import { Copy, Pencil, Pin, PinOff, Plus, Trash2 } from '@lucide/vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
+import { markdownToPlain } from '~/utils/markdownText'
 import { emptyQaFilter, saveQaFilter } from '~/utils/qaFilter'
 import TestRunSummary from '~/components/feature/testing/TestRunSummary.vue'
 import QaPreviewCard from '~/components/feature/QaPreviewCard.vue'
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   changeStatus: [updateId: number, status: 'IN_PROGRESS' | 'TESTING' | 'RELEASED']
   addQa: [updateId: number]
   newRun: [updateId: number]
+  duplicateRun: [run: TestRun]
   edit: [update: ProjectUpdate]
   duplicate: [update: ProjectUpdate]
   remove: [update: ProjectUpdate]
@@ -184,7 +186,7 @@ function rememberFilter() {
       </div>
 
       <!-- 테스트 런 (카드 머리에 제목·새 런 버튼이 있다) -->
-      <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" />
+      <TestRunSummary class="bg-white dark:bg-slate-900" :runs="runs ?? []" @new-run="emit('newRun', update.id)" @duplicate="(run) => emit('duplicateRun', run)" />
 
       <!-- QA 항목 -->
       <section>
@@ -205,7 +207,7 @@ function rememberFilter() {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="line-clamp-1 text-sm font-medium text-slate-800 dark:text-slate-100"><span class="mr-1.5 font-normal tabular-nums text-slate-400 dark:text-slate-500">#{{ q.id }}</span>{{ q.title }}</p>
-              <p v-if="q.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ q.description }}</p>
+              <p v-if="q.description" class="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">{{ markdownToPlain(q.description) }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
               <span

@@ -157,7 +157,7 @@ html.dark .dark\:bg-blue-500\/10 {
   }
 }
 
-/* 리치 텍스트 본문(업데이트 내용) — 편집기와 표시 화면이 같은 모양을 쓴다.
+/* 리치 텍스트 본문(업데이트 내용 · QA 설명) — 편집기와 표시 화면이 같은 모양을 쓴다.
  * 글자색은 감싼 요소를 따른다 (RichTextEditor · RichTextView) */
 @layer components {
   .rich-text {
@@ -206,6 +206,12 @@ html.dark .dark\:bg-blue-500\/10 {
   }
   .rich-text a {
     @apply cursor-pointer text-emerald-600 underline underline-offset-2 dark:text-emerald-500;
+  }
+  .rich-text .qa-ref {
+    @apply rounded bg-blue-50 px-0.5 font-medium text-blue-600 no-underline dark:bg-blue-500/10 dark:text-blue-400;
+  }
+  .rich-text a.qa-ref:hover {
+    @apply underline;
   }
   .rich-text code {
     @apply rounded bg-slate-200/60 px-1 py-0.5 font-mono text-xs dark:bg-slate-800;

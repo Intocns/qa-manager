@@ -3,7 +3,6 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
 import QAInfoPanel from '~/components/feature/QAInfoPanel.vue'
 import QACommentSection from '~/components/feature/QACommentSection.vue'
 import QANavSidebar from '~/components/feature/QANavSidebar.vue'
-import NewQAModal from '~/components/feature/NewQAModal.vue'
 import { applyQaFilter, emptyQaFilter, loadQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaComment, QaHistoryEntry, QaItem } from '~/types/api'
 
@@ -222,10 +221,8 @@ async function refreshSidebar() {
 }
 
 /* ─── 상세에서 바로 새 QA 등록 ─── */
-const newQaOpen = ref(false)
-function onQaCreated(q: QaItem) {
-  // 사이드바 목록에 즉시 반영 (필터에 따라 노출 여부는 달라질 수 있음).
-  allItems.value = [q, ...allItems.value]
+function openNewQa() {
+  void router.push({ path: '/qa/new', query: { update: item.value?.updateId } })
 }
 
 async function onUpdated(next: QaItem) {
@@ -403,7 +400,7 @@ function goNext() {
       </div>
       <!-- 변경 이력은 코멘트 타임라인에 섞여 있어 별도 패널이 없다 — 본문이 남는 폭을 모두 쓴다. -->
       <div v-else class="space-y-6">
-          <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="newQaOpen = true" />
+          <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="openNewQa" />
           <QACommentSection
             :qa-item-id="item.id"
             :comments="comments"
@@ -415,16 +412,6 @@ function goNext() {
             @revert="onRevert"
           />
       </div>
-
-      <NewQAModal
-        :open="newQaOpen"
-        :projects="sideProjects"
-        :updates="sideUpdates"
-        :members="members"
-        :default-update-id="item.updateId"
-        @close="newQaOpen = false"
-        @created="onQaCreated"
-      />
     </template>
       </div>
     </div>

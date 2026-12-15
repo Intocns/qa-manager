@@ -103,6 +103,14 @@
       "undo": "Undo",
       "redo": "Redo",
       "overLimit": "{n} / {max} — too long. Formatting characters count too."
+    },
+    "form": {
+      "back": "Back",
+      "leave": "Leave",
+      "leaveConfirm": "What you have written will be lost. Leave this page?",
+      "create": "Create",
+      "creating": "Creating…",
+      "noProject": "Project not found. Please open this page again from a project."
     }
   }
 }

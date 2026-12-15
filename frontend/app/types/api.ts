@@ -175,6 +175,8 @@ export type UpdateStatus = 'in_progress' | 'testing' | 'released'
 
 /** 업데이트 내용(Markdown) 최대 글자 수 — 백엔드 UpdateDto 의 description 제한과 같다 */
 export const UPDATE_CONTENT_MAX = 4000
+/** QA 설명(Markdown) 최대 글자 수 — 백엔드 QaDto 의 description 제한과 같다 */
+export const QA_DESCRIPTION_MAX = 4000
 
 export interface ProjectUpdate {
   id: number

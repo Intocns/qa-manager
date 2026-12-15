@@ -298,9 +298,10 @@ public class SearchIndexService {
 
     Content contentOf(QaItem q) {
         ProjectUpdate u = q.getProjectUpdate();
+        String description = MarkdownText.toPlain(q.getDescription());
         String body = q.getCategory() == null || q.getCategory().isBlank()
-            ? q.getDescription()
-            : "[" + q.getCategory() + "] " + (q.getDescription() == null ? "" : q.getDescription());
+            ? description
+            : "[" + q.getCategory() + "] " + (description == null ? "" : description);
         return new Content(u.getProject().getId(), u.getId(), q.getId(), q.getTitle(), body, q.getStatus().getCode());
     }
 

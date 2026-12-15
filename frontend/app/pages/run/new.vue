@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ArrowLeft, ChevronDown, Info, Loader2, Minus, Plus, Search } from '@lucide/vue'
+import { ChevronDown, Info, Loader2, Minus, Plus, Search } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import FormPage from '~/components/base/FormPage.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import ScenarioFlow from '~/components/feature/testing/ScenarioFlow.vue'
 import type { FlowStep } from '~/components/feature/testing/ScenarioFlow.vue'
@@ -148,24 +149,15 @@ const selectionTouched = ref(false)
 const sourceTouched = ref(false)
 const dirty = computed(() => !loading.value && !loadError.value && (selectionTouched.value || sourceTouched.value
   || name.value !== autoName.value || updateId.value !== initialUpdateId.value))
-/** 런을 만들어 그 화면으로 옮기는 중 */
-let created = false
-onBeforeRouteLeave(() => created || !dirty.value || confirmDialog({
-  message: t('testrun.modal.discardConfirm'), confirmLabel: t('testrun.modal.discard'), danger: true,
-}))
-// 새로고침·탭 닫기
-useEventListener('beforeunload', (e: BeforeUnloadEvent) => { if (dirty.value && !created) e.preventDefault() })
-let left = false
-onBeforeUnmount(() => { left = true })
-/** 열기 전 화면으로. 주소로 바로 들어왔으면 프로젝트의 테스트 런 목록으로 */
-function goBack() {
-  if (window.history.state?.back) router.back()
-  else void router.push(projectId == null ? '/' : `/project/${projectId}?tab=runs`)
-}
+const { release, goBack, left } = useLeaveGuard({
+  dirty: () => dirty.value,
+  message: () => t('testrun.modal.discardConfirm'),
+  fallback: () => (projectId == null ? '/' : `/project/${projectId}?tab=runs`),
+})
 
 async function load() {
   if (projectId == null) {
-    loadError.value = t('testrun.modal.noProject')
+    loadError.value = t('common.form.noProject')
     loading.value = false
     return
   }
@@ -430,8 +422,8 @@ async function onSubmit() {
         .map((k) => ({ suiteId: id, platform: platformOf(k), memberId: ownerOf(id, k) }))),
       suiteOrder: flowSteps.value.map((s) => s.id),
     })
-    if (left) return // 만드는 사이 다른 화면으로 옮겼으면 끌고 오지 않는다
-    created = true
+    if (left.value) return // 만드는 사이 다른 화면으로 옮겼으면 끌고 오지 않는다
+    release()
     // 담당자가 없는 시나리오가 있으면 담당자부터 정한다
     await router.replace({ path: `/run/${detail.run.id}`, query: detail.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
   } catch (e: any) {
@@ -449,294 +441,273 @@ const sourceMessages = computed(() => [
 </script>
 
 <template>
-  <section>
-    <button
-      type="button"
-      class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-      @click="goBack"
-    >
-      <ArrowLeft class="h-3.5 w-3.5" /> {{ $t('testrun.modal.back') }}
-    </button>
-    <h1 class="mt-2 text-lg font-bold text-slate-800 dark:text-slate-100">{{ $t('testrun.modal.title') }}</h1>
-    <p v-if="project" class="mt-0.5 truncate text-xs text-slate-400 dark:text-slate-500">{{ project.name }}</p>
-
-    <div v-if="loading" class="mt-4 animate-pulse space-y-4">
-      <div v-for="h in ['h-24', 'h-40', 'h-96']" :key="h" :class="['rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', h]" />
+  <FormPage
+    :title="$t('testrun.modal.title')"
+    :subtitle="project?.name"
+    :loading="loading"
+    :load-error="loadError"
+    :error="error"
+    :submitting="submitting"
+    :disabled="!canSubmit"
+    @back="goBack()"
+    @submit="onSubmit"
+  >
+    <div class="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div v-if="runs.length > 0 && cases.length > 0" class="md:col-span-2 xl:col-span-1">
+      <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.sourceLabel') }}</span>
+      <AppSelect
+        class="mt-1"
+        size="md"
+        :searchable="runs.length > 8"
+        :disabled="sourceLoading"
+        :model-value="source?.id ?? null"
+        :options="sourceOptions"
+        @update:model-value="(id: number | null) => changeSource(id)"
+      />
+      <template v-if="source">
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            v-for="s in SOURCE_SCOPES"
+            :key="s"
+            type="button"
+            :aria-pressed="scope === s"
+            :disabled="sourceLoading"
+            :class="['rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-60', scope === s ? OS_STATE_CLS.on : OS_STATE_CLS.off]"
+            @click="changeSource(source.id, s)"
+          >{{ $t(`testrun.modal.sourceScope.${s}`) }}</button>
+          <Loader2 v-if="sourceLoading" class="h-3.5 w-3.5 animate-spin text-slate-400 dark:text-slate-500" />
+        </div>
+        <ul class="mt-2 space-y-1 text-2xs text-slate-500 dark:text-slate-400">
+          <li>{{ $t('testrun.modal.sourceOwners') }}</li>
+          <li v-for="n in sourceMessages" :key="n" class="flex items-start gap-1 text-amber-600 dark:text-amber-400">
+            <Info class="mt-0.5 h-3 w-3 shrink-0" />{{ n }}
+          </li>
+        </ul>
+      </template>
     </div>
-    <div v-else-if="loadError" class="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ loadError }}</div>
 
-    <form v-else class="mt-4 space-y-4" @submit.prevent="onSubmit">
-      <div class="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div v-if="runs.length > 0 && cases.length > 0" class="md:col-span-2 xl:col-span-1">
-        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.sourceLabel') }}</span>
-        <AppSelect
-          class="mt-1"
-          size="md"
-          :searchable="runs.length > 8"
-          :disabled="sourceLoading"
-          :model-value="source?.id ?? null"
-          :options="sourceOptions"
-          @update:model-value="(id: number | null) => changeSource(id)"
+    <label class="block">
+      <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.updateLabel') }}</span>
+      <AppSelect class="mt-1" size="md" :model-value="updateId" :options="updateOptions" @update:model-value="onUpdateChange" />
+    </label>
+    <label class="block">
+      <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
+      <input
+        v-model="name"
+        type="text"
+        required
+        :maxlength="RUN_NAME_MAX"
+        :placeholder="$t('testrun.modal.namePlaceholder')"
+        class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+      />
+    </label>
+    </div>
+
+    <!-- 시나리오 흐름: 수행 순서 -->
+    <div v-if="flowSteps.length > 0 || excludedSteps.length > 0" class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.flow.title') }}</span>
+        <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.hint') }}</span>
+        <button
+          v-if="!isDefaultOrder"
+          type="button"
+          class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+          @click="setOrder(suiteOrder(suites))"
+        >{{ $t('testrun.flow.reset') }}</button>
+      </div>
+      <div class="mt-3">
+        <ScenarioFlow
+          v-if="flowSteps.length > 0"
+          :steps="flowSteps"
+          @reorder="(ids) => setOrder(reorderVisible(order, ids))"
+          @select="showScenario"
+          @remove="removeScenario"
         />
-        <template v-if="source">
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              v-for="s in SOURCE_SCOPES"
-              :key="s"
-              type="button"
-              :aria-pressed="scope === s"
-              :disabled="sourceLoading"
-              :class="['rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-60', scope === s ? OS_STATE_CLS.on : OS_STATE_CLS.off]"
-              @click="changeSource(source.id, s)"
-            >{{ $t(`testrun.modal.sourceScope.${s}`) }}</button>
-            <Loader2 v-if="sourceLoading" class="h-3.5 w-3.5 animate-spin text-slate-400 dark:text-slate-500" />
-          </div>
-          <ul class="mt-2 space-y-1 text-2xs text-slate-500 dark:text-slate-400">
-            <li>{{ $t('testrun.modal.sourceOwners') }}</li>
-            <li v-for="n in sourceMessages" :key="n" class="flex items-start gap-1 text-amber-600 dark:text-amber-400">
-              <Info class="mt-0.5 h-3 w-3 shrink-0" />{{ n }}
-            </li>
-          </ul>
-        </template>
+        <p v-else class="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">{{ $t('testrun.flow.empty') }}</p>
+      </div>
+      <!-- 해제한 시나리오: 누르면 있던 자리로 돌아온다 -->
+      <div v-if="excludedSteps.length > 0" class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-2xs dark:border-slate-800">
+        <span class="text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.excluded') }}</span>
+        <button
+          v-for="s in excludedSteps"
+          :key="s.id"
+          type="button"
+          :aria-label="$t('testrun.flow.restore', { name: s.name })"
+          class="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 font-medium text-slate-500 transition-colors hover:border-emerald-500 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-emerald-500/60 dark:hover:text-emerald-400"
+          @click="restoreScenario(s.id)"
+        ><Plus class="h-3 w-3 shrink-0" /><span class="truncate">{{ s.name }}</span></button>
+      </div>
+    </div>
+
+    <div class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.casesLabel') }}</span>
+        <div v-if="cases.length > 0" class="flex items-center gap-2 text-xs">
+          <span class="tabular-nums text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.selectedCount', selected.size) }}</span>
+          <button
+            type="button"
+            class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            @click="toggleAll"
+          >
+            {{ allSelected ? $t('testrun.modal.deselectAll') : $t('testrun.modal.selectAll') }}
+          </button>
+        </div>
       </div>
 
-      <label class="block">
-        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.updateLabel') }}</span>
-        <AppSelect class="mt-1" size="md" :model-value="updateId" :options="updateOptions" @update:model-value="onUpdateChange" />
-      </label>
-      <label class="block">
-        <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
+      <div
+        v-if="cases.length === 0"
+        class="mt-2 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
+      >
+        {{ $t('testrun.modal.emptyCases') }}
+      </div>
+
+      <template v-else>
+      <div class="relative mt-2">
+        <Search class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
         <input
-          v-model="name"
-          type="text"
-          required
-          :maxlength="RUN_NAME_MAX"
-          :placeholder="$t('testrun.modal.namePlaceholder')"
-          class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+          v-model="search"
+          type="search"
+          :placeholder="$t('testrun.modal.searchPlaceholder')"
+          :aria-label="$t('testrun.modal.searchPlaceholder')"
+          class="w-full rounded-md border border-slate-300 py-1.5 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+          @keydown.enter.prevent
         />
-      </label>
       </div>
-
-      <!-- 시나리오 흐름: 수행 순서 -->
-      <div v-if="flowSteps.length > 0 || excludedSteps.length > 0" class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.flow.title') }}</span>
-          <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.hint') }}</span>
-          <button
-            v-if="!isDefaultOrder"
-            type="button"
-            class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-            @click="setOrder(suiteOrder(suites))"
-          >{{ $t('testrun.flow.reset') }}</button>
+      <p class="mt-1 text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</p>
+      <!-- OS·담당자 일괄 적용 — 아래 시나리오 줄과 칸을 맞춘다 -->
+      <div class="mt-2 flex flex-wrap items-start gap-2 rounded-t-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
+        <div class="min-w-32 flex-1 py-1">
+          <span class="mr-3 font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
+          <button type="button" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="resetOs">{{ $t('testrun.modal.platformReset') }}</button>
         </div>
-        <div class="mt-3">
-          <ScenarioFlow
-            v-if="flowSteps.length > 0"
-            :steps="flowSteps"
-            @reorder="(ids) => setOrder(reorderVisible(order, ids))"
-            @select="showScenario"
-            @remove="removeScenario"
-          />
-          <p v-else class="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">{{ $t('testrun.flow.empty') }}</p>
-        </div>
-        <!-- 해제한 시나리오: 누르면 있던 자리로 돌아온다 -->
-        <div v-if="excludedSteps.length > 0" class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-2xs dark:border-slate-800">
-          <span class="text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.excluded') }}</span>
-          <button
-            v-for="s in excludedSteps"
-            :key="s.id"
-            type="button"
-            :aria-label="$t('testrun.flow.restore', { name: s.name })"
-            class="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 font-medium text-slate-500 transition-colors hover:border-emerald-500 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-emerald-500/60 dark:hover:text-emerald-400"
-            @click="restoreScenario(s.id)"
-          ><Plus class="h-3 w-3 shrink-0" /><span class="truncate">{{ s.name }}</span></button>
-        </div>
-      </div>
-
-      <div class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.casesLabel') }}</span>
-          <div v-if="cases.length > 0" class="flex items-center gap-2 text-xs">
-            <span class="tabular-nums text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.selectedCount', selected.size) }}</span>
+        <div class="grid w-full grid-cols-3 items-start gap-1 sm:ml-auto sm:flex sm:w-auto">
+          <div v-if="bulkOwners.has('COMMON')" class="col-span-3 space-y-1 sm:w-28">
+            <span class="block border border-transparent py-1 text-center text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
+            <AppSelect
+              size="xs"
+              searchable
+              :label="$t('testrun.modal.ownerForAll', { platform: platformLabel('COMMON') })"
+              :model-value="bulkOwners.get('COMMON')"
+              :options="memberOptions"
+              :placeholder="$t('testrun.modal.ownersMixed')"
+              @update:model-value="(id: number) => assignOwner(orderedSuiteIds, 'COMMON', id)"
+            />
+          </div>
+          <div v-for="b in osButtons(allOs)" :key="b.p" class="min-w-0 space-y-1 sm:w-28">
             <button
               type="button"
-              class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-              @click="toggleAll"
+              :aria-pressed="b.pressed"
+              :title="b.title"
+              :disabled="selectedIds.length === 0"
+              :class="['flex w-full items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+              @click="toggleOs(allOs, b.p)"
+            >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+            <AppSelect
+              v-if="bulkOwners.has(b.p)"
+              size="xs"
+              searchable
+              :label="$t('testrun.modal.ownerForAll', { platform: b.label })"
+              :model-value="bulkOwners.get(b.p)"
+              :options="memberOptions"
+              :placeholder="$t('testrun.modal.ownersMixed')"
+              @update:model-value="(id: number) => assignOwner(orderedSuiteIds, b.p, id)"
+            />
+          </div>
+        </div>
+      </div>
+      <div
+        v-if="visibleGroups.length === 0"
+        class="rounded-b-lg border border-t-0 border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
+      >
+        {{ $t('testrun.modal.noSearchMatch') }}
+      </div>
+      <div v-else ref="listEl" class="rounded-b-lg border border-t-0 border-slate-200 dark:border-slate-800">
+        <div v-for="g in visibleGroups" :key="g.key" :data-scenario="g.suiteId" class="scroll-mt-header md:scroll-mt-0">
+          <!-- 스위트(1단계) -->
+          <div class="sticky top-header z-10 flex flex-wrap items-start gap-2 bg-slate-50 md:top-0 px-3 py-1.5 dark:bg-slate-800">
+            <button
+              type="button"
+              class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
+              :aria-expanded="!isCollapsed(g)"
+              :aria-label="isCollapsed(g) ? $t('testrun.modal.expandSuite', { name: g.name }) : $t('testrun.modal.collapseSuite', { name: g.name })"
+              :disabled="searching"
+              @click="toggleCollapsed(g.key)"
             >
-              {{ allSelected ? $t('testrun.modal.deselectAll') : $t('testrun.modal.selectAll') }}
+              <ChevronDown :class="['h-3.5 w-3.5 transition-transform', isCollapsed(g) && '-rotate-90']" />
             </button>
-          </div>
-        </div>
-
-        <div
-          v-if="cases.length === 0"
-          class="mt-2 rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
-        >
-          {{ $t('testrun.modal.emptyCases') }}
-        </div>
-
-        <template v-else>
-        <div class="relative mt-2">
-          <Search class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-          <input
-            v-model="search"
-            type="search"
-            :placeholder="$t('testrun.modal.searchPlaceholder')"
-            :aria-label="$t('testrun.modal.searchPlaceholder')"
-            class="w-full rounded-md border border-slate-300 py-1.5 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
-            @keydown.enter.prevent
-          />
-        </div>
-        <p class="mt-1 text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.modal.platformHint') }}</p>
-        <!-- OS·담당자 일괄 적용 — 아래 시나리오 줄과 칸을 맞춘다 -->
-        <div class="mt-2 flex flex-wrap items-start gap-2 rounded-t-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
-          <div class="min-w-32 flex-1 py-1">
-            <span class="mr-3 font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.platformLabel') }}</span>
-            <button type="button" class="font-medium text-emerald-600 hover:underline dark:text-emerald-400" @click="resetOs">{{ $t('testrun.modal.platformReset') }}</button>
-          </div>
-          <div class="grid w-full grid-cols-3 items-start gap-1 sm:ml-auto sm:flex sm:w-auto">
-            <div v-if="bulkOwners.has('COMMON')" class="col-span-3 space-y-1 sm:w-28">
-              <span class="block border border-transparent py-1 text-center text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
-              <AppSelect
-                size="xs"
-                searchable
-                :label="$t('testrun.modal.ownerForAll', { platform: platformLabel('COMMON') })"
-                :model-value="bulkOwners.get('COMMON')"
-                :options="memberOptions"
-                :placeholder="$t('testrun.modal.ownersMixed')"
-                @update:model-value="(id: number) => assignOwner(orderedSuiteIds, 'COMMON', id)"
-              />
-            </div>
-            <div v-for="b in osButtons(allOs)" :key="b.p" class="min-w-0 space-y-1 sm:w-28">
-              <button
-                type="button"
-                :aria-pressed="b.pressed"
-                :title="b.title"
-                :disabled="selectedIds.length === 0"
-                :class="['flex w-full items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
-                @click="toggleOs(allOs, b.p)"
-              >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
-              <AppSelect
-                v-if="bulkOwners.has(b.p)"
-                size="xs"
-                searchable
-                :label="$t('testrun.modal.ownerForAll', { platform: b.label })"
-                :model-value="bulkOwners.get(b.p)"
-                :options="memberOptions"
-                :placeholder="$t('testrun.modal.ownersMixed')"
-                @update:model-value="(id: number) => assignOwner(orderedSuiteIds, b.p, id)"
-              />
-            </div>
-          </div>
-        </div>
-        <div
-          v-if="visibleGroups.length === 0"
-          class="rounded-b-lg border border-t-0 border-slate-200 px-4 py-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"
-        >
-          {{ $t('testrun.modal.noSearchMatch') }}
-        </div>
-        <div v-else ref="listEl" class="rounded-b-lg border border-t-0 border-slate-200 dark:border-slate-800">
-          <div v-for="g in visibleGroups" :key="g.key" :data-scenario="g.suiteId" class="scroll-mt-header md:scroll-mt-0">
-            <!-- 스위트(1단계) -->
-            <div class="sticky top-header z-10 flex flex-wrap items-start gap-2 bg-slate-50 md:top-0 px-3 py-1.5 dark:bg-slate-800">
-              <button
-                type="button"
-                class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-600 disabled:opacity-40 dark:text-slate-500 dark:hover:text-slate-300"
-                :aria-expanded="!isCollapsed(g)"
-                :aria-label="isCollapsed(g) ? $t('testrun.modal.expandSuite', { name: g.name }) : $t('testrun.modal.collapseSuite', { name: g.name })"
-                :disabled="searching"
-                @click="toggleCollapsed(g.key)"
-              >
-                <ChevronDown :class="['h-3.5 w-3.5 transition-transform', isCollapsed(g) && '-rotate-90']" />
-              </button>
-              <label class="flex min-w-32 flex-1 cursor-pointer items-center gap-2 py-0.5">
-                <input
-                  type="checkbox"
-                  :checked="groupChecked(g)"
-                  :indeterminate="groupIndeterminate(g)"
-                  class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
-                  @change="toggleGroup(g)"
-                />
-                <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
-                <span class="tabular-nums text-3xs text-slate-400 dark:text-slate-500">{{ g.cases.filter((c) => selected.has(c.id)).length }} / {{ g.cases.length }}</span>
-              </label>
-              <!-- OS 버튼 아래에 그 OS의 담당자(정) -->
-              <div class="grid w-full grid-cols-3 items-start gap-1 sm:ml-auto sm:flex sm:w-auto">
-                <div v-if="keysOf(g).includes('COMMON')" class="col-span-3 space-y-1 sm:w-28">
-                  <span class="block border border-transparent py-0.5 text-center text-2xs text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
-                  <AppSelect
-                    size="xs"
-                    searchable
-                    :label="$t('testrun.modal.ownerFor', { name: g.name, platform: platformLabel('COMMON') })"
-                    :model-value="ownerOf(g.suiteId!, 'COMMON')"
-                    :options="memberOptions"
-                    :placeholder="$t('common.state.unknown')"
-                    @update:model-value="(id: number) => assignOwner([g.suiteId!], 'COMMON', id)"
-                  />
-                </div>
-                <div v-for="b in osButtons(idsOf(g))" :key="b.p" class="min-w-0 space-y-1 sm:w-28">
-                <button
-                  type="button"
-                  :aria-label="$t('testrun.modal.platformFor', { name: g.name, platform: b.label })"
-                  :aria-pressed="b.pressed"
-                  :title="b.title"
-                  :disabled="idsOf(g).selected.length === 0"
-                  :class="['flex w-full items-center justify-center gap-0.5 rounded border px-1.5 py-0.5 text-2xs font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
-                  @click="toggleOs(idsOf(g), b.p)"
-                >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
-                <AppSelect
-                  v-if="keysOf(g).includes(b.p)"
-                  size="xs"
-                  searchable
-                  :label="$t('testrun.modal.ownerFor', { name: g.name, platform: b.label })"
-                  :model-value="ownerOf(g.suiteId!, b.p)"
-                  :options="memberOptions"
-                  :placeholder="$t('common.state.unknown')"
-                  @update:model-value="(id: number) => assignOwner([g.suiteId!], b.p, id)"
-                />
-                </div>
-              </div>
-            </div>
-            <!-- 케이스(2단계): 스위트 체크박스 아래로 들여 쓰고 세로선으로 소속을 보인다 -->
-            <div v-show="!isCollapsed(g)" class="ml-5.75 border-l border-slate-200 dark:border-slate-700">
-            <label
-              v-for="c in g.cases"
-              :key="c.id"
-              class="flex cursor-pointer items-center gap-2 py-1.5 pl-5 pr-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
-            >
+            <label class="flex min-w-32 flex-1 cursor-pointer items-center gap-2 py-0.5">
               <input
                 type="checkbox"
-                :checked="selected.has(c.id)"
+                :checked="groupChecked(g)"
+                :indeterminate="groupIndeterminate(g)"
                 class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
-                @change="toggleCase(c.id)"
+                @change="toggleGroup(g)"
               />
-              <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200"><span v-if="c.code" class="mr-1.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ c.code }}</span>{{ c.title }}</span>
-              <span v-if="caseOsLabel(g, c.id)" class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ caseOsLabel(g, c.id) }}</span>
-              <PriorityBadge :priority="c.priority" />
+              <span class="min-w-0 flex-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ g.name }}</span>
+              <span class="tabular-nums text-3xs text-slate-400 dark:text-slate-500">{{ g.cases.filter((c) => selected.has(c.id)).length }} / {{ g.cases.length }}</span>
             </label>
+            <!-- OS 버튼 아래에 그 OS의 담당자(정) -->
+            <div class="grid w-full grid-cols-3 items-start gap-1 sm:ml-auto sm:flex sm:w-auto">
+              <div v-if="keysOf(g).includes('COMMON')" class="col-span-3 space-y-1 sm:w-28">
+                <span class="block border border-transparent py-0.5 text-center text-2xs text-slate-500 dark:text-slate-400">{{ platformLabel('COMMON') }}</span>
+                <AppSelect
+                  size="xs"
+                  searchable
+                  :label="$t('testrun.modal.ownerFor', { name: g.name, platform: platformLabel('COMMON') })"
+                  :model-value="ownerOf(g.suiteId!, 'COMMON')"
+                  :options="memberOptions"
+                  :placeholder="$t('common.state.unknown')"
+                  @update:model-value="(id: number) => assignOwner([g.suiteId!], 'COMMON', id)"
+                />
+              </div>
+              <div v-for="b in osButtons(idsOf(g))" :key="b.p" class="min-w-0 space-y-1 sm:w-28">
+              <button
+                type="button"
+                :aria-label="$t('testrun.modal.platformFor', { name: g.name, platform: b.label })"
+                :aria-pressed="b.pressed"
+                :title="b.title"
+                :disabled="idsOf(g).selected.length === 0"
+                :class="['flex w-full items-center justify-center gap-0.5 rounded border px-1.5 py-0.5 text-2xs font-medium transition-colors disabled:opacity-40', OS_STATE_CLS[b.state]]"
+                @click="toggleOs(idsOf(g), b.p)"
+              >{{ b.label }}<Minus v-if="b.state === 'mixed'" class="h-3 w-3" /></button>
+              <AppSelect
+                v-if="keysOf(g).includes(b.p)"
+                size="xs"
+                searchable
+                :label="$t('testrun.modal.ownerFor', { name: g.name, platform: b.label })"
+                :model-value="ownerOf(g.suiteId!, b.p)"
+                :options="memberOptions"
+                :placeholder="$t('common.state.unknown')"
+                @update:model-value="(id: number) => assignOwner([g.suiteId!], b.p, id)"
+              />
+              </div>
             </div>
           </div>
+          <!-- 케이스(2단계): 스위트 체크박스 아래로 들여 쓰고 세로선으로 소속을 보인다 -->
+          <div v-show="!isCollapsed(g)" class="ml-5.75 border-l border-slate-200 dark:border-slate-700">
+          <label
+            v-for="c in g.cases"
+            :key="c.id"
+            class="flex cursor-pointer items-center gap-2 py-1.5 pl-5 pr-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+          >
+            <input
+              type="checkbox"
+              :checked="selected.has(c.id)"
+              class="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 dark:border-slate-600 dark:bg-slate-900"
+              @change="toggleCase(c.id)"
+            />
+            <span class="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200"><span v-if="c.code" class="mr-1.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ c.code }}</span>{{ c.title }}</span>
+            <span v-if="caseOsLabel(g, c.id)" class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ caseOsLabel(g, c.id) }}</span>
+            <PriorityBadge :priority="c.priority" />
+          </label>
+          </div>
         </div>
-        </template>
       </div>
+      </template>
+    </div>
 
-      <!-- 긴 목록에서도 바로 만들 수 있게 화면 아래에 붙여 둔다 -->
-      <div class="sticky bottom-0 z-10 -mx-4 -mb-6 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 md:-mx-6 md:px-6 xl:-mx-20 xl:px-20">
-        <p v-if="error" class="mb-2 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</p>
-        <div class="flex items-center justify-end gap-2">
-          <span v-if="canSubmit" class="mr-auto text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ $t('testrun.modal.itemCount', runItemCount) }}</span>
-          <button
-            type="button"
-            class="rounded-md border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
-            @click="goBack"
-          >{{ $t('common.actions.cancel') }}</button>
-          <button
-            type="submit"
-            :disabled="submitting || !canSubmit"
-            class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
-          >{{ submitting ? $t('testrun.modal.creating') : $t('testrun.modal.create') }}</button>
-        </div>
-      </div>
-    </form>
-  </section>
+    <template #summary>
+      <span v-if="canSubmit" class="mr-auto text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ $t('testrun.modal.itemCount', runItemCount) }}</span>
+    </template>
+  </FormPage>
 </template>

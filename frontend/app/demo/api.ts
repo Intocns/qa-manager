@@ -1,3 +1,4 @@
+import { markdownToPlain } from '~/utils/markdownText'
 import type {
   CommentCreateRequest,
   CommentUpdateRequest,
@@ -73,8 +74,8 @@ function demoSearch(db: DemoDb, q: string, types: string[], projectId: number | 
   const docs: Doc[] = []
   const projectOfUpdate = (updateId: number) => db.state.updates.find((u) => u.id === updateId)?.projectId ?? null
   for (const p of db.state.projects) docs.push({ type: 'project', id: p.id, title: p.name, body: p.description ?? '', projectId: p.id, updateId: null, qaItemId: null, status: p.status, updatedAt: p.updatedAt })
-  for (const u of db.state.updates) docs.push({ type: 'update', id: u.id, title: `${u.version} ${u.title}`, body: u.description ?? '', projectId: u.projectId, updateId: u.id, qaItemId: null, status: u.status, updatedAt: u.updatedAt })
-  for (const x of db.state.qa) docs.push({ type: 'qa', id: x.id, title: x.title, body: (x.category ? `[${x.category}] ` : '') + (x.description ?? ''), projectId: projectOfUpdate(x.updateId), updateId: x.updateId, qaItemId: x.id, status: x.status, updatedAt: x.updatedAt })
+  for (const u of db.state.updates) docs.push({ type: 'update', id: u.id, title: `${u.version} ${u.title}`, body: markdownToPlain(u.description), projectId: u.projectId, updateId: u.id, qaItemId: null, status: u.status, updatedAt: u.updatedAt })
+  for (const x of db.state.qa) docs.push({ type: 'qa', id: x.id, title: x.title, body: (x.category ? `[${x.category}] ` : '') + markdownToPlain(x.description), projectId: projectOfUpdate(x.updateId), updateId: x.updateId, qaItemId: x.id, status: x.status, updatedAt: x.updatedAt })
   for (const c of db.state.comments) {
     const x = db.state.qa.find((y) => y.id === c.qaItemId)
     if (!x) continue
@@ -1299,6 +1300,44 @@ const ROUTES: Route[] = [
       requireUser(db)
       const run = db.state.testRuns.find((r) => r.id === Number(params[0]))
       if (!run) throw TESTING_NOT_FOUND()
+      return db.runDetailDto(run)
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/test-runs\/(\d+)\/duplicate$/,
+    handler: ({ params, body, db }) => {
+      requireUser(db)
+      const src = db.state.testRuns.find((r) => r.id === Number(params[0]))
+      if (!src) throw TESTING_NOT_FOUND()
+      const keep = body?.keepResults !== false
+      const run: DemoTestRun = {
+        ...src,
+        id: db.nextId(),
+        name: (String(body?.name ?? '').trim() || `${src.name} (복제)`).slice(0, 150),
+        closedAt: null,
+        createdAt: db.nowIso(),
+      }
+      const runSuiteOf = new Map<number, number>()
+      for (const s of db.runSuites(src.id)) {
+        const copy: DemoTestRunSuite = { ...s, id: db.nextId(), runId: run.id, owners: { ...s.owners } }
+        if (!keep) Object.assign(copy, { status: 'NOT_STARTED', result: 'PENDING', note: null, startedAt: null, completedAt: null, reviewedAt: null })
+        runSuiteOf.set(s.id, copy.id)
+        db.state.testRunSuites.push(copy)
+      }
+      for (const c of db.state.testRunCases.filter((x) => x.runId === src.id)) {
+        const copy: DemoTestRunCase = {
+          ...c,
+          id: db.nextId(),
+          runId: run.id,
+          runSuiteId: c.runSuiteId != null ? runSuiteOf.get(c.runSuiteId) ?? null : null,
+          steps: JSON.parse(JSON.stringify(c.steps)),
+        }
+        if (!keep) Object.assign(copy, { result: 'PENDING', note: null, qaItemId: null, executedAt: null })
+        db.state.testRunCases.push(copy)
+      }
+      db.state.testRuns.unshift(run)
+      db.save()
       return db.runDetailDto(run)
     },
   },

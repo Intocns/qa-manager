@@ -2,6 +2,7 @@
 import { History, Undo2 } from '@lucide/vue'
 import type { QaHistoryEntry } from '~/types/api'
 import { timeAgo } from '~/utils/format'
+import { markdownToPlain } from '~/utils/markdownText'
 
 /** 코멘트 타임라인 사이에 끼는 변경 이력 한 줄. 코멘트보다 눈에 덜 띄게 작게 그린다. */
 defineProps<{
@@ -40,6 +41,7 @@ function displayValue(field: string, value: string | null | undefined): string {
   if (value == null || value === '') return '—'
   if (field === 'status' && STATUS_VALUES.has(value)) return t(`common.qaStatus.${value}`)
   if (field === 'priority' && PRIORITY_VALUES.has(value)) return t(`common.priority.${value}`)
+  if (field === 'description') return markdownToPlain(value) || value
   return value
 }
 </script>

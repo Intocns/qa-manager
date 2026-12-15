@@ -1,23 +1,21 @@
 <script setup lang="ts">
 import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
-import AppDialog from '~/components/base/AppDialog.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
-import NewQAModal from '~/components/feature/NewQAModal.vue'
+import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
-import { groupCaseRows, itemStats, PLATFORM_LABELS, platformKey, platformKeysOf, platformStats, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
+import { groupCaseRows, itemStats, platformKey, platformKeysOf, platformStats, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
 import type { CaseRow, PlatformKey } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
   Member,
-  Project,
   ProjectUpdate,
   QaItem,
   TestRunCase,
@@ -37,7 +35,6 @@ const runId = computed(() => Number(route.params.id))
 const testingApi = useTesting()
 const qaApi = useQa()
 const updatesApi = useUpdates()
-const projectsApi = useProjects()
 const membersApi = useMembers()
 const auth = useAuthStore()
 const platformLabel = usePlatformLabel()
@@ -410,96 +407,21 @@ function openNewRun() {
   if (update.value) void router.push({ path: '/run/new', query: { project: update.value.projectId, from: runId.value } })
 }
 
-/* ─── 런 복제 (결과까지 그대로) ─── */
+/* ─── 런 복제 ─── */
 const duplicateOpen = ref(false)
-const duplicateName = ref('')
-const duplicating = ref(false)
-const duplicateError = ref<string | null>(null)
-function openDuplicate() {
-  if (!detail.value) return
-  duplicateName.value = t('testrun.duplicate.defaultName', { name: detail.value.run.name })
-  duplicateError.value = null
-  duplicateOpen.value = true
-}
-async function submitDuplicate() {
-  if (!detail.value || duplicating.value) return
-  duplicating.value = true
-  duplicateError.value = null
-  try {
-    const copy = await testingApi.duplicateRun(detail.value.run.id, duplicateName.value.trim())
-    duplicateOpen.value = false
-    await router.push(`/run/${copy.run.id}`)
-  } catch (e: any) {
-    duplicateError.value = e?.data?.message ?? t('testrun.duplicate.failed')
-  } finally {
-    duplicating.value = false
-  }
-}
 
 /* ─── FAIL 케이스 → QA 항목 생성 ─── */
-const qaOpen = ref(false)
-const qaOpening = ref(false)
-const qaModalReady = ref(false)
-const qaTarget = ref<TestRunCase | null>(null)
-const qaProjects = ref<Project[]>([])
-const qaUpdates = ref<ProjectUpdate[]>([])
-const qaMembers = ref<Member[]>([])
-
-async function openQaModal(c: TestRunCase) {
-  if (qaOpening.value) return
-  qaTarget.value = c
-  qaOpening.value = true
-  actionError.value = null
-  try {
-    // 모달 보조 데이터는 최초 1회만 로드
-    if (!qaModalReady.value) {
-      const pid = update.value?.projectId
-      const [ps, ms, us] = await Promise.all([
-        projectsApi.list(),
-        membersApi.list(),
-        pid != null ? updatesApi.listByProject(pid) : updatesApi.listAll(),
-      ])
-      qaProjects.value = ps
-      qaMembers.value = ms
-      qaUpdates.value = us
-      qaModalReady.value = true
-    }
-    qaOpen.value = true
-  } catch (e: any) {
-    actionError.value = e?.data?.message ?? t('testrun.detail.saveFailed')
-  } finally {
-    qaOpening.value = false
-  }
-}
-
-const qaDefaultTitle = computed(() => {
-  if (!qaTarget.value) return ''
-  const platform = qaTarget.value.platform ? `·${PLATFORM_LABELS[qaTarget.value.platform] ?? qaTarget.value.platform}` : ''
-  return `[TC${platform}] ${qaTarget.value.title}`
-})
-const qaDefaultDescription = computed(() => {
-  const c = qaTarget.value
-  if (!c) return ''
-  const lines = c.steps.map((s, i) => `${i + 1}. ${s.action} — ${s.expected}`)
-  if (c.note) lines.push('', `${t('testrun.qa.noteLabel')}: ${c.note}`)
-  return lines.join('\n')
-})
-
-async function onQaCreated(qa: QaItem) {
-  const c = qaTarget.value
-  if (!c) return
-  actionError.value = null
-  try {
-    applyCase(await testingApi.updateRunCase(c.id, { qaItemId: qa.id }))
-  } catch (e: any) {
-    actionError.value = e?.data?.message ?? t('testrun.detail.saveFailed')
-  }
+async function openNewQa(c: TestRunCase) {
+  await saveNote() // 방금 쓴 메모도 설명에 들어가게
+  // 만들거나 취소하고 돌아오면 이 케이스가 그대로 골라져 있게 주소에 남긴다
+  await router.replace({ query: { ...route.query, case: c.id, suite: undefined } })
+  void router.push({ path: '/qa/new', query: { run: runId.value, case: c.id } })
 }
 
 /* ─── 키보드 ↑/↓ 케이스 이동 (입력 포커스 중엔 무시) ─── */
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-  if (duplicateOpen.value || qaOpen.value) return
+  if (duplicateOpen.value) return
   const el = e.target as HTMLElement | null
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
   const list = visibleRows.value
@@ -577,7 +499,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
-              @click="openDuplicate"
+              @click="duplicateOpen = true"
             >
               <Copy class="h-3.5 w-3.5" /> {{ $t('testrun.duplicate.button') }}
             </button>
@@ -918,9 +840,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <button
                 v-if="selectedCase.result === 'FAIL' && !selectedCase.qaItemId"
                 type="button"
-                :disabled="qaOpening || isClosed"
+                :disabled="isClosed"
                 class="ml-auto inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-600 disabled:opacity-60"
-                @click="openQaModal(selectedCase)"
+                @click="openNewQa(selectedCase)"
               >
                 <Bug class="h-3.5 w-3.5" /> {{ $t('testrun.detail.createQa') }}
               </button>
@@ -965,48 +887,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
       </template>
 
-      <NewQAModal
-        :open="qaOpen"
-        :projects="qaProjects"
-        :updates="qaUpdates"
-        :members="qaMembers"
-        :default-update-id="detail.run.updateId"
-        :default-title="qaDefaultTitle"
-        :default-description="qaDefaultDescription"
-        @close="qaOpen = false"
-        @created="onQaCreated"
-      />
-
       <!-- 런 복제 -->
-      <AppDialog :open="duplicateOpen" :title="$t('testrun.duplicate.title')" max-width="max-w-md" @close="duplicateOpen = false">
-        <form id="duplicate-run-form" class="space-y-3" @submit.prevent="submitDuplicate">
-          <p class="text-sm text-slate-600 dark:text-slate-300">{{ $t('testrun.duplicate.description') }}</p>
-          <label class="block">
-            <span class="block text-xs font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.modal.nameLabel') }}</span>
-            <input
-              v-model="duplicateName"
-              type="text"
-              required
-              maxlength="150"
-              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </label>
-          <p v-if="duplicateError" class="rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ duplicateError }}</p>
-        </form>
-        <template #footer>
-          <button
-            type="button"
-            class="rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
-            @click="duplicateOpen = false"
-          >{{ $t('common.actions.cancel') }}</button>
-          <button
-            type="submit"
-            form="duplicate-run-form"
-            :disabled="duplicating || duplicateName.trim() === ''"
-            class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-          >{{ duplicating ? $t('testrun.duplicate.submitting') : $t('testrun.duplicate.submit') }}</button>
-        </template>
-      </AppDialog>
+      <DuplicateRunModal
+        :run="duplicateOpen ? detail.run : null"
+        @close="duplicateOpen = false"
+        @duplicated="(copy) => router.push(`/run/${copy.run.id}`)"
+      />
 
       <!-- 스텝 참고 이미지 확대 보기 -->
       <ImageLightbox :src="stepLightboxSrc" @close="stepLightboxSrc = null" />

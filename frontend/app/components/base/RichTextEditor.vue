@@ -4,6 +4,8 @@ import {
 } from '@lucide/vue'
 import { Placeholder } from '@tiptap/extensions'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
+import QaTagMenu from '~/components/base/QaTagMenu.vue'
+import type { QaItem } from '~/types/api'
 import { richTextExtensions } from '~/utils/richText'
 
 /** Markdown 을 주고받는 리치 텍스트 편집기. 사용자가 고쳤을 때만 값을 내보낸다. */
@@ -14,25 +16,35 @@ const props = defineProps<{
   placeholder?: string
   /** 화면에 보이는 라벨 요소의 id */
   labelledby?: string
+  /** 안쪽 스크롤 없이 내용만큼 늘어난다 (전체 페이지용). 도구 모음은 화면 위에 붙는다. */
+  grow?: boolean
+  /** `#` 으로 QA 태그 자동완성을 띄우고 `#123` 을 강조한다 */
+  qaTags?: boolean
+  /** 태그 후보 (없으면 처음 쓸 때 불러온다) · 후보에서 뺄 QA */
+  qaItems?: QaItem[]
+  excludeQaId?: number
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const { t } = useI18n()
+const root = ref<HTMLElement | null>(null)
+const tagMenu = ref<InstanceType<typeof QaTagMenu> | null>(null)
 
 const editor = useEditor({
   extensions: [
-    ...richTextExtensions({ editable: true }),
+    ...richTextExtensions({ editable: true, qaRefs: props.qaTags }),
     Placeholder.configure({ placeholder: () => props.placeholder ?? '' }),
   ],
   content: props.modelValue,
   contentType: 'markdown',
   editorProps: {
     attributes: {
-      class: 'rich-text min-h-48 px-3 py-2.5 focus:outline-none',
+      class: `rich-text px-3 py-2.5 focus:outline-none ${props.grow ? 'min-h-80' : 'min-h-48'}`,
       role: 'textbox',
       'aria-multiline': 'true',
       ...(props.labelledby ? { 'aria-labelledby': props.labelledby } : {}),
     },
+    handleKeyDown: (_view, e) => tagMenu.value?.onKeydown(e) ?? false,
   },
   onUpdate: ({ editor }) => emit('update:modelValue', current(editor)),
 })
@@ -122,63 +134,66 @@ function applyLink() {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-md border border-slate-300 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900">
-    <div role="toolbar" :aria-label="$t('common.editor.toolbar')" class="flex flex-wrap items-center gap-y-1 border-b border-slate-200 bg-slate-50 px-1.5 py-1 dark:border-slate-800 dark:bg-slate-800/50">
-      <div
-        v-for="(group, gi) in tools"
-        :key="gi"
-        :class="['flex items-center gap-0.5', gi > 0 && 'ml-1.5 border-l border-slate-200 pl-1.5 dark:border-slate-700']"
-      >
-        <button
-          v-for="tool in group"
-          :key="tool.key"
-          type="button"
-          :title="tool.label"
-          :aria-label="tool.label"
-          :aria-pressed="tool.active"
-          :disabled="tool.disabled"
-          :class="[
-            'inline-flex h-7 w-7 items-center justify-center rounded disabled:opacity-40',
-            tool.active
-              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
-              : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
-          ]"
-          @mousedown.prevent
-          @click="tool.run()"
+  <div ref="root" class="relative">
+    <div class="overflow-clip rounded-md border border-slate-300 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900">
+      <div role="toolbar" :aria-label="$t('common.editor.toolbar')" :class="['flex flex-wrap items-center gap-y-1 border-b border-slate-200 bg-slate-50 px-1.5 py-1 dark:border-slate-800 dark:bg-slate-800', grow && 'sticky top-header z-10 md:top-0']">
+        <div
+          v-for="(group, gi) in tools"
+          :key="gi"
+          :class="['flex items-center gap-0.5', gi > 0 && 'ml-1.5 border-l border-slate-200 pl-1.5 dark:border-slate-700']"
         >
-          <component :is="tool.icon" class="h-4 w-4" />
-        </button>
+          <button
+            v-for="tool in group"
+            :key="tool.key"
+            type="button"
+            :title="tool.label"
+            :aria-label="tool.label"
+            :aria-pressed="tool.active"
+            :disabled="tool.disabled"
+            :class="[
+              'inline-flex h-7 w-7 items-center justify-center rounded disabled:opacity-40',
+              tool.active
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
+                : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
+            ]"
+            @mousedown.prevent
+            @click="tool.run()"
+          >
+            <component :is="tool.icon" class="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      <div v-if="linkOpen" class="flex items-center gap-2 border-b border-slate-200 px-2 py-1.5 dark:border-slate-800">
+        <input
+          ref="linkInput"
+          v-model="linkUrl"
+          type="text"
+          inputmode="url"
+          placeholder="https://"
+          :aria-label="$t('common.editor.linkUrl')"
+          :aria-invalid="linkInvalid"
+          :class="[
+            'min-w-0 flex-1 rounded border px-2 py-1 text-xs focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500',
+            linkInvalid ? 'border-red-400' : 'border-slate-300 focus:border-emerald-500 dark:border-slate-700',
+          ]"
+          @input="linkInvalid = false"
+          @keydown.enter.prevent="applyLink"
+          @keydown.esc.stop.prevent="closeLink"
+        />
+        <button type="button" class="rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700" @click="applyLink">{{ $t('common.actions.confirm') }}</button>
+        <button type="button" class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" @click="closeLink">{{ $t('common.actions.cancel') }}</button>
+      </div>
+
+      <EditorContent :editor="editor" :class="['text-sm text-slate-700 dark:text-slate-200', !grow && 'max-h-80 min-h-48 overflow-y-auto']" />
+
+      <p
+        v-if="maxLength != null"
+        :class="['border-t border-slate-100 px-3 py-1 text-right text-2xs tabular-nums dark:border-slate-800', overLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500']"
+      >
+        {{ overLimit ? $t('common.editor.overLimit', { n: modelValue.length, max: maxLength }) : `${modelValue.length} / ${maxLength}` }}
+      </p>
     </div>
-
-    <div v-if="linkOpen" class="flex items-center gap-2 border-b border-slate-200 px-2 py-1.5 dark:border-slate-800">
-      <input
-        ref="linkInput"
-        v-model="linkUrl"
-        type="text"
-        inputmode="url"
-        placeholder="https://"
-        :aria-label="$t('common.editor.linkUrl')"
-        :aria-invalid="linkInvalid"
-        :class="[
-          'min-w-0 flex-1 rounded border px-2 py-1 text-xs focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500',
-          linkInvalid ? 'border-red-400' : 'border-slate-300 focus:border-emerald-500 dark:border-slate-700',
-        ]"
-        @input="linkInvalid = false"
-        @keydown.enter.prevent="applyLink"
-        @keydown.esc.stop.prevent="closeLink"
-      />
-      <button type="button" class="rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700" @click="applyLink">{{ $t('common.actions.confirm') }}</button>
-      <button type="button" class="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" @click="closeLink">{{ $t('common.actions.cancel') }}</button>
-    </div>
-
-    <EditorContent :editor="editor" class="max-h-80 min-h-48 overflow-y-auto text-sm text-slate-700 dark:text-slate-200" />
-
-    <p
-      v-if="maxLength != null"
-      :class="['border-t border-slate-100 px-3 py-1 text-right text-2xs tabular-nums dark:border-slate-800', overLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500']"
-    >
-      {{ overLimit ? $t('common.editor.overLimit', { n: modelValue.length, max: maxLength }) : `${modelValue.length} / ${maxLength}` }}
-    </p>
+    <QaTagMenu v-if="qaTags && editor" ref="tagMenu" :editor="editor" :anchor="root" :items="qaItems" :exclude-id="excludeQaId" />
   </div>
 </template>

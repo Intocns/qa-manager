@@ -103,7 +103,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </NuxtLink>
       </header>
 
-      <main :class="route.meta.fullBleed ? 'flex min-h-0 flex-1 flex-col' : (route.meta.wide ? 'w-full flex-1 px-4 py-6 md:px-6 xl:px-20' : 'mx-auto w-full max-w-content flex-1 px-4 py-6 md:px-6')">
+      <main :class="route.meta.fullBleed ? 'flex min-h-0 flex-1 flex-col' : (route.meta.wide ? 'flex w-full flex-1 flex-col px-4 py-6 md:px-6 xl:px-20' : 'mx-auto w-full max-w-content flex-1 px-4 py-6 md:px-6')">
         <slot />
       </main>
     </div>
