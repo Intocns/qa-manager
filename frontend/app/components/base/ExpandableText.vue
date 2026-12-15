@@ -7,7 +7,9 @@ const props = withDefaults(defineProps<{
   text?: string | null
   /** 접힌 상태에서 보여줄 줄 수 (기본 3). Tailwind 정적 클래스 매핑상 1~6 지원. */
   lines?: number
-}>(), { lines: 3 })
+  /** 본문 글자색 — 기본은 보조 설명 톤 */
+  textClass?: string
+}>(), { lines: 3, textClass: 'text-slate-500 dark:text-slate-400' })
 
 const el = ref<HTMLParagraphElement | null>(null)
 const expanded = ref(false)
@@ -51,8 +53,8 @@ watch(() => props.text, () => {
   <div>
     <p
       ref="el"
-      class="whitespace-pre-wrap text-sm text-slate-500 dark:text-slate-400"
-      :class="expanded ? '' : clampClass"
+      class="whitespace-pre-wrap text-sm"
+      :class="[textClass, expanded ? '' : clampClass]"
     >{{ text }}</p>
     <button
       v-if="overflowing || expanded"

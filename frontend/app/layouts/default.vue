@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Bell, Menu, ShieldCheck } from '@lucide/vue'
+import { Bell, Menu } from '@lucide/vue'
+import AppLogo from '~/components/base/AppLogo.vue'
 import AppSidebar from '~/components/feature/AppSidebar.vue'
 import SearchPalette from '~/components/feature/SearchPalette.vue'
 
@@ -86,7 +87,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <Menu class="h-5 w-5" />
         </button>
         <NuxtLink to="/" class="flex items-center gap-2">
-          <ShieldCheck class="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+          <AppLogo class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span class="text-sm font-semibold tracking-tight">{{ $t('common.appName') }}</span>
         </NuxtLink>
         <NuxtLink
