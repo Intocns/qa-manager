@@ -30,14 +30,35 @@
       "create": "Create",
       "creating": "Creating...",
       "createFailed": "Failed to create the test run.",
-      "platformLabel": "Platforms",
-      "platformHint": "If none is selected, each case runs once without a platform",
+      "platformLabel": "Apply OS to all",
+      "platformHint": "Cases with no OS selected run once without a platform.",
       "itemCount": "1 run item | {n} run items",
-      "searchPlaceholder": "Search case title or suite name",
+      "searchPlaceholder": "Search title, TC ID, or suite name",
       "noSearchMatch": "No test cases match your search.",
       "expandSuite": "Expand {name}",
       "collapseSuite": "Collapse {name}",
-      "updateLabel": "Update"
+      "updateLabel": "Update",
+      "platformReset": "Reset to scenario defaults",
+      "platformFor": "{name} · {platform}",
+      "platformMixed": "{platform} (some cases only)",
+      "sourceLabel": "Start from",
+      "sourceAllCases": "All cases",
+      "sourceRun": "Previous run: {name} · {version}",
+      "sourceScope": {
+        "all": "All",
+        "failed": "Failed or blocked",
+        "notPassed": "Everything not passed"
+      },
+      "sourceOwners": "Owners and reviewers carry over and results start empty. Cases use their current content.",
+      "sourceDeleted": "Excluded 1 deleted case. | Excluded {n} deleted cases.",
+      "sourceNa": "Excluded 1 NA item. Turn its OS on in the scenario if you need it. | Excluded {n} NA items. Turn their OS on in the scenario if you need them.",
+      "sourceEmpty": "Nothing matches this scope. Choose another scope or select cases yourself.",
+      "sourceLoadFailed": "Failed to load the previous run.",
+      "retestSuffix": " (retest)",
+      "discardConfirm": "Your run setup will be lost. Close anyway?",
+      "discard": "Close",
+      "replaceConfirm": "The cases and OS you picked will be replaced by the new setup. Continue?",
+      "replace": "Replace"
     },
     "detail": {
       "back": "Back to project",
@@ -118,7 +139,9 @@
         "tcRate": "TC rate"
       },
       "precondition": "Scenario precondition",
-      "expectedResult": "Scenario expected result"
+      "expectedResult": "Scenario expected result",
+      "discardConfirm": "This scenario has unsaved changes. Leave without saving?",
+      "discard": "Leave"
     },
     "report": {
       "combined": "Per TC",
@@ -146,7 +169,8 @@
       "defaultName": "{name} (copy)",
       "submit": "Duplicate",
       "submitting": "Duplicating...",
-      "failed": "Could not duplicate the test run."
+      "failed": "Could not duplicate the test run.",
+      "newFromRun": "New run from this"
     },
     "scope": {
       "mine": "Mine",

@@ -2,9 +2,12 @@ import type { TestPlatform, TestRunCase, TestRunCaseResult, TestRunStats } from 
 
 export const PLATFORM_LABELS: Record<TestPlatform, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
+/** 실행 항목을 나누는 기준 — COMMON 은 플랫폼이 없는 공통 항목 */
+export type PlatformKey = TestPlatform | 'COMMON'
+
 /**
  * 플랫폼별 결과를 TC 하나의 결과로 합치는 우선순위 (통합테스트 양식).
- * 한쪽이라도 Fail 이면 Fail, 모두 NA 면 NA. 한 OS에서만 수행하는 TC는 나머지를 NA 로 적는다.
+ * 한쪽이라도 Fail 이면 Fail, 모두 NA 면 NA. 한 OS에서만 수행하는 TC는 그 OS 항목만 만든다(예전 런에는 나머지가 NA 로 적혀 있다).
  */
 const COMBINE_ORDER: TestRunCaseResult[] = ['FAIL', 'BLOCKED', 'PENDING', 'NT', 'SKIP', 'PASS', 'NA']
 

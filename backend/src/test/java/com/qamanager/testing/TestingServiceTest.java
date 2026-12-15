@@ -2,7 +2,9 @@ package com.qamanager.testing;
 
 import com.qamanager.common.ApiException;
 import com.qamanager.member.TeamMemberRepository;
+import com.qamanager.project.Project;
 import com.qamanager.project.ProjectRepository;
+import com.qamanager.projectupdate.ProjectUpdate;
 import com.qamanager.projectupdate.ProjectUpdateRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +59,7 @@ class TestingServiceTest {
         TestCase a = testCase(1L, 20L);
         TestCase b = testCase(2L, 10L);
         TestCase loose = testCase(3L, null);
-        when(updateRepository.existsById(5L)).thenReturn(true);
+        updateInProject(5L, 1L);
         when(caseRepository.findByIdIn(List.of(1L, 2L, 3L))).thenReturn(List.of(a, b, loose));
         when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 100L));
         when(suiteRepository.findAllById(any())).thenReturn(List.of(later, first));
@@ -95,6 +97,7 @@ class TestingServiceTest {
     void 결과를_기록하면_테스터가_남고_미수행으로_되돌리면_지워진다() {
         TestRunCase item = new TestRunCase(100L, testCase(1L, null), 0, "IOS");
         when(runCaseRepository.findById(9L)).thenReturn(Optional.of(item));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
 
         service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("NT", null, null), 7L);
         assertThat(item.getResult()).isEqualTo("NT");
@@ -223,6 +226,141 @@ class TestingServiceTest {
 
         assertThatThrownBy(() -> service.updateSuite(10L, new TestingDto.SuiteUpdateRequest(null, null, null, null,
             null, null, null, "P3", null, null, null))).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void items_로_만들면_케이스마다_고른_OS만_순서대로_생기고_빈_OS는_공통_1회다() {
+        TestSuite app = suite(10L, "앱", 0);
+        TestSuite admin = suite(20L, "관리자 웹", 1);
+        updateInProject(5L, 1L);
+        stubNewRun();
+        List<TestCase> cases = new java.util.ArrayList<>();
+        List<TestingDto.RunItemRequest> items = new java.util.ArrayList<>();
+        for (long id = 1; id <= 20; id++) {
+            cases.add(testCase(id, id <= 10 ? 10L : 20L));
+            items.add(new TestingDto.RunItemRequest(id, id <= 10 ? List.of("ANDROID", "IOS") : List.of("PC")));
+        }
+        cases.add(testCase(21L, null));
+        items.add(new TestingDto.RunItemRequest(21L, List.of()));
+        when(caseRepository.findByIdIn(any())).thenReturn(cases);
+        when(suiteRepository.findAllById(any())).thenReturn(List.of(app, admin));
+
+        service.createRun(5L, new TestingDto.RunCreateRequest("2차", null, null, items, null));
+
+        List<TestRunCase> saved = savedRunCases();
+        assertThat(saved).hasSize(31); // 앱 10 × 2 + 웹 10 × 1 + 공통 1
+        assertThat(saved.subList(0, 3)).extracting(TestRunCase::getPlatform).containsExactly("ANDROID", "IOS", "ANDROID");
+        assertThat(saved.get(20).getPlatform()).isEqualTo("PC");
+        assertThat(saved.get(30).getPlatform()).isNull();
+        assertThat(saved).extracting(TestRunCase::getSortOrder)
+            .containsExactlyElementsOf(java.util.stream.IntStream.range(0, 31).boxed().toList());
+    }
+
+    @Test
+    void 이전_런에서는_담당자와_확인자만_이어받는다() {
+        TestRunSuite before = new TestRunSuite(90L, suite(10L, "앱", 0), 0);
+        before.replace(1L, 2L, 3L, "DONE", "FAIL", "결함 2건", java.time.LocalDate.now(), java.time.LocalDate.now(), null);
+        updateInProject(5L, 1L);
+        updateInProject(4L, 1L);
+        stubNewRun();
+        when(runRepository.findById(90L)).thenReturn(Optional.of(withId(new TestRun(4L, "1차"), 90L)));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(90L)).thenReturn(List.of(before));
+        when(caseRepository.findByIdIn(any())).thenReturn(List.of(testCase(1L, 10L), testCase(2L, 20L)));
+        when(suiteRepository.findAllById(any())).thenReturn(List.of(suite(10L, "앱", 0), suite(20L, "새 시나리오", 1)));
+
+        service.createRun(5L, itemsRequest(90L, 1L, 2L));
+
+        ArgumentCaptor<TestRunSuite> captor = ArgumentCaptor.forClass(TestRunSuite.class);
+        org.mockito.Mockito.verify(runSuiteRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        TestRunSuite carried = captor.getAllValues().get(0);
+        assertThat(List.of(carried.getOwnerMainId(), carried.getOwnerSubId(), carried.getReviewerId())).containsExactly(1L, 2L, 3L);
+        assertThat(carried.getStatus()).isEqualTo("NOT_STARTED");
+        assertThat(carried.getResult()).isEqualTo("PENDING");
+        assertThat(carried.getNote()).isNull();
+        assertThat(carried.getStartedAt()).isNull();
+        assertThat(carried.getCompletedAt()).isNull();
+        assertThat(captor.getAllValues().get(1).getOwnerMainId()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(assignments); // 이어받은 담당자에게는 알리지 않는다
+    }
+
+    @Test
+    void 런_생성_요청이_잘못되면_400_이고_런을_만들지_않는다() {
+        updateInProject(5L, 1L);
+        updateInProject(6L, 2L);
+        TestCase other = new TestCase(2L, null, "남의 케이스", null, "[]", "P1", TestCase.Origin.MANUAL, null);
+        when(caseRepository.findByIdIn(List.of(1L))).thenReturn(List.of(testCase(1L, null)));
+        when(caseRepository.findByIdIn(List.of(1L, 9L))).thenReturn(List.of(testCase(1L, null), withId(other, 9L)));
+        when(runRepository.findById(90L)).thenReturn(Optional.of(withId(new TestRun(6L, "다른 프로젝트"), 90L)));
+        TestingDto.RunItemRequest one = new TestingDto.RunItemRequest(1L, List.of("IOS"));
+
+        assertBadRequest(itemsRequest(null, 1L, 9L)); // 다른 프로젝트의 케이스
+        assertBadRequest(new TestingDto.RunCreateRequest("x", List.of(1L, 9L), null));
+        assertBadRequest(itemsRequest(90L, 1L)); // 다른 프로젝트의 런
+        assertBadRequest(itemsRequest(null, 1L, 1L)); // 중복
+        assertBadRequest(new TestingDto.RunCreateRequest("x", List.of(1L), null, List.of(one), null)); // 두 형식
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, List.of("IOS"), List.of(one), null));
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, null)); // 둘 다 없음
+        assertBadRequest(new TestingDto.RunCreateRequest("x", null, null,
+            List.of(new TestingDto.RunItemRequest(1L, List.of("TV"))), null));
+        assertBadRequest(itemsRequest(null, 404L)); // 남는 케이스가 없음
+        org.mockito.Mockito.verify(runRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void 종료된_런의_결과와_시나리오_정보는_409_이고_다시_열면_고칠_수_있다() {
+        TestRun run = withId(new TestRun(5L, "1차"), 100L);
+        run.setClosed(true);
+        TestRunCase item = new TestRunCase(100L, testCase(1L, null), 0, "IOS");
+        TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(runCaseRepository.findById(9L)).thenReturn(Optional.of(item));
+        when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));
+        TestingDto.RunCaseUpdateRequest pass = new TestingDto.RunCaseUpdateRequest("PASS", null, null);
+
+        assertStatus(409, () -> service.updateRunCase(9L, pass, 7L));
+        assertStatus(409, () -> service.updateRunSuite(1L, new TestingDto.RunSuiteUpdateRequest(
+            1L, null, null, "DONE", "PASS", null, null, null, null), 7L));
+        assertThat(item.getResult()).isEqualTo("PENDING");
+        assertThat(rs.getStatus()).isEqualTo("NOT_STARTED");
+
+        run.setClosed(false);
+        service.updateRunCase(9L, pass, 7L);
+        assertThat(item.getResult()).isEqualTo("PASS");
+    }
+
+    private void updateInProject(Long updateId, Long projectId) {
+        Project project = org.mockito.Mockito.mock(Project.class);
+        when(project.getId()).thenReturn(projectId);
+        ProjectUpdate update = org.mockito.Mockito.mock(ProjectUpdate.class);
+        when(update.getProject()).thenReturn(project);
+        when(updateRepository.findById(updateId)).thenReturn(Optional.of(update));
+    }
+
+    /** 새 런은 100, 런 시나리오는 501 부터 */
+    private void stubNewRun() {
+        when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 100L));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "2차"), 100L)));
+        AtomicLong ids = new AtomicLong(500);
+        when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), ids.incrementAndGet()));
+    }
+
+    private List<TestRunCase> savedRunCases() {
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        return runCasesCaptor.getValue();
+    }
+
+    private static TestingDto.RunCreateRequest itemsRequest(Long ownersFromRunId, Long... caseIds) {
+        return new TestingDto.RunCreateRequest("x", null, null, java.util.Arrays.stream(caseIds)
+            .map(id -> new TestingDto.RunItemRequest(id, List.of("IOS"))).toList(), ownersFromRunId);
+    }
+
+    private void assertBadRequest(TestingDto.RunCreateRequest req) {
+        assertStatus(400, () -> service.createRun(5L, req));
+    }
+
+    private static void assertStatus(int status, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getStatus().value()).isEqualTo(status));
     }
 
     private static TestSuite suite(Long id, String name, int order) {

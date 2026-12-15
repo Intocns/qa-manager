@@ -8,10 +8,10 @@ import type {
   TestCaseUpdateRequest,
   TestFlow,
   TestFlowSummary,
-  TestPlatform,
   TestRun,
   TestRunCase,
   TestRunCaseResult,
+  TestRunCreateRequest,
   TestRunDetail,
   TestRunSuite,
   TestSuite,
@@ -62,7 +62,7 @@ export function useTesting() {
     /* ── Runs ── */
     listRunsByUpdate: (updateId: number) => api<TestRun[]>(`/api/updates/${updateId}/test-runs`),
     listRunsByProject: (projectId: number) => api<TestRun[]>(`/api/projects/${projectId}/test-runs`),
-    createRun: (updateId: number, body: { name: string; caseIds: number[]; platforms?: TestPlatform[] }) =>
+    createRun: (updateId: number, body: TestRunCreateRequest) =>
       api<TestRunDetail>(`/api/updates/${updateId}/test-runs`, { method: 'POST', body }),
     getRun: (id: number) => api<TestRunDetail>(`/api/test-runs/${id}`),
     /** 결과까지 그대로 복제한 새 런 (같은 업데이트, 열린 상태). 이름을 비우면 「원본 이름 (복제)」 */

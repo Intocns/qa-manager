@@ -276,14 +276,16 @@ public class TestingService {
 
     @Transactional
     public TestingDto.RunDetailResponse createRun(Long updateId, TestingDto.RunCreateRequest req) {
-        requireUpdate(updateId);
-        List<TestCase> cases = caseRepository.findByIdIn(req.caseIds());
+        Long projectId = projectIdOf(updateId);
+        List<RunItem> wanted = runItems(req);
+        List<TestCase> cases = caseRepository.findByIdIn(wanted.stream().map(RunItem::caseId).distinct().toList());
         if (cases.isEmpty()) throw ApiException.badRequest("선택된 테스트 케이스가 없습니다.");
+        if (cases.stream().anyMatch(c -> !projectId.equals(c.getProjectId()))) {
+            throw ApiException.badRequest("다른 프로젝트의 테스트 케이스가 있습니다.");
+        }
+        Map<Long, TestRunSuite> ownersBySuite = ownersFrom(req.ownersFromRunId(), projectId);
         Map<Long, TestCase> byId = new HashMap<>();
         cases.forEach(c -> byId.put(c.getId(), c));
-
-        // 플랫폼 다중 선택 시 케이스 × 플랫폼으로 실행 항목 확장. 비어 있으면 공통 1회(null).
-        List<String> platforms = normalizePlatforms(req.platforms());
 
         TestRun run = runRepository.save(new TestRun(updateId, req.name().trim()));
 
@@ -295,21 +297,58 @@ public class TestingService {
                 .sorted((a, b) -> a.getSortOrder() != b.getSortOrder()
                     ? Integer.compare(a.getSortOrder(), b.getSortOrder()) : Long.compare(a.getId(), b.getId()))
                 .toList()) {
-            runSuiteIdBySuite.put(s.getId(), runSuiteRepository.save(new TestRunSuite(run.getId(), s, suiteOrder++)).getId());
+            TestRunSuite runSuite = new TestRunSuite(run.getId(), s, suiteOrder++);
+            TestRunSuite owners = ownersBySuite.get(s.getId());
+            if (owners != null) runSuite.assign(owners.getOwnerMainId(), owners.getOwnerSubId(), owners.getReviewerId());
+            runSuiteIdBySuite.put(s.getId(), runSuiteRepository.save(runSuite).getId());
         }
-
         int order = 0;
         List<TestRunCase> items = new ArrayList<>();
-        for (Long caseId : req.caseIds()) {
-            TestCase src = byId.get(caseId);
+        for (RunItem item : wanted) {
+            TestCase src = byId.get(item.caseId());
             if (src == null) continue; // 사이 삭제된 케이스는 조용히 제외
             Long runSuiteId = src.getSuiteId() == null ? null : runSuiteIdBySuite.get(src.getSuiteId());
-            for (String platform : platforms) {
+            for (String platform : item.platforms()) {
                 items.add(new TestRunCase(run.getId(), runSuiteId, src, order++, platform));
             }
         }
         runCaseRepository.saveAll(items);
         return getRunDetail(run.getId());
+    }
+
+    /** 실행할 케이스와 정규화한 플랫폼 ([null] = 공통 1회) */
+    private record RunItem(Long caseId, List<String> platforms) {}
+
+    /** 두 요청 형식(items / caseIds + platforms)을 하나로 맞춘다. */
+    private List<RunItem> runItems(TestingDto.RunCreateRequest req) {
+        boolean byItems = req.items() != null && !req.items().isEmpty();
+        boolean byCases = req.caseIds() != null && !req.caseIds().isEmpty();
+        if (!byItems && !byCases) throw ApiException.badRequest("선택된 테스트 케이스가 없습니다.");
+        if (byCases) {
+            if (byItems) throw ApiException.badRequest("items 와 caseIds 는 함께 보낼 수 없습니다.");
+            List<String> platforms = normalizePlatforms(req.platforms());
+            return req.caseIds().stream().map(id -> new RunItem(id, platforms)).toList();
+        }
+        if (req.platforms() != null && !req.platforms().isEmpty()) {
+            throw ApiException.badRequest("items 를 보낼 때 플랫폼은 케이스마다 지정해 주세요.");
+        }
+        if (req.items().stream().map(TestingDto.RunItemRequest::caseId).distinct().count() != req.items().size()) {
+            throw ApiException.badRequest("같은 테스트 케이스가 두 번 들어 있습니다.");
+        }
+        return req.items().stream().map(i -> new RunItem(i.caseId(), normalizePlatforms(i.platforms()))).toList();
+    }
+
+    /** 원본 스위트 id → 담당자를 이어받을 이전 런의 시나리오. runId 가 없으면 빈 맵. */
+    private Map<Long, TestRunSuite> ownersFrom(Long runId, Long projectId) {
+        if (runId == null) return Map.of();
+        if (!projectId.equals(projectIdOf(findRun(runId).getUpdateId()))) {
+            throw ApiException.badRequest("다른 프로젝트의 테스트 런입니다.");
+        }
+        Map<Long, TestRunSuite> out = new HashMap<>();
+        for (TestRunSuite s : runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)) {
+            if (s.getSuiteId() != null) out.putIfAbsent(s.getSuiteId(), s);
+        }
+        return out;
     }
 
     public TestingDto.RunDetailResponse getRunDetail(Long runId) {
@@ -352,6 +391,7 @@ public class TestingService {
     public TestingDto.RunCaseResponse updateRunCase(Long id, TestingDto.RunCaseUpdateRequest req, Long memberId) {
         TestRunCase c = runCaseRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("실행 항목을 찾을 수 없습니다."));
+        requireOpenRun(c.getRunId());
         if (req.result() != null) validateEnum(TestRunCase.Result.class, req.result(), "결과 값");
         c.recordResult(req.result(), req.note(), req.qaItemId(), memberId);
         return toRunCaseResponse(c);
@@ -366,6 +406,7 @@ public class TestingService {
     public TestingDto.RunSuiteResponse updateRunSuite(Long id, TestingDto.RunSuiteUpdateRequest req, Long memberId) {
         TestRunSuite s = runSuiteRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("런 시나리오를 찾을 수 없습니다."));
+        TestRun run = requireOpenRun(s.getRunId());
         validateEnum(TestRunSuite.Status.class, req.status(), "시나리오 상태");
         validateEnum(TestRunSuite.Result.class, req.result(), "시나리오 결과");
         for (Long assignee : new Long[] { req.ownerMainId(), req.ownerSubId(), req.reviewerId() }) {
@@ -376,7 +417,7 @@ public class TestingService {
         TestAssignmentService.Assignees before = TestAssignmentService.Assignees.of(s);
         s.replace(req.ownerMainId(), req.ownerSubId(), req.reviewerId(), req.status(), req.result(), req.note(),
             req.startedAt(), req.completedAt(), req.reviewedAt());
-        assignments.publishNewlyAssigned(findRun(s.getRunId()), List.of(new TestAssignmentService.Change(s, before)), memberId);
+        assignments.publishNewlyAssigned(run, List.of(new TestAssignmentService.Change(s, before)), memberId);
         return TestingDto.RunSuiteResponse.from(s);
     }
 
@@ -459,6 +500,18 @@ public class TestingService {
 
     private void requireUpdate(Long updateId) {
         if (!updateRepository.existsById(updateId)) throw ApiException.notFound("업데이트를 찾을 수 없습니다.");
+    }
+
+    private Long projectIdOf(Long updateId) {
+        return updateRepository.findById(updateId)
+            .orElseThrow(() -> ApiException.notFound("업데이트를 찾을 수 없습니다.")).getProject().getId();
+    }
+
+    /** 종료된 런은 다시 열기 전까지 결과·시나리오 정보를 바꿀 수 없다. */
+    private TestRun requireOpenRun(Long runId) {
+        TestRun run = findRun(runId);
+        if (run.getClosedAt() != null) throw ApiException.conflict("종료된 런입니다. 수정하려면 다시 열어주세요.");
+        return run;
     }
 
     private TestFlow findFlow(Long id) {

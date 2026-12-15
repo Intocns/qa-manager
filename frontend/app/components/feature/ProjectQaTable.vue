@@ -9,7 +9,7 @@ import type { ProjectQaSortKey } from '~/utils/projectQaFilter'
 import type { SortDir } from '~/utils/queryState'
 import type { ProjectUpdate, QaItem, QaStatusUpper } from '~/types/api'
 
-/** 프로젝트 개요의 '목록' 보기 — 업데이트 구분 없이 QA 를 한 표에 모아 보여준다. */
+/** 프로젝트 개요의 '목록' 보기 — 왼쪽에서 고른 업데이트(또는 전체)의 QA 를 한 표로 보여준다. */
 const props = defineProps<{
   items: QaItem[]
   updates: ProjectUpdate[]

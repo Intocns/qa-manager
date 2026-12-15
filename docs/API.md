@@ -46,6 +46,8 @@
 | GET | `/api/updates` | 전체 목록 |
 | POST | `/api/projects/{projectId}/updates` | 생성 (맨 위 배치) |
 | PUT | `/api/projects/{projectId}/updates/order` | 드래그 재정렬 (전체 id 배열) |
+| GET | `/api/projects/{projectId}/updates/pins` | 내가 고정한 업데이트 id 목록 |
+| POST | `/api/updates/{id}/pin` | 업데이트 고정 토글 (나에게만) → `{pinned}` |
 | GET / PATCH / DELETE | `/api/updates/{id}` | 상세 / 수정 / 삭제 |
 
 ## QA 항목

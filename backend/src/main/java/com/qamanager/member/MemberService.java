@@ -5,6 +5,7 @@ import com.qamanager.notification.teams.TeamsGraphClient;
 import com.qamanager.notification.teams.TeamsNotifier;
 import com.qamanager.notification.teams.TestSendResult;
 import com.qamanager.project.ProjectPinRepository;
+import com.qamanager.projectupdate.UpdatePinRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ public class MemberService {
 
     private final TeamMemberRepository memberRepository;
     private final ProjectPinRepository pinRepository;
+    private final UpdatePinRepository updatePinRepository;
     private final PasswordEncoder passwordEncoder;
     private final TeamsGraphClient teamsGraphClient;
     private final TeamsNotifier teamsNotifier;
@@ -27,12 +29,14 @@ public class MemberService {
 
     public MemberService(TeamMemberRepository memberRepository,
                          ProjectPinRepository pinRepository,
+                         UpdatePinRepository updatePinRepository,
                          PasswordEncoder passwordEncoder,
                          TeamsGraphClient teamsGraphClient,
                          TeamsNotifier teamsNotifier,
                          TemporaryPasswordGenerator temporaryPasswordGenerator) {
         this.memberRepository = memberRepository;
         this.pinRepository = pinRepository;
+        this.updatePinRepository = updatePinRepository;
         this.passwordEncoder = passwordEncoder;
         this.teamsGraphClient = teamsGraphClient;
         this.teamsNotifier = teamsNotifier;
@@ -85,6 +89,7 @@ public class MemberService {
         m.softDelete();
         // 자기 자신을 위한 핀은 의미 없으므로 정리.
         pinRepository.deleteByMemberId(id);
+        updatePinRepository.deleteByMemberId(id);
     }
 
     /**

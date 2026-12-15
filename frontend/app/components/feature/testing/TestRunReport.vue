@@ -4,7 +4,8 @@ import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { formatDate } from '~/utils/format'
 import { combinedByCase, PLATFORM_LABELS, runMetrics } from '~/utils/testRunMetrics'
-import type { Member, TestPlatform, TestRunCase, TestRunCaseResult, TestRunSuite } from '~/types/api'
+import type { PlatformKey } from '~/utils/testRunMetrics'
+import type { Member, TestRunCase, TestRunCaseResult, TestRunSuite } from '~/types/api'
 
 /**
  * 런 결과 보고 (노션 통합테스트 「회차별 결과 보고」 대체).
@@ -43,17 +44,22 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0)
 const platforms = computed(() =>
   (['IOS', 'ANDROID', 'PC'] as const).filter((p) => props.cases.some((c) => c.platform === p)))
 
+/** OS 항목과 공통(OS 구분 없는) 항목이 섞인 런에서만 "공통" 을 따로 보인다 */
+const platformKeys = computed<PlatformKey[]>(() =>
+  platforms.value.length > 0 && props.cases.some((c) => !c.platform) ? [...platforms.value, 'COMMON'] : platforms.value)
+const platformLabel = (p: PlatformKey) => (p === 'COMMON' ? t('testrun.platform.common') : PLATFORM_LABELS[p])
+
 /** 보는 기준: TC 합산(플랫폼 결과를 합친 TC 단위) 또는 플랫폼 하나 */
-type Basis = 'combined' | TestPlatform
+type Basis = 'combined' | PlatformKey
 const basis = ref<Basis>('combined')
 function results(cs: TestRunCase[], b: Basis): TestRunCaseResult[] {
-  return b === 'combined' ? combinedByCase(cs) : cs.filter((c) => c.platform === b).map((c) => c.result)
+  return b === 'combined' ? combinedByCase(cs) : cs.filter((c) => (c.platform ?? 'COMMON') === b).map((c) => c.result)
 }
 
 /* 1. 결과 분포 — 합산과 플랫폼별을 한 축(100%)에서 비교 */
 const distribution = computed<Bar[]>(() => [
   bar(t('testrun.report.combined'), results(props.cases, 'combined')),
-  ...platforms.value.map((p) => bar(PLATFORM_LABELS[p], results(props.cases, p))),
+  ...platformKeys.value.map((p) => bar(platformLabel(p), results(props.cases, p))),
 ])
 
 /* 2. 대분류별 — 개수 축(가장 많은 대분류 기준)으로 길이를 비교 */
@@ -118,7 +124,7 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
           </div>
           <div class="flex gap-1">
             <button
-              v-for="b in (['combined', ...platforms] as Basis[])"
+              v-for="b in (['combined', ...platformKeys] as Basis[])"
               :key="b"
               type="button"
               :class="[
@@ -128,7 +134,7 @@ const scenarioRows = computed(() => props.suites.map((s) => ({
                   : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700',
               ]"
               @click="basis = b"
-            >{{ b === 'combined' ? $t('testrun.report.combined') : PLATFORM_LABELS[b] }}</button>
+            >{{ b === 'combined' ? $t('testrun.report.combined') : platformLabel(b) }}</button>
           </div>
         </div>
         <div class="mt-4 space-y-3">

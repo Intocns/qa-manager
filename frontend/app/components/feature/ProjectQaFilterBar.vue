@@ -3,7 +3,7 @@ import { Search, X } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import { QA_STATUS_KEYS, useSelectOptions } from '~/composables/useSelectOptions'
 import { isProjectQaFiltering, type ProjectQaFilter } from '~/utils/projectQaFilter'
-import type { Member, ProjectUpdate, QaPriority, QaStatus } from '~/types/api'
+import type { Member, QaPriority, QaStatus } from '~/types/api'
 
 /**
  * 프로젝트 개요의 QA 필터 바. '업데이트별'·'목록' 두 보기가 함께 쓴다.
@@ -11,7 +11,6 @@ import type { Member, ProjectUpdate, QaPriority, QaStatus } from '~/types/api'
  */
 const props = defineProps<{
   filter: ProjectQaFilter
-  updates: ProjectUpdate[]
   members: Member[]
   /** 상태 칩에 보일 건수 — 상태를 뺀 나머지 조건을 적용한 결과 기준 */
   statusCounts: Record<QaStatus, number>
@@ -57,10 +56,6 @@ const priorityOptions = computed<{ value: QaPriority | 'all'; label: string }[]>
   { value: 'all', label: t('qa.filter.allPriorities') },
   ...[...priority.value].reverse(),
 ])
-const updateOptions = computed(() => [
-  { value: 'all', label: t('qa.filter.allUpdates') },
-  ...props.updates.map((u) => ({ value: String(u.id), label: `${u.version} - ${u.title}` })),
-])
 
 const filtering = computed(() => isProjectQaFiltering(props.filter))
 </script>
@@ -68,7 +63,7 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
 <template>
   <div class="mb-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
+      <div class="relative min-w-52 flex-1 sm:max-w-xs">
         <Search class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
         <input
           v-model="searchText"
@@ -98,19 +93,12 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
 
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <AppSelect
-        class="min-w-[7.5rem]"
+        class="min-w-32"
         :model-value="filter.priority"
         :options="priorityOptions"
         @update:model-value="(v) => emit('patch', { priority: v })"
       />
-      <AppSelect
-        class="min-w-[9rem] max-w-[16rem]"
-        :model-value="filter.updateId"
-        :options="updateOptions"
-        searchable
-        @update:model-value="(v) => emit('patch', { updateId: v })"
-      />
-      <div class="min-w-[9.5rem]">
+      <div class="min-w-40">
         <AppSelect
           :model-value="filter.testerId"
           searchable
@@ -124,7 +112,7 @@ const filtering = computed(() => isProjectQaFiltering(props.filter))
           @update:model-value="(v) => emit('patch', { testerId: v })"
         />
       </div>
-      <div class="min-w-[9.5rem]">
+      <div class="min-w-40">
         <AppSelect
           :model-value="filter.assigneeId"
           searchable

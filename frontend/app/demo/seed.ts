@@ -155,7 +155,7 @@ function createKoSeed(): DemoState {
 
     /* 테스트 케이스 관리 시드 — 모바일 쇼핑몰 앱(프로젝트 1) 기준. */
     testSuites: [
-      { id: 1, projectId: 1, name: '결제', sortOrder: 0 },
+      { id: 1, projectId: 1, name: '결제', sortOrder: 0, platforms: ['PC', 'ANDROID', 'IOS'] },
       { id: 2, projectId: 1, name: '공통', sortOrder: 1 },
     ],
 

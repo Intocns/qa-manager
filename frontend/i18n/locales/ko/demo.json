@@ -16,6 +16,7 @@
       "otpInvalidCode": "인증 코드가 올바르지 않습니다.",
       "memberNotFound": "멤버를 찾을 수 없습니다.",
       "projectNotFound": "프로젝트를 찾을 수 없습니다.",
+      "runClosed": "종료된 런입니다. 수정하려면 다시 열어주세요.",
       "updateNotFound": "업데이트를 찾을 수 없습니다.",
       "qaNotFound": "QA 항목을 찾을 수 없습니다.",
       "commentNotFound": "댓글을 찾을 수 없습니다.",
