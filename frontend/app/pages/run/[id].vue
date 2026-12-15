@@ -6,7 +6,6 @@ import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import NewQAModal from '~/components/feature/NewQAModal.vue'
-import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
@@ -407,25 +406,8 @@ watch(() => selectedCase.value?.qaItemId ?? null, async (qaId) => {
 }, { immediate: true })
 
 /* ─── 이 구성으로 새 런 (결과는 비우고 담당자는 이어받는다) ─── */
-const newRunOpen = ref(false)
-const newRunOpening = ref(false)
-const newRunUpdates = ref<ProjectUpdate[]>([])
-async function openNewRun() {
-  if (!update.value || newRunOpening.value) return
-  newRunOpening.value = true
-  actionError.value = null
-  try {
-    newRunUpdates.value = await updatesApi.listByProject(update.value.projectId)
-    newRunOpen.value = true
-  } catch (e: any) {
-    actionError.value = e?.data?.message ?? t('testrun.modal.loadFailed')
-  } finally {
-    newRunOpening.value = false
-  }
-}
-function onNewRunCreated(d: TestRunDetail) {
-  newRunOpen.value = false
-  void router.push({ path: `/run/${d.run.id}`, query: d.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
+function openNewRun() {
+  if (update.value) void router.push({ path: '/run/new', query: { project: update.value.projectId, from: runId.value } })
 }
 
 /* ─── 런 복제 (결과까지 그대로) ─── */
@@ -517,7 +499,7 @@ async function onQaCreated(qa: QaItem) {
 /* ─── 키보드 ↑/↓ 케이스 이동 (입력 포커스 중엔 무시) ─── */
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-  if (newRunOpen.value || duplicateOpen.value || qaOpen.value) return
+  if (duplicateOpen.value || qaOpen.value) return
   const el = e.target as HTMLElement | null
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
   const list = visibleRows.value
@@ -587,7 +569,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <button
               v-if="update"
               type="button"
-              :disabled="newRunOpening"
               class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
               @click="openNewRun"
             >
@@ -994,16 +975,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :default-description="qaDefaultDescription"
         @close="qaOpen = false"
         @created="onQaCreated"
-      />
-
-      <NewTestRunModal
-        v-if="newRunOpen && update"
-        :open="newRunOpen"
-        :project-id="update.projectId"
-        :updates="newRunUpdates"
-        :source-run-id="detail.run.id"
-        @close="newRunOpen = false"
-        @created="onNewRunCreated"
       />
 
       <!-- 런 복제 -->

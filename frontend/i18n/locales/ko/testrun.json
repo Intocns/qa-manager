@@ -57,13 +57,15 @@
       "sourceEmpty": "이 범위에 해당하는 항목이 없습니다. 다른 범위를 고르거나 케이스를 직접 선택해 주세요.",
       "sourceLoadFailed": "이전 런을 불러오지 못했습니다.",
       "retestSuffix": " (재테스트)",
-      "discardConfirm": "작성 중인 런 구성이 사라집니다. 닫을까요?",
-      "discard": "닫기",
+      "discardConfirm": "작성 중인 런 구성이 사라집니다. 나갈까요?",
+      "discard": "나가기",
       "replaceConfirm": "직접 고친 케이스, OS, 담당자, 순서가 새 구성으로 바뀝니다. 계속할까요?",
       "replace": "바꾸기",
       "ownerFor": "{name} · {platform} 담당자",
       "ownerForAll": "모든 시나리오의 {platform} 담당자",
-      "ownersMixed": "여러 명"
+      "ownersMixed": "여러 명",
+      "back": "뒤로",
+      "noProject": "프로젝트를 찾을 수 없습니다. 프로젝트의 테스트 런 화면에서 다시 열어 주세요."
     },
     "detail": {
       "back": "프로젝트로",
@@ -223,7 +225,12 @@
       "moveBefore": "{name} 앞으로",
       "moveAfter": "{name} 뒤로",
       "prevScenario": "이전 시나리오",
-      "nextScenario": "다음 시나리오"
+      "nextScenario": "다음 시나리오",
+      "remove": "런에서 빼기",
+      "removeScenario": "{name} 런에서 빼기",
+      "excluded": "뺀 시나리오",
+      "restore": "{name} 다시 넣기",
+      "empty": "넣은 시나리오가 없습니다. 아래에서 시나리오나 케이스를 골라 주세요."
     }
   }
 }

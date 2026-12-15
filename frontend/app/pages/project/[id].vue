@@ -13,7 +13,6 @@ import NewQAModal from '~/components/feature/NewQAModal.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
 import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
-import NewTestRunModal from '~/components/feature/testing/NewTestRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
 import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
@@ -31,7 +30,7 @@ import {
   type ProjectQaFilter,
   type ProjectQaSortKey,
 } from '~/utils/projectQaFilter'
-import type { Member, Project, ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun, TestRunDetail } from '~/types/api'
+import type { Member, Project, ProjectUpdate, QaItem, QaStatus, QaStatusUpper, TestRun } from '~/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -166,35 +165,10 @@ function updateVersion(updateId: number) {
   return updates.value.find((u) => u.id === updateId)?.version ?? '-'
 }
 
-const runModalOpen = ref(false)
-const runModalUpdate = ref<ProjectUpdate | null>(null)
-function onNewRun(updateId: number) {
-  runModalUpdate.value = updates.value.find((u) => u.id === updateId) ?? null
-  if (runModalUpdate.value) runModalOpen.value = true
-}
-/** 테스트 런 화면의 [새 테스트 런] — 업데이트는 모달 안에서 고른다 */
-function onNewRunFromList() {
-  runModalUpdate.value = null
-  runModalOpen.value = true
-}
-/** ⋯ 메뉴의 "이 구성으로 새 런" */
-const runModalSource = ref<number | null>(null)
-function onNewRunFrom(run: TestRun) {
+/** 새 테스트 런 화면으로. update: 그 업데이트로 시작, from: 그 런의 구성으로 시작 */
+function openNewRun(query: { update?: number; from?: number } = {}) {
   runMenu.value = null
-  runModalUpdate.value = null
-  runModalSource.value = run.id
-  runModalOpen.value = true
-}
-function closeRunModal() {
-  runModalOpen.value = false
-  runModalUpdate.value = null
-  runModalSource.value = null
-}
-function onRunCreated(detail: TestRunDetail) {
-  closeRunModal()
-  loadRuns()
-  // 담당자가 없는 시나리오가 있으면 담당자부터 정한다
-  router.push({ path: `/run/${detail.run.id}`, query: detail.run.unassignedSuites > 0 ? { view: 'assignees' } : {} })
+  void router.push({ path: '/run/new', query: { project: projectId.value, ...query } })
 }
 
 async function load() {
@@ -547,7 +521,7 @@ async function confirmUpdateDelete() {
               :disabled="updates.length === 0"
               :title="updates.length === 0 ? $t('project.runs.needUpdate') : undefined"
               class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-              @click="onNewRunFromList"
+              @click="openNewRun()"
             >
               <Plus class="h-3.5 w-3.5" /> {{ $t('testrun.modal.title') }}
             </button>
@@ -645,7 +619,7 @@ async function confirmUpdateDelete() {
             type="button"
             role="menuitem"
             class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
-            @click="onNewRunFrom(runMenu.run)"
+            @click="openNewRun({ from: runMenu.run.id })"
           >
             <ListRestart class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.duplicate.newFromRun') }}
           </button>
@@ -801,7 +775,7 @@ async function confirmUpdateDelete() {
             :runs="runsByUpdate.get(selectedUpdate.id) ?? []"
             @change-status="onUpdateStatus"
             @add-qa="onAddInlineQa"
-            @new-run="onNewRun"
+            @new-run="(id) => openNewRun({ update: id })"
             @edit="openUpdateEdit"
             @duplicate="openUpdateDuplicate"
             @remove="openUpdateDelete"
@@ -811,17 +785,6 @@ async function confirmUpdateDelete() {
         </div>
       </section>
       </div>
-
-      <NewTestRunModal
-        v-if="runModalOpen"
-        :open="runModalOpen"
-        :update-id="runModalUpdate?.id"
-        :updates="updates"
-        :project-id="project.id"
-        :source-run-id="runModalSource"
-        @close="closeRunModal"
-        @created="onRunCreated"
-      />
 
       <NewUpdateModal
         :open="updateModalOpen"

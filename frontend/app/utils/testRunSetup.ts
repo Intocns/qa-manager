@@ -4,7 +4,7 @@ import type { PlatformKey } from '~/utils/testRunMetrics'
 
 /**
  * 새 테스트 런 구성 — 어떤 케이스를 어떤 OS로 돌릴지.
- * 화면(NewTestRunModal)과 분리한 순수 함수. 모두 새 값을 돌려주고 받은 값은 바꾸지 않는다.
+ * 화면(pages/run/new.vue)과 분리한 순수 함수. 모두 새 값을 돌려주고 받은 값은 바꾸지 않는다.
  */
 
 export const RUN_PLATFORMS: TestPlatform[] = ['PC', 'ANDROID', 'IOS']

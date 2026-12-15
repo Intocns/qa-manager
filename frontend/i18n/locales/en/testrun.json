@@ -57,13 +57,15 @@
       "sourceEmpty": "Nothing matches this scope. Choose another scope or select cases yourself.",
       "sourceLoadFailed": "Failed to load the previous run.",
       "retestSuffix": " (retest)",
-      "discardConfirm": "Your run setup will be lost. Close anyway?",
-      "discard": "Close",
+      "discardConfirm": "Your run setup will be lost. Leave anyway?",
+      "discard": "Leave",
       "replaceConfirm": "The cases, OS, owners and order you picked will be replaced by the new setup. Continue?",
       "replace": "Replace",
       "ownerFor": "{name} · {platform} owner",
       "ownerForAll": "{platform} owner for all scenarios",
-      "ownersMixed": "Several"
+      "ownersMixed": "Several",
+      "back": "Back",
+      "noProject": "Project not found. Open this page again from the project's test runs."
     },
     "detail": {
       "back": "Back to project",
@@ -223,7 +225,12 @@
       "moveBefore": "Move {name} earlier",
       "moveAfter": "Move {name} later",
       "prevScenario": "Previous scenario",
-      "nextScenario": "Next scenario"
+      "nextScenario": "Next scenario",
+      "remove": "Remove from run",
+      "removeScenario": "Remove {name} from run",
+      "excluded": "Removed scenarios",
+      "restore": "Add {name} back",
+      "empty": "No scenarios in this run. Pick scenarios or cases below."
     }
   }
 }
