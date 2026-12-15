@@ -110,7 +110,8 @@
       "leaveConfirm": "What you have written will be lost. Leave this page?",
       "create": "Create",
       "creating": "Creating…",
-      "noProject": "Project not found. Please open this page again from a project."
+      "noProject": "Project not found. Please open this page again from a project.",
+      "leaveEditConfirm": "Your changes will not be saved. Leave this page?"
     }
   }
 }

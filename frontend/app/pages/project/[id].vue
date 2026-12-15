@@ -6,8 +6,6 @@ import UpdateDetailPanel from '~/components/feature/UpdateDetailPanel.vue'
 import UpdateListPanel from '~/components/feature/UpdateListPanel.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
-import EditUpdateModal from '~/components/feature/EditUpdateModal.vue'
-import DuplicateUpdateModal from '~/components/feature/DuplicateUpdateModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
@@ -58,8 +56,6 @@ const reorderModalOpen = ref(false)
 const projectEditOpen = ref(false)
 const projectDeleteOpen = ref(false)
 
-const updateEditOpen = ref(false)
-const updateEditTarget = ref<ProjectUpdate | null>(null)
 const updateDeleteOpen = ref(false)
 const updateDeleteTarget = ref<ProjectUpdate | null>(null)
 
@@ -395,25 +391,10 @@ async function confirmProjectDelete() {
 }
 
 function openUpdateEdit(u: ProjectUpdate) {
-  updateEditTarget.value = u
-  updateEditOpen.value = true
+  void router.push(`/update/${u.id}/edit`)
 }
-function onUpdateEdited(u: ProjectUpdate) {
-  updates.value = updates.value.map((x) => (x.id === u.id ? u : x))
-}
-const updateDuplicateOpen = ref(false)
-const updateDuplicateTarget = ref<ProjectUpdate | null>(null)
 function openUpdateDuplicate(u: ProjectUpdate) {
-  updateDuplicateTarget.value = u
-  updateDuplicateOpen.value = true
-}
-/** 복제본은 맨 위에 놓인다. 함께 복제된 QA·테스트 런은 서버에서 다시 받는다. */
-async function onUpdateDuplicated(u: ProjectUpdate) {
-  updates.value = [u, ...updates.value]
-  selectUpdate(u.id)
-  const [qas] = await Promise.all([qaApi.list({ projectId: projectId.value }), loadRuns()])
-  items.value = qas
-  void sidebar.reload()
+  void router.push(`/update/${u.id}/duplicate`)
 }
 function openUpdateDelete(u: ProjectUpdate) {
   updateDeleteTarget.value = u
@@ -777,20 +758,6 @@ async function confirmUpdateDelete() {
         @reordered="onUpdatesReordered"
       />
       <DuplicateRunModal :run="duplicateRunTarget" @close="duplicateRunTarget = null" @duplicated="loadRuns" />
-      <EditUpdateModal
-        :open="updateEditOpen"
-        :update="updateEditTarget"
-        @close="updateEditOpen = false; updateEditTarget = null"
-        @updated="onUpdateEdited"
-      />
-      <DuplicateUpdateModal
-        :open="updateDuplicateOpen"
-        :update="updateDuplicateTarget"
-        :qa-count="updateDuplicateTarget ? (itemsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
-        :run-count="updateDuplicateTarget ? (runsByUpdate.get(updateDuplicateTarget.id)?.length ?? 0) : 0"
-        @close="updateDuplicateOpen = false; updateDuplicateTarget = null"
-        @duplicated="onUpdateDuplicated"
-      />
       <NewProjectModal
         :open="projectEditOpen"
         mode="edit"

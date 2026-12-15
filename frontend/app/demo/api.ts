@@ -18,6 +18,7 @@ import type {
   TestSuiteOwner,
   TestTodo,
   UpdateCreateRequest,
+  UpdateDuplicateRequest,
   UpdatePatchRequest,
 } from '~/types/api'
 import { useNuxtApp } from '#app'
@@ -213,6 +214,43 @@ function notifyAssigned(db: DemoDb, runId: number, changes: { before: DemoTestRu
       qaItemId: null, testRunId: runId, actorId: db.state.currentUserId, read: false, createdAt: db.nowIso(),
     })
   }
+}
+
+/** 런과 실행 항목을 복사한다 — 결과를 유지하지 않으면 모두 대기로. qaIds 는 원본 QA id → 복제된 QA id */
+function copyRun(
+  db: DemoDb,
+  src: DemoTestRun,
+  opts: { updateId: number; name: string; keepResults: boolean; qaIds?: Map<number, number> },
+): DemoTestRun {
+  const run: DemoTestRun = {
+    ...src,
+    id: db.nextId(),
+    updateId: opts.updateId,
+    name: opts.name,
+    closedAt: opts.keepResults ? src.closedAt : null,
+    createdAt: db.nowIso(),
+  }
+  const runSuiteOf = new Map<number, number>()
+  for (const s of db.runSuites(src.id)) {
+    const copy: DemoTestRunSuite = { ...s, id: db.nextId(), runId: run.id, owners: { ...s.owners } }
+    if (!opts.keepResults) Object.assign(copy, { status: 'NOT_STARTED', result: 'PENDING', note: null, startedAt: null, completedAt: null, reviewedAt: null })
+    runSuiteOf.set(s.id, copy.id)
+    db.state.testRunSuites.push(copy)
+  }
+  for (const c of db.state.testRunCases.filter((x) => x.runId === src.id)) {
+    const copy: DemoTestRunCase = {
+      ...c,
+      id: db.nextId(),
+      runId: run.id,
+      runSuiteId: c.runSuiteId != null ? runSuiteOf.get(c.runSuiteId) ?? null : null,
+      steps: JSON.parse(JSON.stringify(c.steps)),
+      qaItemId: c.qaItemId != null ? opts.qaIds?.get(c.qaItemId) ?? c.qaItemId : null,
+    }
+    if (!opts.keepResults) Object.assign(copy, { result: 'PENDING', note: null, qaItemId: null, executedAt: null })
+    db.state.testRunCases.push(copy)
+  }
+  db.state.testRuns.unshift(run)
+  return run
 }
 
 function demoTestTodos(db: DemoDb, me: number): TestTodo[] {
@@ -676,6 +714,41 @@ const ROUTES: Route[] = [
       u.updatedAt = db.nowIso()
       db.save()
       return db.updateDto(u)
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/updates\/(\d+)\/duplicate$/,
+    handler: ({ params, body, db }) => {
+      const src = db.state.updates.find((x) => x.id === Number(params[0]))
+      if (!src) throw apiError(404, 'NOT_FOUND', tr('demo.api.updateNotFound', '업데이트를 찾을 수 없습니다.'))
+      const req = body as UpdateDuplicateRequest
+      const now = db.nowIso()
+      const copy: DemoUpdate = {
+        ...src,
+        id: db.nextId(),
+        version: req.version,
+        title: req.title,
+        description: req.description ?? src.description,
+        status: 'in_progress',
+        sortOrder: Math.min(...db.state.updates.filter((u) => u.projectId === src.projectId).map((u) => u.sortOrder)) - 1,
+        createdAt: now,
+        updatedAt: now,
+      }
+      db.state.updates.push(copy)
+      const qaIds = new Map<number, number>()
+      if (req.copyQaItems) {
+        for (const q of db.state.qa.filter((x) => x.updateId === src.id)) {
+          const id = db.nextId()
+          qaIds.set(q.id, id)
+          db.state.qa.push({ ...q, id, updateId: copy.id, images: [...q.images], githubIssue: null, createdAt: now, updatedAt: now })
+        }
+      }
+      for (const run of db.state.testRuns.filter((r) => r.updateId === src.id)) {
+        copyRun(db, run, { updateId: copy.id, name: run.name, keepResults: req.copyTestResults, qaIds })
+      }
+      db.save()
+      return db.updateDto(copy)
     },
   },
   {
@@ -1310,33 +1383,12 @@ const ROUTES: Route[] = [
       requireUser(db)
       const src = db.state.testRuns.find((r) => r.id === Number(params[0]))
       if (!src) throw TESTING_NOT_FOUND()
-      const keep = body?.keepResults !== false
-      const run: DemoTestRun = {
-        ...src,
-        id: db.nextId(),
+      const run = copyRun(db, src, {
+        updateId: src.updateId,
         name: (String(body?.name ?? '').trim() || `${src.name} (복제)`).slice(0, 150),
-        closedAt: null,
-        createdAt: db.nowIso(),
-      }
-      const runSuiteOf = new Map<number, number>()
-      for (const s of db.runSuites(src.id)) {
-        const copy: DemoTestRunSuite = { ...s, id: db.nextId(), runId: run.id, owners: { ...s.owners } }
-        if (!keep) Object.assign(copy, { status: 'NOT_STARTED', result: 'PENDING', note: null, startedAt: null, completedAt: null, reviewedAt: null })
-        runSuiteOf.set(s.id, copy.id)
-        db.state.testRunSuites.push(copy)
-      }
-      for (const c of db.state.testRunCases.filter((x) => x.runId === src.id)) {
-        const copy: DemoTestRunCase = {
-          ...c,
-          id: db.nextId(),
-          runId: run.id,
-          runSuiteId: c.runSuiteId != null ? runSuiteOf.get(c.runSuiteId) ?? null : null,
-          steps: JSON.parse(JSON.stringify(c.steps)),
-        }
-        if (!keep) Object.assign(copy, { result: 'PENDING', note: null, qaItemId: null, executedAt: null })
-        db.state.testRunCases.push(copy)
-      }
-      db.state.testRuns.unshift(run)
+        keepResults: body?.keepResults !== false,
+      })
+      run.closedAt = null
       db.save()
       return db.runDetailDto(run)
     },

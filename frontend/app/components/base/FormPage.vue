@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft } from '@lucide/vue'
 
-/** 새로 만들기 페이지의 공통 틀 — 뒤로·제목, 불러오는 중·실패, 화면 아래에 붙는 취소·생성 버튼 */
+/** 만들기·수정 페이지의 공통 틀 — 뒤로·제목, 불러오는 중·실패, 화면 아래에 붙는 취소·저장 버튼 */
 defineProps<{
   title: string
   subtitle?: string
@@ -12,6 +12,9 @@ defineProps<{
   error?: string | null
   submitting?: boolean
   disabled?: boolean
+  /** 저장 버튼 문구 — 기본은 '생성' */
+  submitLabel?: string
+  submittingLabel?: string
 }>()
 const emit = defineEmits<{ submit: []; back: [] }>()
 </script>
@@ -51,7 +54,7 @@ const emit = defineEmits<{ submit: []; back: [] }>()
             type="submit"
             :disabled="submitting || disabled"
             class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
-          >{{ submitting ? $t('common.form.creating') : $t('common.form.create') }}</button>
+          >{{ submitting ? (submittingLabel ?? $t('common.form.creating')) : (submitLabel ?? $t('common.form.create')) }}</button>
         </div>
       </div>
     </form>
