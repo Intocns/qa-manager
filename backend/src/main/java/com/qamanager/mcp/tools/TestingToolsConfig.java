@@ -57,6 +57,8 @@ public class TestingToolsConfig {
     private static final List<String> OWNER_PLATFORMS = List.of("PC", "ANDROID", "IOS", "COMMON");
     /** NT: 테스트 불가(환경 미비·Spec Out), NA: 미구현·플랫폼 미지원 */
     static final List<String> RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "SKIP", "NT", "NA");
+    /** 결과를 남기는 칸 */
+    static final List<String> RESULT_ROLES = List.of("MAIN", "SUB");
     /** 회차별 시나리오 상태 · 결과 */
     static final List<String> RUN_SUITE_STATUSES = List.of("NOT_STARTED", "IN_PROGRESS", "RETEST", "DONE");
     static final List<String> RUN_SUITE_RESULTS = List.of("PENDING", "PASS", "FAIL", "BLOCKED", "NT");
@@ -472,7 +474,7 @@ public class TestingToolsConfig {
     McpTool getTestRunTool() {
         return new FunctionalTool("get_test_run", SCOPE_READ,
                 "테스트 런 하나의 집계, 시나리오(suites — 중요도·사전조건·예상결과·담당자·상태)와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
-                        + "결과를 기록할 때 필요한 runCaseId 는 여기 cases 의 id 다. result 로 특정 결과만 볼 수 있다.",
+                        + "결과를 기록할 때 필요한 runCaseId 는 여기 cases 의 id 다. cases 의 result 는 담당자(정) 결과 mainResult 와 담당자(부) 결과 sub 를 합친 값이고, result 로 그 값이 같은 것만 볼 수 있다.",
                 object(List.of("runId"),
                         "runId", integer("테스트 런 id"),
                         "result", oneOf("이 결과인 항목만", RESULTS)),
@@ -541,12 +543,14 @@ public class TestingToolsConfig {
     McpTool recordTestResultTool() {
         return new FunctionalTool("record_test_result", SCOPE_WRITE,
                 "테스트 런의 실행 항목 하나에 결과를 기록한다. 보낸 항목만 바뀐다. runCaseId 는 get_test_run 의 cases[].id 다. "
+                        + "담당자(정)와 담당자(부)가 결과·메모를 따로 남기고, 한쪽이라도 FAIL 이면 항목 결과가 FAIL 이 된다. "
                         + "실패한 항목은 create_qa 로 QA 를 등록한 뒤 qaItemId 로 연결할 수 있다. 종료된 런은 다시 열어야 기록할 수 있다.",
                 object(List.of("runCaseId"),
                         "runCaseId", integer("실행 항목 id"),
                         "result", oneOf("결과. PENDING 은 미실행으로 되돌림", RESULTS),
                         "note", string("메모", NOTE_MAX),
-                        "qaItemId", integer("연결할 QA id. 0 이면 연결 해제")),
+                        "qaItemId", integer("연결할 QA id. 0 이면 연결 해제"),
+                        "role", oneOf("결과·메모를 남길 칸. MAIN 은 담당자(정), SUB 는 담당자(부). 생략하면 내가 그 OS의 정이 아닌 부담당자일 때만 SUB", RESULT_ROLES)),
                 (args, memberId) -> {
                     Long runCaseId = args.requireLong("runCaseId");
                     String result = args.optOneOf("result", RESULTS);
@@ -555,7 +559,8 @@ public class TestingToolsConfig {
                     if (result == null && note == null && qaItemId == null) {
                         throw new McpToolException("기록할 항목이 없습니다. result, note, qaItemId 중 하나 이상을 보내세요.");
                     }
-                    return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId), memberId);
+                    return testing.updateRunCase(runCaseId, new TestingDto.RunCaseUpdateRequest(result, note, qaItemId,
+                            args.optOneOf("role", RESULT_ROLES)), memberId);
                 });
     }
 

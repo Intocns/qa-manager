@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** 런 시나리오의 담당자(정·부)·확인자 — 지정, 새로 지정된 사람에게 알림, 로그인한 사람의 할 일. */
 @Service
@@ -185,16 +187,17 @@ public class TestAssignmentService {
 
     /**
      * 종료되지 않은 런에서 내가 지금 해야 할 시나리오.
-     * 담당(정·부)은 미수행 항목이 남았거나 재테스트일 때, 확인자는 수행이 모두 끝나고 시나리오 결과가 아직 없을 때.
+     * 정·부는 자기 칸에 미수행이 남았거나 재테스트일 때, 확인자는 정의 칸이 모두 끝나고 시나리오 결과가 아직 없을 때.
+     * 부는 정이 끝내도 자기 몫이 남으면 계속 보이고, 시나리오가 완료되거나 결과가 확정되면 빠진다.
      */
     public List<TestingDto.TodoResponse> myTodos(Long memberId) {
         List<TestRunSuite> suites = runSuiteRepository.findOpenByMember(memberId);
         if (suites.isEmpty()) return List.of();
         List<Long> suiteIds = suites.stream().map(TestRunSuite::getId).toList();
 
-        Map<Long, Counts> counts = new HashMap<>();
+        Map<Long, List<TestRunCaseRepository.SuiteResultCount>> counts = new HashMap<>();
         for (TestRunCaseRepository.SuiteResultCount row : runCaseRepository.countBySuitePlatformResult(suiteIds)) {
-            counts.computeIfAbsent(row.getRunSuiteId(), k -> new Counts()).add(row);
+            counts.computeIfAbsent(row.getRunSuiteId(), k -> new ArrayList<>()).add(row);
         }
         Map<Long, List<Object[]>> pendingCases = new HashMap<>();
         for (Object[] row : runCaseRepository.findPendingIdsBySuites(suiteIds)) {
@@ -209,13 +212,16 @@ public class TestAssignmentService {
 
         List<TestingDto.TodoResponse> out = new ArrayList<>();
         for (TestRunSuite s : suites) {
-            Counts all = counts.getOrDefault(s.getId(), new Counts());
+            List<TestRunCaseRepository.SuiteResultCount> rows = counts.getOrDefault(s.getId(), List.of());
             Set<String> mine = new HashSet<>();
             s.getOwners().forEach((key, id) -> { if (memberId.equals(id)) mine.add(key); });
-            Counts my = all.only(mine);
-            Role role = roleToDo(s, all, my, !mine.isEmpty(), memberId);
-            // 담당자(정)는 맡은 OS만, 부담당자·확인자는 시나리오 전체
-            Counts c = role == Role.OWNER_MAIN ? my : all;
+            Counts main = Counts.of(rows, TestRunCaseRepository.SuiteResultCount::getMainResult, key -> true);
+            Counts my = Counts.of(rows, TestRunCaseRepository.SuiteResultCount::getMainResult, mine::contains);
+            // 정과 부를 겸한 OS는 정의 칸 하나만 쓴다
+            Counts sub = Counts.of(rows, TestRunCaseRepository.SuiteResultCount::getSubResult, key -> !mine.contains(key));
+            Role role = roleToDo(s, main, my, sub, !mine.isEmpty(), memberId);
+            Counts c = role == Role.OWNER_MAIN ? my : role == Role.OWNER_SUB ? sub
+                : Counts.of(rows, TestRunCaseRepository.SuiteResultCount::getResult, key -> true);
             TestRun run = runs.get(s.getRunId());
             ProjectUpdate update = run == null ? null : updates.get(run.getUpdateId());
             if (role == null || update == null) continue;
@@ -223,7 +229,9 @@ public class TestAssignmentService {
                 update.getProject().getId(), update.getProject().getName(), s.getCode(), s.getName(),
                 role.name(), s.getStatus(), c.total(), c.total() - c.pending(), c.fail(), c.remaining(),
                 pendingCases.getOrDefault(s.getId(), List.of()).stream()
-                    .filter(row -> role != Role.OWNER_MAIN || mine.contains(RunPlatforms.key((String) row[2])))
+                    .filter(row -> role != Role.REVIEWER
+                        && mine.contains(RunPlatforms.key((String) row[2])) == (role == Role.OWNER_MAIN)
+                        && PENDING.equals(row[role == Role.OWNER_MAIN ? 3 : 4]))
                     .map(row -> (Long) row[1]).findFirst().orElse(null)));
         }
         out.sort(Comparator.comparingInt(TestAssignmentService::rank)
@@ -232,13 +240,14 @@ public class TestAssignmentService {
     }
 
     /** 역할이 겹치면 정 → 확인자 → 부 순으로, 지금 할 일이 있는 첫 역할 하나만 */
-    private static Role roleToDo(TestRunSuite s, Counts all, Counts my, boolean isOwner, Long memberId) {
+    private static Role roleToDo(TestRunSuite s, Counts main, Counts my, Counts sub, boolean isOwner, Long memberId) {
         boolean retest = TestRunSuite.Status.RETEST.name().equals(s.getStatus());
-        boolean toReview = all.total() > 0 && all.pending() == 0
-            && TestRunSuite.Result.PENDING.name().equals(s.getResult());
+        boolean undecided = TestRunSuite.Result.PENDING.name().equals(s.getResult());
+        boolean toReview = undecided && main.total() > 0 && main.pending() == 0;
+        boolean subLeft = undecided && !TestRunSuite.Status.DONE.name().equals(s.getStatus()) && sub.pending() > 0;
         if (isOwner && (retest || my.pending() > 0)) return Role.OWNER_MAIN;
         if (toReview && memberId.equals(s.getReviewerId())) return Role.REVIEWER;
-        if ((retest || all.pending() > 0) && memberId.equals(s.getOwnerSubId())) return Role.OWNER_SUB;
+        if ((retest || subLeft) && memberId.equals(s.getOwnerSubId())) return Role.OWNER_SUB;
         return null;
     }
 
@@ -255,14 +264,15 @@ public class TestAssignmentService {
     private static final class Counts {
         private final Map<String, Map<String, Long>> byPlatform = new TreeMap<>(RunPlatforms::compare);
 
-        void add(TestRunCaseRepository.SuiteResultCount row) {
-            byPlatform.computeIfAbsent(RunPlatforms.key(row.getPlatform()), k -> new HashMap<>())
-                .merge(row.getResult(), row.getCnt(), Long::sum);
-        }
-
-        Counts only(Set<String> keys) {
+        /** result: 어느 칸의 결과로 셀지. platforms: 셀 OS */
+        static Counts of(List<TestRunCaseRepository.SuiteResultCount> rows,
+                         Function<TestRunCaseRepository.SuiteResultCount, String> result, Predicate<String> platforms) {
             Counts out = new Counts();
-            byPlatform.forEach((key, results) -> { if (keys.contains(key)) out.byPlatform.put(key, results); });
+            for (TestRunCaseRepository.SuiteResultCount row : rows) {
+                String key = RunPlatforms.key(row.getPlatform());
+                if (!platforms.test(key)) continue;
+                out.byPlatform.computeIfAbsent(key, k -> new HashMap<>()).merge(result.apply(row), row.getCnt(), Long::sum);
+            }
             return out;
         }
 

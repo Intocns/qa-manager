@@ -90,7 +90,14 @@
       "tester": "테스터",
       "qaHistory": "연결 QA 변경 내역",
       "qaHistoryEmpty": "QA가 만들어진 뒤로 바뀐 내용이 없습니다.",
-      "caseOs": "{title} · {platform} · {result}"
+      "caseOs": "{title} · {platform} · {result}",
+      "caseCombined": "{title} · 종합 {result}",
+      "slotsDiffer": "정·부 결과가 다릅니다",
+      "osResult": "{platform} 결과",
+      "osResultCommon": "결과",
+      "recordFor": "대신 기록",
+      "recordedBy": "기록: {name}",
+      "noNote": "메모 없음"
     },
     "qa": {
       "noteLabel": "메모"
@@ -144,7 +151,13 @@
       "precondition": "시나리오 사전조건",
       "expectedResult": "시나리오 예상결과",
       "discardConfirm": "저장하지 않은 시나리오 정보가 있습니다. 저장하지 않고 이동할까요?",
-      "discard": "이동"
+      "discard": "이동",
+      "suggested": "종합 결과",
+      "suggestedFail": "실패 {n}",
+      "suggestedDiffer": "정·부 불일치 {n}",
+      "apply": "적용",
+      "suggestedPending": "케이스를 모두 수행하면 종합 결과가 나옵니다.",
+      "resultMismatch": "고른 결과가 종합 결과와 다릅니다."
     },
     "report": {
       "combined": "TC 합산",
@@ -173,7 +186,20 @@
       "progress": "진행률",
       "byScenarioHint": "시나리오 줄은 TC 합산, 아래 줄은 OS별 실행 항목 수입니다.",
       "expandPlatforms": "OS별로 펼치기",
-      "collapsePlatforms": "OS별 접기"
+      "collapsePlatforms": "OS별 접기",
+      "byOwner": "담당자별 결과",
+      "byOwnerHint": "맡은 칸의 실행 항목 수입니다. 다른 사람이 대신 기록한 결과도 담당자의 줄에 들어갑니다.",
+      "colOwner": "담당자",
+      "colRole": "역할",
+      "role": {
+        "MAIN": "정",
+        "SUB": "부"
+      },
+      "differ": "정·부 결과가 다른 케이스",
+      "differHint": "누르면 그 항목으로 이동합니다.",
+      "colCase": "케이스",
+      "suggestion": "제안",
+      "subProgress": "{name} {executed}/{total}"
     },
     "duplicate": {
       "button": "복제",

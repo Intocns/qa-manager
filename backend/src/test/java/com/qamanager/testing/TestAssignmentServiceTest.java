@@ -171,7 +171,7 @@ class TestAssignmentServiceTest {
             count(4, "ANDROID", "PENDING", 2), count(4, "IOS", "PENDING", 3), count(4, "IOS", "FAIL", 1), count(4, "IOS", "PASS", 14),
             count(5, "PC", "PASS", 4), count(6, "PC", "PENDING", 1), count(7, "PC", "PASS", 1)));
         when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(
-            new Object[] {4L, 41L, "IOS"}, new Object[] {4L, 42L, "IOS"}, new Object[] {1L, 10L, "PC"}));
+            pending(4L, 41L, "IOS", "PENDING", "PENDING"), pending(4L, 42L, "IOS", "PENDING", "PENDING"), pending(1L, 10L, "PC", "PENDING", "PENDING")));
 
         List<TestingDto.TodoResponse> out = service.myTodos(ME);
 
@@ -204,8 +204,8 @@ class TestAssignmentServiceTest {
             count(1, "ANDROID", "FAIL", 4), count(1, "IOS", "PASS", 1), count(1, "IOS", "PENDING", 2), count(1, "ANDROID", "PENDING", 3),
             count(2, "ANDROID", "PENDING", 1), count(2, "IOS", "PASS", 1),
             count(3, "ANDROID", "PENDING", 1), count(3, "IOS", "PENDING", 1)));
-        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(new Object[] {1L, 10L, "ANDROID"},
-            new Object[] {1L, 11L, "IOS"}, new Object[] {3L, 30L, "ANDROID"}));
+        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(pending(1L, 10L, "ANDROID", "PENDING", "PENDING"),
+            pending(1L, 11L, "IOS", "PENDING", "PENDING"), pending(3L, 30L, "ANDROID", "PENDING", "PENDING")));
 
         List<TestingDto.TodoResponse> out = service.myTodos(ME);
 
@@ -218,6 +218,49 @@ class TestAssignmentServiceTest {
     }
 
     @Test
+    void 부의_할_일은_정이_끝내도_자기_몫이_남으면_보이고_확인자는_부를_기다리지_않는다() {
+        TestRunSuite subLeft = suite(1L, "정은 끝", KIM, ME, null);
+        TestRunSuite subDone = suite(2L, "부는 끝", KIM, ME, null);
+        TestRunSuite decided = suite(3L, "결과 확정", KIM, ME, null);
+        decided.replace(ME, null, "IN_PROGRESS", "PASS", null, null, null, null);
+        TestRunSuite closed = suite(4L, "상태 완료", KIM, ME, null);
+        closed.replace(ME, null, "DONE", "PENDING", null, null, null, null);
+        TestRunSuite mainLeft = suite(5L, "부가 먼저 실패", ME, KIM, null);
+        TestRunSuite review = suite(6L, "부가 남은 확인", KIM, LEE, ME);
+        TestRunSuite notReady = suite(7L, "정이 남은 확인", KIM, LEE, ME);
+        TestRunSuite partly = suite(8L, "안드로이드는 정", null, ME, null);
+        partly.assignOwner("ANDROID", ME);
+        when(runSuiteRepository.findOpenByMember(ME)).thenReturn(
+            List.of(subLeft, subDone, decided, closed, mainLeft, review, notReady, partly));
+        when(runCaseRepository.countBySuitePlatformResult(any())).thenReturn(List.of(
+            count(1, "PC", "PASS", "PENDING", 3), count(1, "PC", "PASS", "FAIL", 1),
+            count(2, "PC", "PENDING", "PASS", 2), count(3, "PC", "PASS", "PENDING", 1), count(4, "PC", "PASS", "PENDING", 1),
+            count(5, "PC", "PENDING", "FAIL", 1), count(6, "PC", "PASS", "PENDING", 2), count(6, "PC", "PASS", "FAIL", 1),
+            count(7, "PC", "PENDING", "FAIL", 1),
+            count(8, "ANDROID", "PASS", "PENDING", 4), count(8, "IOS", "PENDING", "PENDING", 2)));
+        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.of(
+            pending(1, 10, "PC", "PASS", "PENDING"), pending(5, 50, "PC", "PENDING", "FAIL"),
+            pending(6, 60, "PC", "PASS", "PENDING"),
+            pending(8, 80, "ANDROID", "PASS", "PENDING"), pending(8, 81, "IOS", "PENDING", "PENDING")));
+
+        Map<String, TestingDto.TodoResponse> out = new java.util.LinkedHashMap<>();
+        service.myTodos(ME).forEach(t -> out.put(t.suiteName(), t));
+
+        assertThat(out.keySet()).containsExactly("부가 먼저 실패", "부가 남은 확인", "정은 끝", "안드로이드는 정");
+        TestingDto.TodoResponse sub = out.get("정은 끝");
+        assertThat(List.of(sub.role(), sub.total(), sub.executed(), sub.fail(), sub.nextRunCaseId()))
+            .containsExactly("OWNER_SUB", 4L, 1L, 1L, 10L);
+        TestingDto.TodoResponse main = out.get("부가 먼저 실패");
+        assertThat(List.of(main.role(), main.executed(), main.fail(), main.nextRunCaseId()))
+            .containsExactly("OWNER_MAIN", 0L, 0L, 50L);
+        TestingDto.TodoResponse reviewer = out.get("부가 남은 확인");
+        assertThat(List.of(reviewer.role(), reviewer.executed(), reviewer.fail())).containsExactly("REVIEWER", 3L, 1L);
+        assertThat(reviewer.nextRunCaseId()).isNull();
+        TestingDto.TodoResponse os = out.get("안드로이드는 정"); // 정을 겸한 Android 는 부의 몫에서 뺀다
+        assertThat(List.of(os.role(), os.total(), os.nextRunCaseId())).containsExactly("OWNER_SUB", 2L, 81L);
+    }
+
+    @Test
     void 역할이_겹치면_한_줄만_보이고_재테스트는_남은_항목이_없어도_보인다() {
         TestRunSuite all = suite(1L, "정이면서 확인자", ME, null, ME);
         TestRunSuite subReview = suite(2L, "부이면서 확인자", KIM, ME, ME);
@@ -226,7 +269,7 @@ class TestAssignmentServiceTest {
         when(runSuiteRepository.findOpenByMember(ME)).thenReturn(List.of(all, subReview, retest));
         when(runCaseRepository.countBySuitePlatformResult(any())).thenReturn(List.of(
             count(1, "PC", "PENDING", 1), count(2, "PC", "PASS", 1), count(3, "PC", "FAIL", 1)));
-        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.<Object[]>of(new Object[] {1L, 10L, "PC"}));
+        when(runCaseRepository.findPendingIdsBySuites(any())).thenReturn(List.<Object[]>of(pending(1L, 10L, "PC", "PENDING", "PENDING")));
 
         List<TestingDto.TodoResponse> out = service.myTodos(ME);
 
@@ -248,11 +291,22 @@ class TestAssignmentServiceTest {
         return s;
     }
 
-    private record Count(Long getRunSuiteId, String getPlatform, String getResult, Long getCnt)
-        implements TestRunCaseRepository.SuiteResultCount {}
+    private record Count(Long getRunSuiteId, String getPlatform, String getMainResult, String getSubResult, Long getCnt)
+        implements TestRunCaseRepository.SuiteResultCount {
+        @Override public String getResult() { return TestRunCase.combine(getMainResult, getSubResult); }
+    }
 
     private static TestRunCaseRepository.SuiteResultCount count(long suiteId, String platform, String result, long n) {
-        return new Count(suiteId, platform, result, n);
+        return count(suiteId, platform, result, "PENDING", n);
+    }
+
+    private static TestRunCaseRepository.SuiteResultCount count(long suiteId, String platform, String main, String sub, long n) {
+        return new Count(suiteId, platform, main, sub, n);
+    }
+
+    /** 한 칸이라도 미수행인 항목 */
+    private static Object[] pending(long suiteId, long id, String platform, String main, String sub) {
+        return new Object[] {suiteId, id, platform, main, sub};
     }
 
     private static <T> T withId(T entity, Long id) {

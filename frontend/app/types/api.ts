@@ -666,6 +666,17 @@ export interface TestSuiteOwner {
   memberId?: number | null
 }
 
+/** 결과를 남기는 칸 — 담당자(정) / 담당자(부) */
+export type TestResultSlot = 'MAIN' | 'SUB'
+
+/** 담당자(부) 칸에 남긴 결과. 서버는 빈 값을 빼고 보낸다 */
+export interface TestSubResult {
+  result: TestRunCaseResult
+  note?: string | null
+  executedAt?: string | null
+  executedBy?: number | null
+}
+
 export interface TestRunCase extends TestCaseDetailFields {
   id: number
   runId: number
@@ -679,12 +690,16 @@ export interface TestRunCase extends TestCaseDetailFields {
   precondition: string | null
   steps: TestStep[]
   priority: TestCasePriority
+  /** 정·부 결과를 합친 OS 결과 */
   result: TestRunCaseResult
+  /** 담당자(정) 칸의 결과. note·executedAt·executedBy 도 이 칸의 값이다 */
+  mainResult: TestRunCaseResult
   note: string | null
   qaItemId: number | null
   executedAt: string | null
   /** 테스터 (멤버 id) */
   executedBy?: number | null
+  sub: TestSubResult
 }
 
 export type TestRunSuiteStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'RETEST' | 'DONE'
@@ -695,11 +710,14 @@ export type TestRunSuiteResult = 'PENDING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'NT'
 export interface TestCaseRunItem {
   runCaseId: number
   platform: TestPlatform | null
+  /** 정·부 결과를 합친 값 */
   result: TestRunCaseResult
+  mainResult: TestRunCaseResult
   executedBy: number | null
   executedAt: string | null
   note: string | null
   qaItemId: number | null
+  sub: TestSubResult
 }
 
 /** 케이스 수행 이력 — 런 단위 (최신 런부터). snapshotChanged: 지금과 다른(수정 전) 내용으로 수행 */

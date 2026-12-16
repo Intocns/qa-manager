@@ -6,7 +6,7 @@ import { upperOptions, useSelectOptions } from '~/composables/useSelectOptions'
 import { attachmentFileName, isPdfUrl } from '~/utils/attachments'
 import { escapeMarkdown } from '~/utils/markdownText'
 import { queryId } from '~/utils/queryState'
-import { PLATFORM_LABELS } from '~/utils/testRunMetrics'
+import { PLATFORM_LABELS, slotResult } from '~/utils/testRunMetrics'
 import { QA_DESCRIPTION_MAX, type Member, type Project, type ProjectUpdate, type QaCreateRequest, type TestRunCase } from '~/types/api'
 
 // 편집기 라이브러리는 이 화면을 열 때만 내려받는다
@@ -113,7 +113,11 @@ function prefillFrom(c: TestRunCase) {
   const platform = c.platform ? `·${PLATFORM_LABELS[c.platform] ?? c.platform}` : ''
   form.title = `[TC${platform}] ${c.title}`.slice(0, 200)
   const lines = c.steps.map((s, i) => `${i + 1}. ${escapeMarkdown(`${s.action} — ${s.expected}`).replace(/\n+/g, '\n   ')}`)
-  if (c.note) lines.push('', `${t('testrun.qa.noteLabel')}: ${escapeMarkdown(c.note)}`)
+  // 정·부 중 Fail 을 적은 사람의 메모만. 둘 다 Fail 이 아니면 정의 메모
+  const failNotes = (['MAIN', 'SUB'] as const).filter((s) => slotResult(c, s) === 'FAIL').map((s) => (s === 'SUB' ? c.sub.note : c.note))
+  for (const note of failNotes.length > 0 ? failNotes : [c.note]) {
+    if (note) lines.push('', `${t('testrun.qa.noteLabel')}: ${escapeMarkdown(note)}`)
+  }
   form.description = lines.join('\n')
 }
 

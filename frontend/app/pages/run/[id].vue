@@ -1,23 +1,28 @@
 <script setup lang="ts">
-import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert, RotateCcw } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, EqualNot, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert } from '@lucide/vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
+import RunCaseResultSlot from '~/components/feature/testing/RunCaseResultSlot.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
+import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
-import { groupCaseRows, itemStats, platformKey, platformKeysOf, platformStats, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
+import {
+  combineResults, groupCaseRows, hasSubRecord, itemStats, needsSub, platformKey, platformKeysOf, platformStats, runMetrics, slotResult, slotsDiffer, suiteOwner,
+} from '~/utils/testRunMetrics'
 import type { CaseRow, PlatformKey } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
   Member,
   ProjectUpdate,
   QaItem,
+  TestResultSlot,
   TestRunCase,
   TestRunCaseResult,
   TestRunDetail,
@@ -107,6 +112,16 @@ async function openSuitePanel(id: number) {
   await selectSuite(id)
 }
 
+/** 리포트의 케이스를 누르면 케이스 보기로 돌아가 그 항목을 연다 */
+async function openCase(id: number) {
+  const c = cases.value.find((x) => x.id === id)
+  if (!c) return
+  await setView('cases')
+  if (!isMyCase(c)) chosenScope.value = 'all'
+  platformFilter.value = 'all'
+  await selectPlatformItem(c)
+}
+
 function applySuites(next: TestRunSuite[]) {
   if (!detail.value) return
   const byId = new Map(next.map((s) => [s.id, s]))
@@ -124,10 +139,18 @@ const isMine = (s: TestRunSuite) => me.value != null
   && (s.ownerSubId === me.value || s.reviewerId === me.value || s.owners.some((o) => o.memberId === me.value))
 const mySuiteIds = computed(() => new Set(runSuites.value.filter(isMine).map((s) => s.id)))
 const suiteOf = (c: TestRunCase) => (c.runSuiteId != null ? suiteById.value.get(c.runSuiteId) : undefined)
-/** 내가 수행할 항목 — 정으로 맡은 OS이거나 부담당자 */
-function isOwnedCase(c: TestRunCase) {
+/** 내가 결과를 남길 칸 — 정으로 맡은 OS면 정, 아니면서 부담당자면 부, 맡지 않았으면 null */
+function mySlot(c: TestRunCase): TestResultSlot | null {
   const s = suiteOf(c)
-  return s != null && me.value != null && (s.ownerSubId === me.value || suiteOwner(s, platformKey(c.platform)) === me.value)
+  if (!s || me.value == null) return null
+  if (suiteOwner(s, platformKey(c.platform)) === me.value) return 'MAIN'
+  return s.ownerSubId === me.value ? 'SUB' : null
+}
+const isOwnedCase = (c: TestRunCase) => mySlot(c) != null
+/** 내가 볼 때의 결과 — 맡은 항목은 내 칸, 아니면 정·부를 합친 결과 */
+function myResult(c: TestRunCase) {
+  const slot = mySlot(c)
+  return slot ? slotResult(c, slot) : c.result
 }
 const isMyCase = (c: TestRunCase) => isOwnedCase(c) || (me.value != null && suiteOf(c)?.reviewerId === me.value)
 const canScope = computed(() => !isClosed.value && mySuiteIds.value.size > 0)
@@ -135,7 +158,8 @@ const chosenScope = ref<Scope>('all')
 const scope = computed<Scope>(() => (canScope.value ? chosenScope.value : 'all'))
 const scopeCounts = computed(() => ({ mine: cases.value.filter(isMyCase).length, all: cases.value.length }))
 const scopedCases = computed(() => (scope.value === 'mine' ? cases.value.filter(isMyCase) : cases.value))
-const scopedExecuted = computed(() => scopedCases.value.filter((c) => c.result !== 'PENDING').length)
+const scopedExecuted = computed(() =>
+  scopedCases.value.filter((c) => (scope.value === 'mine' ? myResult(c) : c.result) !== 'PENDING').length)
 /** 특정 항목을 가리키던 case·suite 는 지운다 — 새로고침하면 그 항목 때문에 범위가 되돌아가므로 */
 async function setScope(v: Scope) {
   if (v === scope.value || !(await leaveSuitePanel())) return
@@ -146,7 +170,7 @@ async function setScope(v: Scope) {
 function firstCaseId(): number | null {
   const list = visibleCases.value
   if (scope.value === 'mine') {
-    const pending = list.filter((c) => c.result === 'PENDING')
+    const pending = list.filter((c) => myResult(c) === 'PENDING')
     const first = pending.find(isOwnedCase) ?? pending[0]
     if (first) return first.id
   }
@@ -190,6 +214,22 @@ const visibleRows = computed<CaseRow[]>(() => {
     .map((r) => ({ first: r.first, items: r.items.filter((c) => ids.has(c.id)) }))
     .filter((r) => r.items.length > 0)
 })
+/** 실행 항목 id → 케이스 종합 결과. OS 필터나 범위와 상관없이 모든 OS를 합친다 */
+const caseResults = computed(() => {
+  const out = new Map<number, TestRunCaseResult>()
+  for (const r of allRows.value) {
+    const result = combineResults(r.items.map((c) => c.result))
+    for (const c of r.items) out.set(c.id, result)
+  }
+  return out
+})
+const caseResult = (r: CaseRow) => caseResults.value.get(r.first.id) ?? r.first.result
+const resultText = (r: TestRunCaseResult) => t(`testrun.result.${r.toLowerCase()}`)
+const caseTitle = (r: CaseRow) => t('testrun.detail.caseCombined', { title: r.first.title, result: resultText(caseResult(r)) })
+function chipLabel(c: TestRunCase) {
+  const text = t('testrun.detail.caseOs', { title: c.title, platform: platformLabel(platformKey(c.platform)), result: resultText(c.result) })
+  return slotsDiffer(c) ? `${text} · ${t('testrun.detail.slotsDiffer')}` : text
+}
 const hasCase = (r: CaseRow, id: number | null) => r.items.some((c) => c.id === id)
 const selectedRow = computed(() =>
   visibleRows.value.find((r) => hasCase(r, selectedId.value)) ?? allRows.value.find((r) => hasCase(r, selectedId.value)) ?? null)
@@ -200,7 +240,7 @@ async function selectPlatformItem(c: TestRunCase) {
 }
 /** 줄을 골랐을 때 열 항목: 보던 OS → 내가 맡은 미수행 → 미수행 → 첫 항목 */
 function itemToOpen(r: CaseRow): TestRunCase {
-  const pending = r.items.filter((c) => c.result === 'PENDING')
+  const pending = r.items.filter((c) => myResult(c) === 'PENDING')
   return r.items.find((c) => platformKey(c.platform) === lastPlatform.value)
     ?? pending.find(isOwnedCase) ?? pending[0] ?? r.items[0]!
 }
@@ -316,15 +356,6 @@ const RESULT_META: Record<TestRunCaseResult, { icon: any; cls: string }> = {
   NA:      { icon: CircleSlash, cls: 'text-violet-500 dark:text-violet-400' },
   PENDING: { icon: Circle, cls: 'text-slate-300 dark:text-slate-600' },
 }
-const RESULT_BUTTONS: { key: Exclude<TestRunCaseResult, 'PENDING'>; active: string; idle: string }[] = [
-  { key: 'PASS',    active: 'bg-emerald-600 text-white', idle: 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20' },
-  { key: 'FAIL',    active: 'bg-rose-600 text-white',    idle: 'bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20' },
-  { key: 'BLOCKED', active: 'bg-amber-500 text-white',   idle: 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20' },
-  { key: 'SKIP',    active: 'bg-slate-600 text-white',   idle: 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700' },
-  { key: 'NT',      active: 'bg-orange-700 text-white',  idle: 'bg-orange-50 text-orange-700 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/20' },
-  { key: 'NA',      active: 'bg-violet-600 text-white',  idle: 'bg-violet-50 text-violet-600 hover:bg-violet-100 dark:bg-violet-500/10 dark:text-violet-400 dark:hover:bg-violet-500/20' },
-]
-
 function applyCase(next: TestRunCase) {
   if (!detail.value) return
   detail.value = {
@@ -333,14 +364,29 @@ function applyCase(next: TestRunCase) {
   }
 }
 
+/* ─── 결과 칸: 정, 그리고 부담당자가 있거나 부의 기록이 남아 있으면 부 ─── */
+const selectedSlots = computed(() => {
+  const c = selectedCase.value
+  if (!c) return []
+  const s = selectedCaseSuite.value
+  const mine = mySlot(c) ?? 'MAIN' // 담당자가 아니면 정의 칸에 기록한다
+  const slots: { kind: TestResultSlot; ownerId: number | null; locked: boolean }[] = [
+    { kind: 'MAIN', ownerId: s ? suiteOwner(s, platformKey(c.platform)) : null, locked: mine !== 'MAIN' },
+  ]
+  if (needsSub(s, c) || hasSubRecord(c)) slots.push({ kind: 'SUB', ownerId: s?.ownerSubId ?? null, locked: mine !== 'SUB' })
+  return slots
+})
+const canCreateQa = computed(() => !isClosed.value && selectedCase.value?.result === 'FAIL' && !selectedCase.value.qaItemId)
+const createQaCls = 'inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-600'
+
 /* ─── 결과 저장 (클릭 즉시) ─── */
 const savingResult = ref(false)
-async function setResult(c: TestRunCase, result: TestRunCaseResult) {
-  if (isClosed.value || savingResult.value || c.result === result) return
+async function setResult(c: TestRunCase, slot: TestResultSlot, result: TestRunCaseResult) {
+  if (isClosed.value || savingResult.value || slotResult(c, slot) === result) return
   savingResult.value = true
   actionError.value = null
   try {
-    applyCase(await testingApi.updateRunCase(c.id, { result }))
+    applyCase(await testingApi.updateRunCase(c.id, { result, role: slot }))
   } catch (e: any) {
     actionError.value = e?.data?.message ?? t('testrun.detail.saveFailed')
   } finally {
@@ -348,21 +394,13 @@ async function setResult(c: TestRunCase, result: TestRunCaseResult) {
   }
 }
 
-/* ─── 메모 (blur 시 저장) ─── */
-const noteDraft = ref('')
-watch(selectedCase, (c, prev) => {
-  if (c?.id !== prev?.id) noteDraft.value = c?.note ?? ''
-})
-async function saveNote() {
-  const c = selectedCase.value
-  if (!c || isClosed.value) return
-  if (noteDraft.value === (c.note ?? '')) return
+/* ─── 메모 (입력창을 벗어나면 저장) ─── */
+let noteSaving: Promise<void> = Promise.resolve()
+function saveNote(c: TestRunCase, slot: TestResultSlot, note: string) {
   actionError.value = null
-  try {
-    applyCase(await testingApi.updateRunCase(c.id, { note: noteDraft.value }))
-  } catch (e: any) {
+  noteSaving = testingApi.updateRunCase(c.id, { note, role: slot }).then(applyCase, (e: any) => {
     actionError.value = e?.data?.message ?? t('testrun.detail.saveFailed')
-  }
+  })
 }
 
 /* ─── 런 종료/다시 열기 ─── */
@@ -412,7 +450,7 @@ const duplicateOpen = ref(false)
 
 /* ─── FAIL 케이스 → QA 항목 생성 ─── */
 async function openNewQa(c: TestRunCase) {
-  await saveNote() // 방금 쓴 메모도 설명에 들어가게
+  await noteSaving // 방금 쓴 메모도 설명에 들어가게
   // 만들거나 취소하고 돌아오면 이 케이스가 그대로 골라져 있게 주소에 남긴다
   await router.replace({ query: { ...route.query, case: c.id, suite: undefined } })
   void router.push({ path: '/qa/new', query: { run: runId.value, case: c.id } })
@@ -541,6 +579,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :suites="runSuites"
         :members="members"
         @select-suite="openSuitePanel"
+        @select-case="openCase"
       />
       <TestRunAssignees
         v-else-if="view === 'assignees'"
@@ -638,7 +677,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <li v-else-if="runSuites.length > 0" class="sticky top-0 z-10 border-l-4 border-slate-300 bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400">
                 {{ $t('testcase.suite.unsorted') }}
               </li>
-              <!-- 케이스 한 줄: 제목 + OS별 결과 칩. OS 구분이 없으면 결과 아이콘만 -->
+              <!-- 케이스 한 줄: 종합 결과 아이콘 + 제목 + OS별 결과 칩. ≠ 는 정·부 결과가 다르다는 표시 -->
               <li
                 v-for="r in g.rows"
                 :key="r.first.id"
@@ -648,11 +687,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   hasCase(r, selectedId) ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
                 ]"
               >
-                <button type="button" class="flex min-w-40 flex-1 items-center gap-2 py-0.5 text-left" :title="r.first.title" @click="selectRow(r)">
+                <button type="button" class="flex min-w-40 flex-1 items-center gap-2 py-0.5 text-left" :title="caseTitle(r)" :aria-label="caseTitle(r)" @click="selectRow(r)">
                   <component
-                    :is="RESULT_META[r.first.result].icon"
-                    v-if="!r.first.platform"
-                    :class="['h-4 w-4 shrink-0', RESULT_META[r.first.result].cls]"
+                    :is="RESULT_META[caseResult(r)].icon"
+                    :class="['h-4 w-4 shrink-0', RESULT_META[caseResult(r)].cls]"
                   />
                   <span
                     :class="[
@@ -660,6 +698,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       hasCase(r, selectedId) ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300',
                     ]"
                   >{{ r.first.title }}</span>
+                  <EqualNot v-if="!r.first.platform && slotsDiffer(r.first)" class="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" :aria-label="$t('testrun.detail.slotsDiffer')" />
                 </button>
                 <span v-if="r.first.platform" class="flex shrink-0 gap-1">
                   <button
@@ -667,7 +706,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     :key="c.id"
                     type="button"
                     :aria-pressed="c.id === selectedId"
-                    :aria-label="$t('testrun.detail.caseOs', { title: c.title, platform: platformLabel(platformKey(c.platform)), result: $t(`testrun.result.${c.result.toLowerCase()}`) })"
+                    :aria-label="chipLabel(c)"
+                    :title="chipLabel(c)"
                     :class="[
                       'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-3xs font-medium transition-colors',
                       c.id === selectedId
@@ -678,6 +718,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   >
                     {{ platformLabel(platformKey(c.platform)) }}
                     <component :is="RESULT_META[c.result].icon" :class="['h-3.5 w-3.5 shrink-0', RESULT_META[c.result].cls]" />
+                    <EqualNot v-if="slotsDiffer(c)" class="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   </button>
                 </span>
               </li>
@@ -747,11 +788,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t(`testcase.fields.${f.k}`) }}</dt>
                 <dd class="text-slate-600 dark:text-slate-300">{{ f.v }}</dd>
               </div>
-              <div v-if="selectedCaseSuite" class="flex gap-1">
+              <div v-if="selectedCaseSuite && selectedSlots.length === 1" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.suite.ownerMainId') }}</dt>
                 <dd class="min-w-0"><TestOwnerName :member-id="suiteOwner(selectedCaseSuite, platformKey(selectedCase.platform))" :members="members" /></dd>
               </div>
-              <div v-if="selectedCase.executedBy" class="flex gap-1">
+              <div v-if="selectedCase.executedBy && selectedSlots.length === 1" class="flex gap-1">
                 <dt class="text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.tester') }}</dt>
                 <dd class="text-slate-600 dark:text-slate-300">{{ memberName(selectedCase.executedBy) ?? '—' }}</dd>
               </div>
@@ -813,54 +854,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
             </div>
 
-            <!-- 결과 버튼 -->
-            <div class="mt-5 flex flex-wrap items-center gap-2">
-              <button
-                v-for="b in RESULT_BUTTONS"
-                :key="b.key"
-                type="button"
-                :disabled="isClosed || savingResult"
-                :class="[
-                  'rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-                  selectedCase.result === b.key ? b.active : b.idle,
-                ]"
-                @click="setResult(selectedCase, b.key)"
-              >
-                {{ $t('testrun.result.' + b.key.toLowerCase()) }}
-              </button>
-              <button
-                v-if="selectedCase.result !== 'PENDING'"
-                type="button"
-                :disabled="isClosed || savingResult"
-                class="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-500 dark:hover:text-slate-300"
-                @click="setResult(selectedCase, 'PENDING')"
-              >
-                <RotateCcw class="h-3 w-3" /> {{ $t('testrun.detail.resetToPending') }}
-              </button>
-              <button
-                v-if="selectedCase.result === 'FAIL' && !selectedCase.qaItemId"
-                type="button"
-                :disabled="isClosed"
-                class="ml-auto inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-600 disabled:opacity-60"
-                @click="openNewQa(selectedCase)"
-              >
+            <!-- 결과·메모 — 부담당자가 있으면 정·부 칸을 나눠 보인다 -->
+            <div v-if="selectedSlots.length > 1" class="mt-5 flex flex-wrap items-center gap-2 text-xs">
+              <span class="font-medium text-slate-500 dark:text-slate-400">{{ selectedCase.platform ? $t('testrun.detail.osResult', { platform: platformLabel(platformKey(selectedCase.platform)) }) : $t('testrun.detail.osResultCommon') }}</span>
+              <TestResultBadge :result="selectedCase.result" />
+              <span v-if="slotsDiffer(selectedCase)" class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                <EqualNot class="h-3.5 w-3.5 shrink-0" /> {{ $t('testrun.detail.slotsDiffer') }}
+              </span>
+              <button v-if="canCreateQa" type="button" :class="['ml-auto', createQaCls]" @click="openNewQa(selectedCase)">
                 <Bug class="h-3.5 w-3.5" /> {{ $t('testrun.detail.createQa') }}
               </button>
             </div>
-
-            <!-- 메모 -->
-            <label class="mt-5 block">
-              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('testrun.detail.note') }}</span>
-              <textarea
-                v-model="noteDraft"
-                rows="3"
-                maxlength="4000"
-                :disabled="isClosed"
-                :placeholder="$t('testrun.detail.notePlaceholder')"
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500 dark:disabled:bg-slate-800"
-                @blur="saveNote"
-              />
-            </label>
+            <div :class="selectedSlots.length > 1 ? 'mt-2 space-y-2' : 'mt-5'">
+              <RunCaseResultSlot
+                v-for="s in selectedSlots"
+                :key="`${selectedCase.id}-${s.kind}`"
+                :kind="s.kind"
+                :item="selectedCase"
+                :owner-id="s.ownerId"
+                :members="members"
+                :closed="isClosed"
+                :saving="savingResult"
+                :framed="selectedSlots.length > 1"
+                :locked="s.locked"
+                @result="setResult(selectedCase!, s.kind, $event)"
+                @note="saveNote(selectedCase!, s.kind, $event)"
+              >
+                <template v-if="selectedSlots.length === 1 && canCreateQa" #actions>
+                  <button type="button" :class="['ml-auto', createQaCls]" @click="openNewQa(selectedCase!)">
+                    <Bug class="h-3.5 w-3.5" /> {{ $t('testrun.detail.createQa') }}
+                  </button>
+                </template>
+              </RunCaseResultSlot>
+            </div>
 
             <!-- 연결 QA 변경 내역 -->
             <section v-if="selectedCase.qaItemId" class="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">

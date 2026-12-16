@@ -90,7 +90,14 @@
       "tester": "Tester",
       "qaHistory": "Linked QA history",
       "qaHistoryEmpty": "No changes since the QA was created.",
-      "caseOs": "{title} · {platform} · {result}"
+      "caseOs": "{title} · {platform} · {result}",
+      "caseCombined": "{title} · overall {result}",
+      "slotsDiffer": "Owner and backup results differ",
+      "osResult": "{platform} result",
+      "osResultCommon": "Result",
+      "recordFor": "Record for them",
+      "recordedBy": "Recorded by {name}",
+      "noNote": "No note"
     },
     "qa": {
       "noteLabel": "Note"
@@ -144,7 +151,13 @@
       "precondition": "Scenario precondition",
       "expectedResult": "Scenario expected result",
       "discardConfirm": "This scenario has unsaved changes. Leave without saving?",
-      "discard": "Leave"
+      "discard": "Leave",
+      "suggested": "Overall result",
+      "suggestedFail": "{n} failed",
+      "suggestedDiffer": "{n} differ between owners",
+      "apply": "Apply",
+      "suggestedPending": "The overall result appears once every case has been run.",
+      "resultMismatch": "The selected result differs from the overall result."
     },
     "report": {
       "combined": "Per TC",
@@ -173,7 +186,20 @@
       "progress": "Progress",
       "byScenarioHint": "Scenario rows count TCs; the rows below count run items per OS.",
       "expandPlatforms": "Show OS rows",
-      "collapsePlatforms": "Hide OS rows"
+      "collapsePlatforms": "Hide OS rows",
+      "byOwner": "Results by owner",
+      "byOwnerHint": "Counts the run items each person is assigned. Results recorded on their behalf count here too.",
+      "colOwner": "Assignee",
+      "colRole": "Role",
+      "role": {
+        "MAIN": "Owner",
+        "SUB": "Backup"
+      },
+      "differ": "Cases where owner and backup differ",
+      "differHint": "Select a row to open that item.",
+      "colCase": "Case",
+      "suggestion": "Suggested",
+      "subProgress": "{name} {executed}/{total}"
     },
     "duplicate": {
       "button": "Duplicate",

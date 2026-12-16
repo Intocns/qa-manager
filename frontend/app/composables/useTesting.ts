@@ -10,6 +10,7 @@ import type {
   TestFlowSummary,
   TestRun,
   TestRunCase,
+  TestResultSlot,
   TestRunCaseResult,
   TestRunCreateRequest,
   TestRunDetail,
@@ -72,7 +73,7 @@ export function useTesting() {
     updateRun: (id: number, body: { closed: boolean }) =>
       api<TestRun>(`/api/test-runs/${id}`, { method: 'PATCH', body }),
     removeRun: (id: number) => api(`/api/test-runs/${id}`, { method: 'DELETE' }),
-    updateRunCase: (id: number, body: { result?: TestRunCaseResult; note?: string; qaItemId?: number }) =>
+    updateRunCase: (id: number, body: { result?: TestRunCaseResult; note?: string; qaItemId?: number; role?: TestResultSlot }) =>
       api<TestRunCase>(`/api/test-run-cases/${id}`, { method: 'PATCH', body }),
     /** 회차별 시나리오 정보 전체 교체 (null 은 비움) */
     updateRunSuite: (id: number, body: Pick<TestRunSuite, 'owners' | 'ownerSubId' | 'reviewerId' | 'status' | 'result'

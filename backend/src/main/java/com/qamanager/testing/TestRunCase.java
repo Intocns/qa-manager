@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 런 × 케이스 실행 항목. 생성 시점의 케이스 스냅샷(title/steps/priority)을 보관해
@@ -24,6 +25,13 @@ public class TestRunCase extends BaseEntity {
     public enum Result { PENDING, PASS, FAIL, BLOCKED, SKIP, NT, NA }
 
     public enum Platform { PC, ANDROID, IOS }
+
+    /** 결과를 남기는 칸 — 담당자(정) / 담당자(부) */
+    public enum Slot { MAIN, SUB }
+
+    /** 정·부가 모두 기록했을 때 앞선 결과를 쓴다. 한 사람이 확인(Pass)했으면 다른 사람이 건너뛰었어도 확인된 것으로 본다. */
+    private static final List<Result> SLOT_ORDER =
+        List.of(Result.FAIL, Result.BLOCKED, Result.PASS, Result.NT, Result.SKIP, Result.NA);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -76,11 +84,23 @@ public class TestRunCase extends BaseEntity {
     @Column(name = "priority", nullable = false, length = 20)
     private String priority;
 
+    /** 정·부 칸을 합친 OS 결과 ({@link #combine}). 목록·통계는 이 값을 읽는다. */
     @Column(name = "result", nullable = false, length = 20)
     private String result = Result.PENDING.name();
 
+    /** 담당자(정) 칸의 결과. 메모·시각·기록한 사람은 note·executedAt·executedBy. */
+    @Column(name = "main_result", nullable = false, length = 20)
+    private String mainResult = Result.PENDING.name();
+
+    /** 담당자(부) 칸의 결과 */
+    @Column(name = "sub_result", nullable = false, length = 20)
+    private String subResult = Result.PENDING.name();
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
+
+    @Column(name = "sub_note", columnDefinition = "TEXT")
+    private String subNote;
 
     /** FAIL 에서 생성한 QA 항목 링크. */
     @Column(name = "qa_item_id")
@@ -89,9 +109,15 @@ public class TestRunCase extends BaseEntity {
     @Column(name = "executed_at")
     private LocalDateTime executedAt;
 
-    /** 테스터 — 결과를 마지막으로 기록한 멤버 */
+    /** 테스터 — 담당자(정) 칸의 결과를 마지막으로 기록한 멤버 */
     @Column(name = "executed_by")
     private Long executedBy;
+
+    @Column(name = "sub_executed_at")
+    private LocalDateTime subExecutedAt;
+
+    @Column(name = "sub_executed_by")
+    private Long subExecutedBy;
 
     protected TestRunCase() {}
 
@@ -140,22 +166,63 @@ public class TestRunCase extends BaseEntity {
         copy.priority = src.priority;
         if (keepResult) {
             copy.result = src.result;
+            copy.mainResult = src.mainResult;
             copy.note = src.note;
             copy.executedAt = src.executedAt;
             copy.executedBy = src.executedBy;
+            copy.subResult = src.subResult;
+            copy.subNote = src.subNote;
+            copy.subExecutedAt = src.subExecutedAt;
+            copy.subExecutedBy = src.subExecutedBy;
             copy.qaItemId = qaItemId;
         }
         return copy;
     }
 
-    public void recordResult(String result, String note, Long qaItemId, Long memberId) {
+    /** 한 칸에 결과·메모를 남기고 OS 결과를 다시 계산한다. QA 링크는 칸과 상관없이 항목에 하나다. */
+    public void recordResult(Slot slot, String result, String note, Long qaItemId, Long memberId) {
         if (result != null) {
-            this.result = result;
             boolean pending = Result.PENDING.name().equals(result);
-            this.executedAt = pending ? null : LocalDateTime.now();
-            this.executedBy = pending ? null : memberId;
+            LocalDateTime at = pending ? null : LocalDateTime.now();
+            Long by = pending ? null : memberId;
+            if (slot == Slot.SUB) {
+                this.subResult = result;
+                this.subExecutedAt = at;
+                this.subExecutedBy = by;
+            } else {
+                this.mainResult = result;
+                this.executedAt = at;
+                this.executedBy = by;
+            }
+            this.result = combine(mainResult, subResult);
         }
-        if (note != null) this.note = note.isBlank() ? null : note;
+        if (note != null) {
+            if (slot == Slot.SUB) this.subNote = note.isBlank() ? null : note;
+            else this.note = note.isBlank() ? null : note;
+        }
         if (qaItemId != null) this.qaItemId = qaItemId == 0 ? null : qaItemId;
+    }
+
+    /**
+     * 정·부 결과를 OS 결과 하나로. 부가 미수행이면 정의 결과를 쓰고,
+     * 정이 미수행이면 부가 Fail 일 때만 Fail 이고 나머지는 미수행이다. (프론트 combineSlots 와 같은 규칙)
+     */
+    static String combine(String main, String sub) {
+        String pending = Result.PENDING.name();
+        String fail = Result.FAIL.name();
+        if (pending.equals(sub)) return main;
+        if (pending.equals(main)) return fail.equals(sub) ? fail : pending;
+        return SLOT_ORDER.stream().map(Result::name).filter(r -> r.equals(main) || r.equals(sub)).findFirst().orElse(main);
+    }
+
+    /** 담당자(부) 칸에 남은 기록이 있는지 — 부담당자를 해제해도 남는다 */
+    public boolean hasSubRecord() {
+        return !Result.PENDING.name().equals(subResult) || subNote != null;
+    }
+
+    /** 정·부 중 늦은 수행 시각 */
+    public LocalDateTime lastExecutedAt() {
+        if (executedAt == null || subExecutedAt == null) return executedAt == null ? subExecutedAt : executedAt;
+        return executedAt.isAfter(subExecutedAt) ? executedAt : subExecutedAt;
     }
 }

@@ -24,7 +24,8 @@
       "notImplemented": "데모 mock 미구현 경로: {method} {path}",
       "adminOnly": "관리자만 사용할 수 있는 기능입니다.",
       "cannotChangeOwnRole": "자신의 권한은 변경할 수 없습니다.",
-      "invalidAccountRole": "올바르지 않은 권한 값입니다."
+      "invalidAccountRole": "올바르지 않은 권한 값입니다.",
+      "noSubOwner": "담당자(부)가 없는 시나리오입니다."
     }
   }
 }

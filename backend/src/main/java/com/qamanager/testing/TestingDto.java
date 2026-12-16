@@ -52,14 +52,21 @@ public class TestingDto {
 
     /* ─────────────── Case ─────────────── */
 
-    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목 */
+    /** 담당자(부) 칸에 남긴 결과. 정의 칸은 실행 항목의 mainResult·note·executedAt·executedBy */
+    public record SubResult(String result, String note, LocalDateTime executedAt, Long executedBy) {
+        static SubResult from(TestRunCase c) {
+            return new SubResult(c.getSubResult(), c.getSubNote(), c.getSubExecutedAt(), c.getSubExecutedBy());
+        }
+    }
+
+    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목. result 는 정·부를 합친 결과 */
     public record CaseRunItem(
         Long runCaseId, String platform, String result, Long executedBy, LocalDateTime executedAt,
-        String note, Long qaItemId
+        String note, Long qaItemId, String mainResult, SubResult sub
     ) {
         static CaseRunItem from(TestRunCase c) {
             return new CaseRunItem(c.getId(), c.getPlatform(), c.getResult(), c.getExecutedBy(), c.getExecutedAt(),
-                c.getNote(), c.getQaItemId());
+                c.getNote(), c.getQaItemId(), c.getMainResult(), SubResult.from(c));
         }
     }
 
@@ -177,11 +184,13 @@ public class TestingDto {
      */
     public record RunDuplicateRequest(@Size(max = 150) String name, Boolean keepResults) {}
 
+    /** result: 정·부를 합친 OS 결과. mainResult·note·executedAt·executedBy 는 담당자(정) 칸, sub 는 담당자(부) 칸 */
     public record RunCaseResponse(
         Long id, Long runId, Long runSuiteId, Long caseId, String platform, int sortOrder,
         String title, String precondition, JsonNode steps, String priority,
         String code, String categoryMid, String categorySub, String screenId, String requirementId, String testData,
-        String result, String note, Long qaItemId, LocalDateTime executedAt, Long executedBy
+        String result, String note, Long qaItemId, LocalDateTime executedAt, Long executedBy,
+        String mainResult, SubResult sub
     ) {}
 
     /** OS 하나의 담당자(정). platform null = 공통. 응답의 memberId null 은 미지정, 요청에서는 null·0 이 해제. */
@@ -230,7 +239,7 @@ public class TestingDto {
 
     /**
      * 로그인한 사람이 지금 할 테스트 — 런 시나리오 하나.
-     * role: OWNER_MAIN / OWNER_SUB / REVIEWER. nextRunCaseId: 남은 첫 실행 항목 (없으면 null)
+     * role: OWNER_MAIN / OWNER_SUB / REVIEWER. 정·부는 자기 칸, 확인자는 합친 결과 기준. nextRunCaseId: 남은 첫 실행 항목 (없으면 null)
      */
     public record TodoResponse(
         Long runSuiteId, Long runId, String runName, String updateVersion, Long projectId, String projectName,
@@ -240,5 +249,10 @@ public class TestingDto {
 
     public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases) {}
 
-    public record RunCaseUpdateRequest(String result, String note, Long qaItemId) {}
+    /** role: 결과·메모를 남길 칸(MAIN/SUB). 생략하면 기록하는 사람이 그 OS의 정이 아닌 부담당자일 때만 SUB */
+    public record RunCaseUpdateRequest(String result, String note, Long qaItemId, String role) {
+        public RunCaseUpdateRequest(String result, String note, Long qaItemId) {
+            this(result, note, qaItemId, null);
+        }
+    }
 }
