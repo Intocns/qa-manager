@@ -664,6 +664,50 @@ class TestingServiceTest {
         org.mockito.Mockito.verify(runRepository, org.mockito.Mockito.never()).save(any());
     }
 
+    @Test
+    void 런_복제는_흐름과_케이스를_가져간다() {
+        TestRun src = withId(new TestRun(5L, "1차"), 100L);
+        src.drawFlow("{\"nodes\":[1]}");
+        TestRunSuite corp = withId(new TestRunSuite(100L, suite(30L, "주문 확인", 2), 0), 7L);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        when(runRepository.findById(100L)).thenReturn(Optional.of(src));
+        AtomicLong ids = new AtomicLong(199);
+        java.util.concurrent.atomic.AtomicReference<TestRun> saved = new java.util.concurrent.atomic.AtomicReference<>();
+        when(runRepository.save(any())).thenAnswer(inv -> {
+            saved.set(withId(inv.getArgument(0), ids.incrementAndGet()));
+            return saved.get();
+        });
+        when(runRepository.findById(200L)).thenAnswer(inv -> Optional.of(saved.get()));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(any())).thenReturn(List.of(corp));
+        ArgumentCaptor<TestRunSuite> copy = ArgumentCaptor.forClass(TestRunSuite.class);
+        when(runSuiteRepository.save(copy.capture())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
+
+        TestingDto.RunDetailResponse out = service.duplicateRun(100L, null, false);
+
+        assertThat(out.flow().get("nodes").size()).isEqualTo(1);
+        assertThat(copy.getValue()).extracting(TestRunSuite::getFlowNode, TestRunSuite::getBranchKey, TestRunSuite::getBranchLabel)
+            .containsExactly("n3", "f1:b2", "기업");
+        assertThat(out.suites().getFirst()).extracting(TestingDto.RunSuiteResponse::flowNode, TestingDto.RunSuiteResponse::branchKey,
+            TestingDto.RunSuiteResponse::branchLabel).containsExactly("n3", "f1:b2", "기업");
+        // 업데이트 복제가 쓰는 복사도 같은 흐름을 가져간다
+        assertThat(TestRun.copyOf(src, 9L, true).getFlowJson()).isEqualTo("{\"nodes\":[1]}");
+    }
+
+    @Test
+    void 케이스_수행_이력에는_흐름의_케이스_이름이_나온다() {
+        TestCase tc = testCase(3L, 30L);
+        TestRunSuite corp = withId(new TestRunSuite(100L, suite(30L, "주문 확인", 2), 0), 7L);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        when(caseRepository.findById(3L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findByCaseIdIn(List.of(3L))).thenReturn(List.of(
+            withId(new TestRunCase(100L, 7L, tc, 0, "IOS"), 11L), withId(new TestRunCase(100L, tc, 1, "IOS"), 12L)));
+        when(runRepository.findAllById(any())).thenReturn(List.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runSuiteRepository.findAllById(any())).thenReturn(List.of(corp));
+
+        assertThat(service.listCaseRuns(3L).getFirst().items())
+            .extracting(TestingDto.CaseRunItem::branchLabel).containsExactly("기업", null);
+    }
+
     private static TestingDto.RunSuiteUpdateRequest suiteUpdate(Long ownerMainId, List<TestingDto.SuiteOwner> owners) {
         return new TestingDto.RunSuiteUpdateRequest(ownerMainId, null, null, "IN_PROGRESS", "PENDING", null, null, null, null, owners);
     }

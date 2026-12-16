@@ -44,6 +44,7 @@ public class TestRun extends BaseEntity {
     /** 다른 업데이트로 복제. keepClosed 면 종료 시각도 그대로 가져간다. */
     public static TestRun copyOf(TestRun src, Long updateId, boolean keepClosed) {
         TestRun copy = new TestRun(updateId, src.name);
+        copy.flowJson = src.flowJson;
         if (keepClosed) copy.closedAt = src.closedAt;
         return copy;
     }

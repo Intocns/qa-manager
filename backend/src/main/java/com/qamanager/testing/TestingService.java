@@ -178,6 +178,10 @@ public class TestingService {
         Map<Long, com.qamanager.projectupdate.ProjectUpdate> updates = new HashMap<>();
         updateRepository.findAllById(runs.stream().map(TestRun::getUpdateId).distinct().toList())
             .forEach(u -> updates.put(u.getId(), u));
+        Map<Long, String> branchLabels = new HashMap<>();
+        runSuiteRepository.findAllById(byRun.values().stream().flatMap(List::stream)
+                .map(TestRunCase::getRunSuiteId).filter(Objects::nonNull).distinct().toList())
+            .forEach(s -> branchLabels.put(s.getId(), s.getBranchLabel()));
         return runs.stream().map(run -> {
             List<TestRunCase> items = byRun.get(run.getId()).stream()
                 .sorted(java.util.Comparator.comparing(TestRunCase::getSortOrder).thenComparing(TestRunCase::getId)).toList();
@@ -186,7 +190,7 @@ public class TestingService {
             return new TestingDto.CaseRunHistory(run.getId(), run.getName(), run.getUpdateId(),
                 u != null ? u.getVersion() : null, u != null ? u.getTitle() : null,
                 run.getCreatedAt(), run.getClosedAt(), changed,
-                items.stream().map(TestingDto.CaseRunItem::from).toList());
+                items.stream().map(rc -> TestingDto.CaseRunItem.from(rc, branchLabels.get(rc.getRunSuiteId()))).toList());
         }).toList();
     }
 
@@ -472,7 +476,7 @@ public class TestingService {
         List<TestRunSuite> suites = runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
         return new TestingDto.RunDetailResponse(toRunResponse(run, countsOf(items), suites, platforms),
             suites.stream().map(s -> TestingDto.RunSuiteResponse.from(s, platforms.getOrDefault(s.getId(), List.of()))).toList(),
-            cases);
+            cases, run.getFlowJson() == null ? null : MAPPER.readTree(run.getFlowJson()));
     }
 
     @Transactional
@@ -492,7 +496,9 @@ public class TestingService {
         TestRun src = findRun(runId);
         String copyName = name == null || name.isBlank() ? src.getName() + " (복제)" : name.trim();
         if (copyName.length() > 150) copyName = copyName.substring(0, 150);
-        TestRun run = runRepository.save(new TestRun(src.getUpdateId(), copyName));
+        TestRun copy = new TestRun(src.getUpdateId(), copyName);
+        copy.drawFlow(src.getFlowJson());
+        TestRun run = runRepository.save(copy);
         TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, Map.of());
         return getRunDetail(run.getId());
     }

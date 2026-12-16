@@ -138,6 +138,9 @@ public class TestRunSuite extends BaseEntity {
         copy.runId = runId;
         copy.suiteId = src.suiteId;
         copy.sortOrder = src.sortOrder;
+        copy.flowNode = src.flowNode;
+        copy.branchKey = src.branchKey;
+        copy.branchLabel = src.branchLabel;
         copy.code = src.code;
         copy.name = src.name;
         copy.category = src.category;

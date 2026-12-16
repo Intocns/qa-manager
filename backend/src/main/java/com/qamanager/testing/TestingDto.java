@@ -59,14 +59,14 @@ public class TestingDto {
         }
     }
 
-    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목. result 는 정·부를 합친 결과 */
+    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목. result 는 정·부를 합친 결과, branchLabel 은 흐름에서 나뉜 케이스 이름 */
     public record CaseRunItem(
         Long runCaseId, String platform, String result, Long executedBy, LocalDateTime executedAt,
-        String note, Long qaItemId, String mainResult, SubResult sub
+        String note, Long qaItemId, String mainResult, SubResult sub, String branchLabel
     ) {
-        static CaseRunItem from(TestRunCase c) {
+        static CaseRunItem from(TestRunCase c, String branchLabel) {
             return new CaseRunItem(c.getId(), c.getPlatform(), c.getResult(), c.getExecutedBy(), c.getExecutedAt(),
-                c.getNote(), c.getQaItemId(), c.getMainResult(), SubResult.from(c));
+                c.getNote(), c.getQaItemId(), c.getMainResult(), SubResult.from(c), branchLabel);
         }
     }
 
@@ -217,13 +217,15 @@ public class TestingDto {
 
     /**
      * 회차(런)별 시나리오 수행 정보. 멤버는 id 만 — 이름은 프론트의 멤버 목록으로 그린다.
+     * flowNode·branchKey·branchLabel: 분기가 있는 런에서 흐름의 카드, 나뉜 갈래 조합, 케이스 이름.
      * owners: 실행 항목이 있는 OS마다 담당자(정). ownerMainId: 모든 OS의 담당자(정)가 같은 사람일 때만 값이 있다.
      */
     public record RunSuiteResponse(
         Long id, Long runId, Long suiteId, int sortOrder, String code, String name, String category,
         String priority, String precondition, String expectedResult,
         Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result, String note,
-        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<SuiteOwner> owners
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<SuiteOwner> owners,
+        String flowNode, String branchKey, String branchLabel
     ) {
         /** platformKeys: 이 시나리오에 실행 항목이 있는 OS */
         static RunSuiteResponse from(TestRunSuite s, List<String> platformKeys) {
@@ -231,7 +233,8 @@ public class TestingDto {
                 s.getName(), s.getCategory(), s.getPriority(), s.getPrecondition(), s.getExpectedResult(),
                 s.commonOwner(platformKeys), s.getOwnerSubId(), s.getReviewerId(),
                 s.getStatus(), s.getResult(), s.getNote(), s.getStartedAt(), s.getCompletedAt(), s.getReviewedAt(),
-                platformKeys.stream().map(k -> new SuiteOwner(RunPlatforms.platform(k), s.getOwners().get(k))).toList());
+                platformKeys.stream().map(k -> new SuiteOwner(RunPlatforms.platform(k), s.getOwners().get(k))).toList(),
+                s.getFlowNode(), s.getBranchKey(), s.getBranchLabel());
         }
     }
 
@@ -263,10 +266,12 @@ public class TestingDto {
     public record TodoResponse(
         Long runSuiteId, Long runId, String runName, String updateVersion, Long projectId, String projectName,
         String suiteCode, String suiteName, String role, String status,
-        long total, long executed, long fail, List<PlatformCount> remaining, Long nextRunCaseId
+        long total, long executed, long fail, List<PlatformCount> remaining, Long nextRunCaseId,
+        String branchLabel
     ) {}
 
-    public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases) {}
+    /** flow: 시나리오 흐름 그림. 분기가 없는 런은 null */
+    public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases, JsonNode flow) {}
 
     /** role: 결과·메모를 남길 칸(MAIN/SUB). 생략하면 기록하는 사람이 그 OS의 정이 아닌 부담당자일 때만 SUB */
     public record RunCaseUpdateRequest(String result, String note, Long qaItemId, String role) {
