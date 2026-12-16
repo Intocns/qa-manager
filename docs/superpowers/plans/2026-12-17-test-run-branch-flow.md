@@ -42,7 +42,7 @@
 
 ---
 
-### 작업 1: 백엔드 저장과 런 생성
+### Task 1: 백엔드 저장과 런 생성
 
 **Files:**
 - Create: `backend/src/main/resources/db/migration/V34__test_run_flow.sql`
@@ -86,7 +86,7 @@ assertThat(ownersOf("f1:b9")).doesNotContainKey("ANDROID");
 - [ ] **1.5** `createRun` 을 구현한다. 시나리오마다 하나이던 `runSuiteIdBySuite` 를 `Map<Long, List<Long>>` 로 바꾸고, `flow` 가 없으면 `orderedSuites` 결과를 `branchKey=""` 한 줄씩으로 본다. 한 경로로 합쳐 기존 동작과 같은 코드를 쓴다. TC 항목은 런 시나리오마다 만든다. `ownersFrom` 은 `Map<Long, List<TestRunSuite>>` 를 돌려준다. 부담당자·확인자도 같은 규칙으로 이어받는다.
 - [ ] **1.6** 같은 명령 → 모두 통과. 커밋 `feat(testing): 런 흐름 분기 저장과 케이스별 런 시나리오 생성`.
 
-### 작업 2: 백엔드 조회·복제·MCP
+### Task 2: 백엔드 조회·복제·MCP
 
 **Files:**
 - Modify: `TestingDto.java`, `TestingService.java`, `TestAssignmentService.java`, `TestRun.java`, `TestRunSuite.java`, `mcp/tools/TestingToolsConfig.java`, `docs/MCP_INTEGRATION.md`
@@ -115,7 +115,7 @@ assertThat(service.listCaseRuns(3L).getFirst().items()).extracting(TestingDto.Ca
 - [ ] **2.3** MCP `get_test_run` 설명에 `suites[].branchLabel` 의 뜻을, `create_test_run` 설명에 분기는 화면에서만 만들 수 있음을 적는다. 문서도 같게 고친다.
 - [ ] **2.4** `./gradlew test` → 실패 0. 커밋 `feat(testing): 런 조회·복제·할 일·MCP 에 케이스 이름 표시`.
 
-### 작업 3: 흐름 계산
+### Task 3: 흐름 계산
 
 **Files:**
 - Create: `frontend/app/utils/runFlow.ts`, `frontend/tests/runFlow.test.ts`
@@ -187,7 +187,7 @@ test('리포트 줄은 항목의 케이스로 정한다', () => {
 - [ ] **3.2** `npm test` → 실패 확인 → 구현 → 통과. `npm run typecheck` 통과.
 - [ ] **3.3** 커밋 `feat(testing): 런 흐름 분기 계산`.
 
-### 작업 4: 흐름 편집과 이어받기
+### Task 4: 흐름 편집과 이어받기
 
 **Files:** Modify `runFlow.ts`, `runFlow.test.ts`
 
@@ -235,7 +235,7 @@ test('자동 정렬은 모든 화살표가 왼쪽에서 오른쪽이고 카드�
 
 - [ ] **4.2** 구현 → `npm test` 통과. 커밋 `feat(testing): 런 흐름 편집과 이전 런 이어받기`.
 
-### 작업 5: 공통 타입·데모 API·이름 표시
+### Task 5: 공통 타입·데모 API·이름 표시
 
 **Files:**
 - Modify: `types/api.ts`, `utils/testRunMetrics.ts`, `demo/{api,db,seed}.ts`, `pages/run/[id].vue`, `TestRunSuitePanel.vue`, `TestRunAssignees.vue`, `TestRunReport.vue`, `MyTestTodos.vue`, `TestCaseDetailPanel.vue`, `pages/qa/new.vue`, i18n
@@ -251,7 +251,7 @@ test('자동 정렬은 모든 화살표가 왼쪽에서 오른쪽이고 카드�
 - [ ] **5.3** 데모 API 의 런 생성·상세·복제·할 일이 작업 1·2 와 같은 규칙으로 동작하게 하고, 시드에 회원 유형 분기가 있는 진행 중 런을 하나 넣는다(기업의 주문 확인만 Fail).
 - [ ] **5.4** `npm test && npm run typecheck` 통과. 데모에서 시드 런을 열어 `주문 확인 · 일반`, `주문 확인 · 기업` 이 따로 보이고 기존 런의 숫자가 그대로인지 확인. 커밋 `feat(testing): 화면과 데모에 케이스별 시나리오 표시`.
 
-### 작업 6: 새 런 화면의 캔버스
+### Task 6: 새 런 화면의 캔버스
 
 **Files:**
 - Create: `RunFlowCanvas.vue`, `RunFlowEditor.vue`, `RunFlowNodePanel.vue`
@@ -275,7 +275,7 @@ test('자동 정렬은 모든 화살표가 왼쪽에서 오른쪽이고 카드�
 - [ ] **6.8** 제출: `flow` 가 있고 `hasFork` 면 `flow` 와 케이스별 `owners` 를 보내고 `suiteOrder` 는 뺀다. 분기가 없으면 지금과 같은 요청이고, 캔버스를 열어 둔 상태면 `suiteOrder` 는 `flowVariants` 의 순서다. 항목 수는 케이스까지 센다. 이탈 확인(`dirty`)에 흐름 변경을 넣는다.
 - [ ] **6.9** 데모 확인: 로그인 → 회원 유형(일반/기업) → 주문 확인(케이스별) → 로그아웃을 만들고 항목 수가 미리보기와 같은지, 키보드만으로 같은 흐름이 되는지, 390px 에서 설정 칸이 아래에 놓이고 가로로 넘치지 않는지, 다크모드, 분기 없이 만든 요청 본문에 `flow` 가 없는지. 커밋 `feat(testing): 새 런에서 시나리오 흐름 분기 만들기`.
 
-### 작업 7: 이전 런에서 시작
+### Task 7: 이전 런에서 시작
 
 **Files:** Modify `pages/run/new.vue`, `utils/testRunSetup.ts`
 
@@ -283,7 +283,7 @@ test('자동 정렬은 모든 화살표가 왼쪽에서 오른쪽이고 카드�
 - [ ] **7.2** `fromRun` 의 `deletedCases` 는 삭제된 TC 가 케이스마다 있어도 한 번만 센다. 런 시나리오 id 대신 원본 시나리오로 묶는다.
 - [ ] **7.3** 데모 확인: 시드 런에서 「실패·차단만」 → 주문 확인은 기업만 체크, 로그인은 빠짐, 바로 만들 수 있음. 「전체」 → 원래 흐름과 같음. 커밋 `feat(testing): 이 구성으로 새 런에서 흐름 이어받기`.
 
-### 작업 8: 실행 화면과 리포트
+### Task 8: 실행 화면과 리포트
 
 **Files:**
 - Create: `RunFlowProgress.vue`, `RunBranchReport.vue`
@@ -298,7 +298,7 @@ test('자동 정렬은 모든 화살표가 왼쪽에서 오른쪽이고 카드�
 - [ ] **8.3** `RunBranchReport`: 분기마다 표 하나. 열은 TC, Pass, Fail, Block, 미수행, 결과. TC 단위(`combinedByCase`)로 세고 결과는 `combineResults`. Skip·NT·NA 가 있으면 「기타」 열을 더해 합이 맞게 한다. 표 아래에 「공통 시나리오는 케이스마다 포함되어 합계가 런 전체보다 큽니다」와 빠진 항목 수를 적는다.
 - [ ] **8.4** 데모 확인: 시드 런에서 일반 줄 Fail 0, 기업 줄 Fail 1 이상, 런 합계의 TC 수에 로그인이 한 번만 셈. 주문 확인 · 기업의 다음이 로그아웃인지. 분기 없는 런에 흐름 탭과 표가 없는지. 커밋 `feat(testing): 실행 화면 흐름 탭과 케이스별 결과 표`.
 
-### 작업 9: 전체 확인과 문서
+### Task 9: 전체 확인과 문서
 
 - [ ] **9.1** `docs/FEATURES.md` 의 테스트 런 절에 분기 만들기, 케이스별 수행, 흐름 탭, 케이스별 결과, 이어받기를 적는다.
 - [ ] **9.2** 임시 MariaDB 에 V33 까지 적용해 런을 넣고 V34 적용 전후의 런 통계가 같은지 비교한다. 운영 DB 와 연결된 `newintopet` 은 쓰지 않는다.
