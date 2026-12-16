@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { ChevronDown, Info, Loader2, Minus, Plus, Search } from '@lucide/vue'
+import { ChevronDown, GitFork, Info, Loader2, Minus, Plus, Search } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import FormPage from '~/components/base/FormPage.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import RunFlowEditor from '~/components/feature/testing/RunFlowEditor.vue'
 import ScenarioFlow from '~/components/feature/testing/ScenarioFlow.vue'
 import type { FlowStep } from '~/components/feature/testing/ScenarioFlow.vue'
+import {
+  chainFlow, flowProblems, flowVariants, hasFork, keepLayout, removeScenario as dropFromFlow, restoreScenario as putBackInFlow,
+} from '~/utils/runFlow'
+import type { FlowVariant } from '~/utils/runFlow'
 import { PLATFORM_LABELS, platformOf } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import {
-  activePlatforms, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
+  activePlatforms, branchOwner, clearBranchOwners, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
   reorderVisible, RUN_NAME_MAX, RUN_PLATFORMS, setOwner, SOURCE_SCOPES, suiteOrder, toItems, togglePlatform,
 } from '~/utils/testRunSetup'
-import type { OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
+import type { BranchOwnerPlan, OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
 import { queryId } from '~/utils/queryState'
-import type { Member, Project, ProjectUpdate, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
+import type { Member, Project, ProjectUpdate, RunFlow, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
 
 /**
  * 새 테스트 런 — /run/new?project=1
@@ -55,6 +60,10 @@ const plan = ref<PlatformPlan>(new Map())
 const owners = ref<OwnerPlan>(new Map())
 /** 시나리오 순서(흐름). 케이스를 모두 뺀 시나리오도 자리를 지킨다 */
 const order = ref<number[]>([])
+/** 분기가 있는 시나리오 흐름. null 이면 order 순서대로 한 줄 */
+const flow = ref<RunFlow | null>(null)
+/** 케이스별로 나뉜 항목의 담당자(정) — 없으면 시나리오 담당자를 따른다 */
+const branchOwners = ref<BranchOwnerPlan>(new Map())
 const members = ref<Member[]>([])
 /** 케이스 검색어 / 접은 스위트 */
 const search = ref('')
@@ -126,7 +135,10 @@ async function applySource(run: TestRun | null, nextScope: SourceScope) {
     order.value = suiteOrder(suites.value)
     sourceNotice.value = { deletedCases: 0, excludedNa: 0 }
   }
+  flow.value = null
+  branchOwners.value = new Map()
   removedCases.clear()
+  removedFlows.clear()
   source.value = run
   scope.value = nextScope
   selectionTouched.value = false
@@ -205,6 +217,19 @@ interface CaseGroup {
   cases: TestCase[]
 }
 
+/* ─── 흐름에서 나뉜 항목 ─── */
+const naLabel = (fork: string) => t('testrun.flow.na', { name: fork })
+/** 시나리오 id → 런에 만들 항목들. 수행 순서대로 들어 있고, 흐름이 없으면 비어 있다 */
+const variantsBySuite = computed(() => {
+  const out = new Map<number, FlowVariant[]>()
+  for (const v of flow.value ? flowVariants(flow.value, naLabel) : []) out.set(v.suiteId, [...(out.get(v.suiteId) ?? []), v])
+  return out
+})
+const flowSuiteIds = computed(() => (flow.value?.nodes ?? []).flatMap((n) => (n.type === 'scenario' ? [n.suiteId] : [])))
+/** 아래 목록과 실행 항목의 순서 — 흐름이 있으면 흐름의 수행 순서를 따른다 */
+const shownOrder = computed(() =>
+  (flow.value ? reorderVisible(order.value, [...new Set([...variantsBySuite.value.keys(), ...flowSuiteIds.value])]) : order.value))
+
 /** 흐름 순서대로 놓은 스위트별 그룹(미분류는 맨 뒤). 케이스 없는 스위트는 표시하지 않는다. */
 const groups = computed<CaseGroup[]>(() => {
   const bySuite = new Map<number, TestCase[]>()
@@ -220,7 +245,7 @@ const groups = computed<CaseGroup[]>(() => {
   }
   const list: CaseGroup[] = []
   const suiteById = new Map(suites.value.map((s) => [s.id, s]))
-  for (const id of order.value) {
+  for (const id of shownOrder.value) {
     const arr = bySuite.get(id)
     if (arr && arr.length > 0) list.push({ key: `s-${id}`, suiteId: id, name: suiteById.get(id)!.name, cases: arr })
   }
@@ -343,9 +368,15 @@ const memberOptions = computed(() => [
 const activeKeys = computed(() => new Map(groups.value.flatMap((g): [number, PlatformKey[]][] =>
   (g.suiteId == null ? [] : [[g.suiteId, activePlatforms(idsOf(g).selected, plan.value)]]))))
 const keysOf = (g: CaseGroup) => (g.suiteId == null ? [] : activeKeys.value.get(g.suiteId) ?? [])
-const ownerOf = (suiteId: number, key: PlatformKey) => owners.value.get(suiteId)?.[key] ?? UNASSIGNED
+/** 시나리오의 담당자. 케이스마다 다르면 undefined(여러 명) */
+function ownerOf(suiteId: number, key: PlatformKey): number | undefined {
+  const keys = variantsBySuite.value.get(suiteId)?.map((v) => v.branchKey) ?? ['']
+  const ids = new Set(keys.map((k) => branchOwner(owners.value, branchOwners.value, suiteId, k, key)))
+  return ids.size === 1 ? [...ids][0] : undefined
+}
 function assignOwner(suiteIds: number[], key: PlatformKey, memberId: number) {
   owners.value = setOwner(owners.value, suiteIds, key, memberId)
+  branchOwners.value = clearBranchOwners(branchOwners.value, suiteIds, key)
   selectionTouched.value = true
 }
 /** 일괄 적용 줄: 그 OS를 실행하는 시나리오가 있으면 담당자 칸을 보이고, 서로 다르면 undefined(여러 명) */
@@ -369,7 +400,7 @@ const flowSteps = computed<FlowStep[]>(() => groups.value.flatMap((g) => {
     id: g.suiteId, name: g.name, cases: count,
     owners: keysOf(g).map((k) => {
       const id = ownerOf(g.suiteId!, k)
-      return { label: platformLabel(k), name: id === UNASSIGNED ? null : members.value.find((m) => m.id === id)?.name ?? t('common.state.unknown') }
+      return { label: platformLabel(k), name: id === UNASSIGNED ? null : id == null ? t('testrun.modal.ownersMixed') : members.value.find((m) => m.id === id)?.name ?? t('common.state.unknown') }
     }),
   }]
 }))
@@ -398,6 +429,55 @@ function restoreScenario(suiteId: number) {
   select(new Set([...selected.value, ...(removedCases.get(suiteId) ?? g.cases.map((c) => c.id))]))
   removedCases.delete(suiteId)
 }
+
+/* ─── 분기가 있는 흐름 ───
+ * 흐름에 놓인 시나리오는 늘 TC 를 고른 시나리오와 같다. 어느 쪽이 바뀌어도 나머지를 맞춘다.
+ */
+function openFlow() {
+  flow.value = chainFlow(flowSteps.value.map((s) => s.id))
+  selectionTouched.value = true
+}
+/** 분기를 모두 지운 흐름을 카드 줄로 되돌린다 */
+function closeFlow() {
+  order.value = shownOrder.value
+  flow.value = null
+  branchOwners.value = new Map()
+  removedFlows.clear()
+}
+function editFlow(next: RunFlow) {
+  flow.value = next
+  selectionTouched.value = true
+}
+/** 시나리오를 빼기 직전의 흐름 — 다시 넣을 때 제자리를 찾는다. 나중에 뺀 것이 뒤에 온다 */
+const removedFlows = new Map<number, RunFlow>()
+watch(() => flowSteps.value.map((s) => s.id).join(), () => {
+  if (!flow.value) return
+  const active = flowSteps.value.map((s) => s.id)
+  let next = flow.value
+  for (const id of flowSuiteIds.value.filter((x) => !active.includes(x))) {
+    removedFlows.delete(id)
+    removedFlows.set(id, next)
+    next = keepLayout(next, dropFromFlow(next, id))
+  }
+  const back = active.filter((x) => !flowSuiteIds.value.includes(x))
+  const removedLast = [...removedFlows.keys()].reverse()
+  for (const id of [...removedLast.filter((x) => back.includes(x)), ...back.filter((x) => !removedFlows.has(x))]) {
+    next = keepLayout(next, putBackInFlow(next, id, removedFlows.get(id) ?? null))
+    removedFlows.delete(id)
+  }
+  if (next !== flow.value) flow.value = next
+})
+/** 실행 취소로 돌아간 흐름에 맞춰 TC 선택을 되돌린다 */
+function travelFlow(next: RunFlow) {
+  const before = new Set(flowSuiteIds.value)
+  editFlow(next)
+  const after = new Set(flowSuiteIds.value)
+  for (const id of before) if (!after.has(id)) removeScenario(id)
+  for (const id of after) if (!before.has(id)) restoreScenario(id)
+}
+const editorScenarios = computed(() => new Map(flowSteps.value.map((s) =>
+  [s.id, { name: s.name, cases: s.cases, platforms: activeKeys.value.get(s.id) ?? [] }])))
+
 /** 흐름 카드를 누르면 아래 목록의 그 시나리오로 옮긴다 */
 const listEl = ref<HTMLElement | null>(null)
 async function showScenario(suiteId: number) {
@@ -406,21 +486,30 @@ async function showScenario(suiteId: number) {
   listEl.value?.querySelector(`[data-scenario="${suiteId}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
 
-const runItemCount = computed(() => itemCount(selectedIds.value, plan.value))
-const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0 && !sourceLoading.value)
+/** 케이스별로 나뉜 시나리오는 케이스마다 센다 */
+const runItemCount = computed(() => groups.value.reduce((n, g) =>
+  n + itemCount(idsOf(g).selected, plan.value) * ((g.suiteId != null && variantsBySuite.value.get(g.suiteId)?.length) || 1), 0))
+const flowReady = computed(() => !flow.value || flowProblems(flow.value).length === 0)
+const canSubmit = computed(() => updateId.value != null && name.value.trim() !== '' && selected.value.size > 0 && !sourceLoading.value && flowReady.value)
 
 async function onSubmit() {
   if (submitting.value || !canSubmit.value) return
   submitting.value = true
   error.value = null
+  // 분기를 모두 지운 흐름은 한 줄이므로 순서만 보낸다
+  const variants = flow.value && hasFork(flow.value) ? [...flowVariants(flow.value, naLabel)] : []
+  const targets: { suiteId: number; branchKey?: string }[] = variants.length > 0 ? variants : flowSteps.value.map((s) => ({ suiteId: s.id }))
   try {
     const detail = await testingApi.createRun(updateId.value!, {
       name: name.value.trim(),
       items: toItems(selectedIds.value, plan.value), // 화면에 보이는 순서(스위트 정렬 → 미분류)
       ownersFromRunId: source.value?.id,
-      owners: flowSteps.value.flatMap(({ id }) => (activeKeys.value.get(id) ?? [])
-        .map((k) => ({ suiteId: id, platform: platformOf(k), memberId: ownerOf(id, k) }))),
-      suiteOrder: flowSteps.value.map((s) => s.id),
+      owners: targets.flatMap(({ suiteId, branchKey }) => (activeKeys.value.get(suiteId) ?? []).map((k) => ({
+        suiteId, platform: platformOf(k), memberId: branchOwner(owners.value, branchOwners.value, suiteId, branchKey ?? '', k), branchKey,
+      }))),
+      ...(variants.length > 0
+        ? { flow: { graph: flow.value!, scenarios: variants.map((v) => ({ suiteId: v.suiteId, node: v.nodeId, branchKey: v.branchKey, branchLabel: v.branchLabel })) } }
+        : { suiteOrder: flowSteps.value.map((s) => s.id) }),
     })
     if (left.value) return // 만드는 사이 다른 화면으로 옮겼으면 끌고 오지 않는다
     release()
@@ -504,20 +593,46 @@ const sourceMessages = computed(() => [
     </div>
 
     <!-- 시나리오 흐름: 수행 순서 -->
-    <div v-if="flowSteps.length > 0 || excludedSteps.length > 0" class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div v-if="flow || flowSteps.length > 0 || excludedSteps.length > 0" class="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span class="font-medium text-slate-600 dark:text-slate-300">{{ $t('testrun.flow.title') }}</span>
-        <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t('testrun.flow.hint') }}</span>
-        <button
-          v-if="!isDefaultOrder"
-          type="button"
-          class="ml-auto font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-          @click="setOrder(suiteOrder(suites))"
-        >{{ $t('testrun.flow.reset') }}</button>
+        <span class="text-2xs text-slate-400 dark:text-slate-500">{{ $t(flow ? 'testrun.flow.editHint' : 'testrun.flow.hint') }}</span>
+        <div class="ml-auto flex items-center gap-3">
+          <button
+            v-if="!flow && !isDefaultOrder"
+            type="button"
+            class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            @click="setOrder(suiteOrder(suites))"
+          >{{ $t('testrun.flow.reset') }}</button>
+          <button
+            v-if="!flow && flowSteps.length > 0"
+            type="button"
+            class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            @click="openFlow"
+          ><GitFork class="h-3.5 w-3.5" />{{ $t('testrun.flow.addFork') }}</button>
+          <button
+            v-else-if="flow && !hasFork(flow)"
+            type="button"
+            class="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            @click="closeFlow"
+          >{{ $t('testrun.flow.singleLine') }}</button>
+        </div>
       </div>
       <div class="mt-3">
+        <RunFlowEditor
+          v-if="flow"
+          :flow="flow"
+          :branch-owners="branchOwners"
+          :scenarios="editorScenarios"
+          :owners="owners"
+          :member-options="memberOptions"
+          @update:flow="editFlow"
+          @update:branch-owners="(next: BranchOwnerPlan) => { branchOwners = next; selectionTouched = true }"
+          @remove="removeScenario"
+          @restore="travelFlow"
+        />
         <ScenarioFlow
-          v-if="flowSteps.length > 0"
+          v-else-if="flowSteps.length > 0"
           :steps="flowSteps"
           @reorder="(ids) => setOrder(reorderVisible(order, ids))"
           @select="showScenario"
@@ -656,7 +771,7 @@ const sourceMessages = computed(() => [
                   :label="$t('testrun.modal.ownerFor', { name: g.name, platform: platformLabel('COMMON') })"
                   :model-value="ownerOf(g.suiteId!, 'COMMON')"
                   :options="memberOptions"
-                  :placeholder="$t('common.state.unknown')"
+                  :placeholder="ownerOf(g.suiteId!, 'COMMON') == null ? $t('testrun.modal.ownersMixed') : $t('common.state.unknown')"
                   @update:model-value="(id: number) => assignOwner([g.suiteId!], 'COMMON', id)"
                 />
               </div>
@@ -677,7 +792,7 @@ const sourceMessages = computed(() => [
                 :label="$t('testrun.modal.ownerFor', { name: g.name, platform: b.label })"
                 :model-value="ownerOf(g.suiteId!, b.p)"
                 :options="memberOptions"
-                :placeholder="$t('common.state.unknown')"
+                :placeholder="ownerOf(g.suiteId!, b.p) == null ? $t('testrun.modal.ownersMixed') : $t('common.state.unknown')"
                 @update:model-value="(id: number) => assignOwner([g.suiteId!], b.p, id)"
               />
               </div>

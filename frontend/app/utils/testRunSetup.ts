@@ -87,6 +87,24 @@ export function setOwner(owners: OwnerPlan, suiteIds: number[], key: PlatformKey
   return next
 }
 
+/** 케이스별로 나뉜 항목의 담당자. 키는 `시나리오 id/branchKey`. 값이 없으면 시나리오 담당자를 따른다 */
+export type BranchOwnerPlan = Map<string, Partial<Record<PlatformKey, number>>>
+
+const branchOwnerKey = (suiteId: number, branchKey: string) => `${suiteId}/${branchKey}`
+
+export function branchOwner(owners: OwnerPlan, branchOwners: BranchOwnerPlan, suiteId: number, branchKey: string, key: PlatformKey): number {
+  return branchOwners.get(branchOwnerKey(suiteId, branchKey))?.[key] ?? owners.get(suiteId)?.[key] ?? 0
+}
+export function setBranchOwner(plan: BranchOwnerPlan, suiteId: number, branchKey: string, key: PlatformKey, memberId: number): BranchOwnerPlan {
+  const at = branchOwnerKey(suiteId, branchKey)
+  return new Map(plan).set(at, { ...plan.get(at), [key]: memberId })
+}
+/** 시나리오 담당자를 바꾸면 그 OS의 케이스별 지정은 지운다 */
+export function clearBranchOwners(plan: BranchOwnerPlan, suiteIds: number[], key: PlatformKey): BranchOwnerPlan {
+  return new Map([...plan].map(([at, owners]) => (
+    suiteIds.some((id) => at.startsWith(`${id}/`)) ? [at, { ...owners, [key]: undefined }] : [at, owners])))
+}
+
 /** 이전 런의 담당자. 그 런에 없던 OS는 담당자가 모든 OS에서 같은 사람일 때만 그 사람으로 채운다 (서버와 같은 규칙) */
 export function ownersFromRun(runSuites: TestRunSuite[]): OwnerPlan {
   const owners: OwnerPlan = new Map()

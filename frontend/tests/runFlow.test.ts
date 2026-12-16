@@ -144,3 +144,20 @@ test('리포트의 줄은 시나리오가 아니라 항목의 케이스로 정�
   ])
   assert.deepEqual(name(rows, invoice!.outside), ['n3 f2:'])
 })
+test('케이스 이름은 서버가 받는 255자를 넘지 않는다', () => {
+  const nodes: RunFlowNode[] = [start()]
+  const edges: string[] = []
+  let prev = 'n0'
+  for (let i = 1; i <= 10; i++) {
+    nodes.push(fork(`f${i}`, `분기 ${i}`, { [`a${i}`]: `${i}`.padEnd(30, '가'), [`b${i}`]: '나' }))
+    edges.push(`${prev}>f${i}`)
+    prev = `f${i}:a${i}`
+  }
+  const f = flowOf([...nodes, scenario(1)], ...edges, `${prev}>n1`)
+  assert.equal(nodeVariants(f, 'n1', na)[0]!.branchLabel!.length, 255)
+})
+test('중간이 끊기면 끊긴 첫 카드만 알린다', () => {
+  const f = lanes()
+  const cut = { ...f, edges: f.edges.filter((e) => e.target !== 'n1') }
+  assert.deepEqual(problems(cut), ['n1 unreachable'])
+})

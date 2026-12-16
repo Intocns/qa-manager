@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addForkAfter, autoLayout, chainFlow, connect, flowProblems, flowVariants, hasFork, removeFork, removeScenario, restoreFlow, restoreScenario, setNext, updateFork,
+  addForkAfter, autoLayout, chainFlow, clearLayout, connect, flowProblems, flowVariants, hasFork, isAutoLayout, linkTargets, removeFork, removeScenario, restoreFlow, restoreScenario, setNext, updateFork,
 } from '../app/utils/runFlow.ts'
 import type { RunFlow, RunFlowFork, RunFlowScenario } from '../app/types/api'
 import { flowOf, fork, lanes, scenario, start, tax } from './flowFixtures.ts'
@@ -105,6 +105,23 @@ test('그 사이 연결이 바뀌었거나 처음 넣는 시나리오는 이어�
   const added = restoreScenario(lanes(), 9, null)
   assert.deepEqual(flowProblems(added), [{ nodeId: nodeOf(added, 9).id, kind: 'unreachable' }])
   assert.equal(restoreScenario(lanes(), 3, null).nodes.length, lanes().nodes.length) // 이미 있으면 그대로
+  // 예전 분기의 기준을 새 분기에 잘못 쓰지 않도록 나누기 설정은 비운다
+  assert.deepEqual([nodeOf(restoreScenario(setNext(removeScenario(tax(['f1'], [], ['f1:b1']), 3), { nodeId: 'f1', branchId: 'b1' }, null)!, 3, tax(['f1'], [], ['f1:b1'])), 3)]
+    .map((n) => [n.basis, n.skip]), [[[], []]])
+})
+test('이을 수 있는 카드에는 시작·자기 자신·앞 카드가 없다', () => {
+  assert.deepEqual(linkTargets(lanes(), 'n2'), ['n3', 'n4', 'n5'])
+  assert.deepEqual(linkTargets(lanes(), 'n4'), [])
+})
+test('손으로 옮기지 않은 흐름은 자동으로 놓고, 옮기면 그 자리를 지킨다', () => {
+  assert.equal(isAutoLayout(chainFlow([1, 2])), true)
+  const laid = autoLayout(chainFlow([1, 2]))
+  assert.equal(isAutoLayout(laid), false)
+  assert.equal(isAutoLayout(clearLayout(laid)), true)
+  // 옮긴 흐름에 분기를 끼우면 뒤 카드를 밀어 자리를 만든다
+  const x = (f: RunFlow, id: string) => f.nodes.find((n) => n.id === id)!.position.x
+  const f = addForkAfter(laid, { nodeId: 'n1' }, names)
+  assert.ok(x(f, 'n1') + 300 <= x(f, 'f1') && x(f, 'f1') + 300 <= x(f, 'n2'))
 })
 
 /** 흐름대로 만든 런 시나리오 */

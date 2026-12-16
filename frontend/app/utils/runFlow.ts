@@ -12,6 +12,8 @@ import type { RunFlow, RunFlowEdge, RunFlowFork, RunFlowNode, RunFlowScenario } 
 export const MAX_VARIANTS = 20
 export const FORK_NAME_MAX = 50
 export const BRANCH_LABEL_MAX = 30
+/** 서버가 받는 케이스 이름(갈래 이름을 이은 값) 길이 */
+const VARIANT_LABEL_MAX = 255
 
 /* ─── 그래프 ─── */
 
@@ -131,7 +133,7 @@ export function nodeVariants(flow: RunFlow, nodeId: string, naLabel: (fork: stri
         if (branch == null) return []
         return [branch === '' ? naLabel(f.name.trim()) : f.branches.find((b) => b.id === branch)!.label.trim()]
       }).join(' · ')
-      return { nodeId, suiteId: node.suiteId, branchKey: comboKey(c), branchLabel: label || null }
+      return { nodeId, suiteId: node.suiteId, branchKey: comboKey(c), branchLabel: label.slice(0, VARIANT_LABEL_MAX) || null }
     })
 }
 
@@ -159,7 +161,8 @@ export function flowProblems(flow: RunFlow): FlowProblem[] {
   const none = () => ''
   for (const n of flow.nodes) {
     const add = (kind: FlowProblemKind) => out.push({ nodeId: n.id, kind })
-    if (!reached.has(n.id)) add('unreachable')
+    // 끊긴 묶음은 첫 카드만 이으면 되므로 그 카드만 알린다
+    if (!reached.has(n.id) && !flow.edges.some((e) => e.target === n.id)) add('unreachable')
     if (isFork(n)) {
       const name = n.name.trim()
       if (!name || name.length > FORK_NAME_MAX || names.has(name)) add('forkName')
@@ -333,6 +336,9 @@ function canLink(flow: RunFlow, fromId: string, to: string): boolean {
   return target != null && target.type !== 'start' && !reaches(flow, to, fromId)
 }
 
+/** from 카드의 다음으로 고를 수 있는 카드 id */
+export const linkTargets = (flow: RunFlow, fromId: string) => flow.nodes.filter((n) => canLink(flow, fromId, n.id)).map((n) => n.id)
+
 export function chainFlow(suiteIds: number[]): RunFlow {
   const ids = ['n0', ...suiteIds.map((_, i) => `n${i + 1}`)]
   return {
@@ -368,15 +374,19 @@ export function addForkAfter(flow: RunFlow, from: FlowPort, names: ForkNames): R
   const [a, b] = freeBranchIds(flow, 2)
   const forks = flow.nodes.filter(isFork)
   const source = flow.nodes.find((n) => n.id === from.nodeId)!.position
-  const target = flow.nodes.find((n) => n.id === next)?.position ?? { x: source.x + COLUMN * 2, y: source.y }
+  const target = flow.nodes.find((n) => n.id === next)?.position
+  const x = source.x + COLUMN
+  // 자리가 모자라면 다음 카드부터 오른쪽으로 민다
+  const shift = target ? Math.max(0, x + COLUMN - target.x) : 0
+  const nodes = flow.nodes.map((n) => (target && n.id !== from.nodeId && n.position.x >= target.x ? { ...n, position: { ...n.position, x: n.position.x + shift } } : n))
   const fork: RunFlowFork = {
     id,
     type: 'fork',
     name: freeName(forks.map((f) => f.name), names.fork, forks.length + 1),
     branches: [{ id: a!, label: names.branch(1) }, { id: b!, label: names.branch(2) }],
-    position: { x: Math.round((source.x + target.x) / 2), y: Math.round((source.y + target.y) / 2) },
+    position: { x, y: source.y },
   }
-  let out = link({ ...flow, nodes: [...flow.nodes, fork] }, from, id)
+  let out = link({ ...flow, nodes: [...nodes, fork] }, from, id)
   for (const branchId of [a!, b!]) out = link(out, { nodeId: id, branchId }, next)
   return out
 }
@@ -454,6 +464,8 @@ export function restoreScenario(flow: RunFlow, suiteId: number, before: RunFlow 
     nodes: [...flow.nodes, old ? { ...old, id } : { id, type: 'scenario', suiteId, basis: [], skip: [], position: { x: 0, y: bottom } }],
   }
   if (!old || !before) return added
+  // 제자리로 돌아갈 수 없으면 나누기 설정은 비운다 — 같은 id 의 새 분기를 기준으로 삼지 않게
+  const loose: RunFlow = { ...added, nodes: added.nodes.map((n) => (n.id === id && isScenario(n) ? { ...n, basis: [], skip: [] } : n)) }
   const next = nextOf(before, { nodeId: old.id })
   const ports = before.edges.filter((e) => e.target === old.id).map((e): FlowPort => ({ nodeId: e.source, branchId: e.branchId }))
   const alive = (p: FlowPort) => {
@@ -461,7 +473,7 @@ export function restoreScenario(flow: RunFlow, suiteId: number, before: RunFlow 
     return n != null && (!isFork(n) || n.branches.some((b) => b.id === p.branchId))
   }
   const intact = ports.length > 0 && (next == null || nodes.has(next)) && ports.every((p) => alive(p) && nextOf(flow, p) === next)
-  if (!intact) return added
+  if (!intact) return loose
   return ports.reduce((f, p) => link(f, p, id), link(added, { nodeId: id }, next))
 }
 
@@ -487,7 +499,15 @@ export function restoreFlow(flow: RunFlow, rows: (FlowRow & { suiteId: number | 
 
 /* ─── 자동 정렬 ─── */
 
+/** 손으로 옮긴 카드가 없는 흐름 — 위치가 모두 비어 있고, 캔버스가 카드 높이를 재서 놓는다 */
+export const isAutoLayout = (flow: RunFlow) => flow.nodes.every((n) => n.position.x === 0 && n.position.y === 0)
+export const clearLayout = (flow: RunFlow): RunFlow => ({ ...flow, nodes: flow.nodes.map((n) => ({ ...n, position: ORIGIN })) })
+/** 고친 흐름이 자동 배치를 이어 가게 한다 */
+export const keepLayout = (before: RunFlow, next: RunFlow) => (isAutoLayout(before) ? clearLayout(next) : next)
+
 const COLUMN = 320
+/** 시작 알약은 카드보다 좁아 첫 카드 쪽으로 당긴다 */
+const START_X = 160
 const ROW_GAP = 32
 const CARD_HEIGHT = 96
 
@@ -540,5 +560,5 @@ export function autoLayout(flow: RunFlow, heights: Map<string, number> = new Map
     const shift = Math.max(...order.map((id) => top(id) + height(id))) + ROW_GAP * 2 - Math.min(...loose.map(top))
     for (const id of loose) center.set(id, center.get(id)! + shift)
   }
-  return { ...flow, nodes: flow.nodes.map((n) => ({ ...n, position: { x: depth(n.id) * COLUMN, y: Math.round(top(n.id)) } })) }
+  return { ...flow, nodes: flow.nodes.map((n) => ({ ...n, position: { x: n.type === 'start' ? START_X : depth(n.id) * COLUMN, y: Math.round(top(n.id)) } })) }
 }
