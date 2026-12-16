@@ -13,6 +13,7 @@ import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
+import { suiteTitle } from '~/utils/caseRows'
 import {
   combineResults, groupCaseRows, hasSubRecord, itemStats, needsSub, platformKey, platformKeysOf, platformStats, runMetrics, slotResult, slotsDiffer, suiteOwner,
 } from '~/utils/testRunMetrics'
@@ -668,7 +669,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   @click="selectSuite(g.suite.id)"
                 >
                   <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
-                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
+                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ suiteTitle(g.suite) }}
                   </span>
                   <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
                   <TestSuiteOwners :suite="g.suite" :members="members" class="w-full" />

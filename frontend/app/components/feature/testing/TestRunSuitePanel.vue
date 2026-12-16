@@ -4,6 +4,7 @@ import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import type { Member, TestRunCase, TestRunSuite, TestRunSuiteResult, TestRunSuiteStatus } from '~/types/api'
+import { suiteTitle } from '~/utils/caseRows'
 import { platformKey, platformOf, runMetrics, slotsDiffer, suggestSuiteResult } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 
@@ -105,26 +106,26 @@ const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 tex
       <button
         v-if="prev"
         type="button"
-        :aria-label="`${$t('testrun.flow.prevScenario')}: ${prev.name}`"
+        :aria-label="`${$t('testrun.flow.prevScenario')}: ${suiteTitle(prev)}`"
         class="inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
         @click="emit('navigate', prev.id)"
       >
-        <ChevronLeft class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ prev.name }}</span>
+        <ChevronLeft class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ suiteTitle(prev) }}</span>
       </button>
       <button
         v-if="next"
         type="button"
-        :aria-label="`${$t('testrun.flow.nextScenario')}: ${next.name}`"
+        :aria-label="`${$t('testrun.flow.nextScenario')}: ${suiteTitle(next)}`"
         class="ml-auto inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
         @click="emit('navigate', next.id)"
       >
-        <span class="truncate">{{ next.name }}</span><ChevronRight class="h-3.5 w-3.5 shrink-0" />
+        <span class="truncate">{{ suiteTitle(next) }}</span><ChevronRight class="h-3.5 w-3.5 shrink-0" />
       </button>
     </nav>
     <p v-if="suite.category" class="text-xs text-slate-400 dark:text-slate-500">{{ suite.category }}</p>
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">
-        <span v-if="suite.code" class="mr-1.5 text-sm font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>{{ suite.name }}
+        <span v-if="suite.code" class="mr-1.5 text-sm font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>{{ suiteTitle(suite) }}
       </h2>
       <PriorityBadge v-if="suite.priority" :priority="suite.priority" />
     </div>

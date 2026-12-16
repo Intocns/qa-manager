@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Info, Lock } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
+import { suiteTitle } from '~/utils/caseRows'
 import { PLATFORM_KEYS, platformKey, platformOf, suiteOwner } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import type { Member, TestAssigneesRequest, TestRunCase, TestRunSuite } from '~/types/api'
@@ -147,19 +148,19 @@ const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <tr v-for="{ suite, total, executed } in rows" :key="suite.id">
                 <td v-if="!readonly" class="py-2 pl-4">
-                  <input v-model="checked" type="checkbox" :value="suite.id" :class="checkboxCls" :aria-label="$t('testrun.assignees.selectRow', { name: suite.name })" />
+                  <input v-model="checked" type="checkbox" :value="suite.id" :class="checkboxCls" :aria-label="$t('testrun.assignees.selectRow', { name: suiteTitle(suite) })" />
                 </td>
                 <td class="min-w-40 px-4 py-2">
                   <button type="button" class="text-left hover:underline" @click="emit('selectSuite', suite.id)">
                     <span v-if="suite.code" class="mr-1 tabular-nums text-slate-400 dark:text-slate-500">{{ suite.code }}</span>
-                    <span class="font-medium text-slate-700 dark:text-slate-200">{{ suite.name }}</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-200">{{ suiteTitle(suite) }}</span>
                   </button>
                 </td>
                 <td class="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{{ total }}</td>
                 <td v-for="k in ownerKeys" :key="k" class="w-44 min-w-36 px-3 py-2">
                   <AppSelect
                     v-if="keysOf(suite).includes(k)"
-                    :label="`${suite.name} ${ownerLabel(k)}`"
+                    :label="`${suiteTitle(suite)} ${ownerLabel(k)}`"
                     :model-value="suiteOwner(suite, k) ?? NONE"
                     :options="memberOptions"
                     :placeholder="$t('common.state.unknown')"
@@ -171,7 +172,7 @@ const checkboxCls = 'h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus
                 </td>
                 <td v-for="r in ROLES" :key="r" class="w-44 min-w-36 px-3 py-2">
                   <AppSelect
-                    :label="`${suite.name} ${$t(`testrun.suite.${r}`)}`"
+                    :label="`${suiteTitle(suite)} ${$t(`testrun.suite.${r}`)}`"
                     :model-value="suite[r] ?? NONE"
                     :options="memberOptions"
                     :placeholder="$t('common.state.unknown')"

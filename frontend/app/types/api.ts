@@ -642,6 +642,9 @@ export interface TestRunItemRequest {
   platforms: TestPlatform[]
 }
 
+/** branchKey 를 빼면 그 시나리오의 모든 케이스에 지정한다 */
+export interface TestRunOwnerRequest { suiteId: number; platform: TestPlatform | null; memberId: number; branchKey?: string }
+
 export interface TestRunCreateRequest {
   name: string
   /** 배열 순서가 런 안 순서 */
@@ -649,9 +652,11 @@ export interface TestRunCreateRequest {
   /** 이 런에서 같은 시나리오의 담당자·확인자를 이어받는다 */
   ownersFromRunId?: number
   /** 시나리오 × OS 담당자(정). ownersFromRunId 보다 우선하고 memberId 0 은 미지정 */
-  owners?: { suiteId: number; platform: TestPlatform | null; memberId: number }[]
+  owners?: TestRunOwnerRequest[]
   /** 이 런의 시나리오 순서 */
   suiteOrder?: number[]
+  /** 분기가 있는 흐름. 순서도 흐름이 정하므로 suiteOrder 와 함께 보내지 않는다. scenarios 는 수행 순서 */
+  flow?: { graph: RunFlow; scenarios: { suiteId: number; node: string; branchKey: string; branchLabel: string | null }[] }
 }
 
 /** GET /api/me/test-todos — 로그인한 사람이 지금 할 테스트 (런 시나리오 하나) */
@@ -664,6 +669,8 @@ export interface TestTodo {
   projectName: string
   suiteCode: string | null
   suiteName: string
+  /** 흐름에서 나뉜 케이스 이름 */
+  branchLabel?: string | null
   role: 'OWNER_MAIN' | 'OWNER_SUB' | 'REVIEWER'
   status: TestRunSuiteStatus
   total: number
@@ -743,6 +750,8 @@ export interface TestCaseRunItem {
   note: string | null
   qaItemId: number | null
   sub: TestSubResult
+  /** 흐름에서 나뉜 케이스 이름 */
+  branchLabel?: string | null
 }
 
 /** 케이스 수행 이력 — 런 단위 (최신 런부터). snapshotChanged: 지금과 다른(수정 전) 내용으로 수행 */
@@ -794,12 +803,20 @@ export interface TestRunSuite {
   startedAt: string | null
   completedAt: string | null
   reviewedAt: string | null
+  /** 흐름의 카드 id. 분기가 없는 런은 비어 있다 */
+  flowNode?: string | null
+  /** 케이스별로 나뉜 항목의 갈래 조합. 한 번만 하면 빈 문자열 */
+  branchKey?: string
+  /** 케이스 이름 (기업 회원) */
+  branchLabel?: string | null
 }
 
 export interface TestRunDetail {
   run: TestRun
   suites?: TestRunSuite[]
   cases: TestRunCase[]
+  /** 분기가 있는 시나리오 흐름. 없으면 시나리오 순서대로 한 줄이다 */
+  flow?: RunFlow | null
 }
 
 /* ─────────────── 통합 검색 ─────────────── */

@@ -5,6 +5,7 @@ import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
 import { formatDate } from '~/utils/format'
+import { suiteTitle } from '~/utils/caseRows'
 import {
   combinedByCase, executedCount, executedPercent, itemStats, needsSub, ownerStats, platformKey, platformKeysOf, resultStats, runMetrics, slotsDiffer,
   suggestSuiteResult, suiteOwner,
@@ -361,7 +362,7 @@ const showPlatforms = ref(true)
             >
               <td class="max-w-xs px-4 py-2.5">
                 <span v-if="s.code" class="mr-1 tabular-nums text-slate-400 dark:text-slate-500">{{ s.code }}</span>
-                <span class="font-medium text-slate-700 dark:text-slate-200">{{ s.name }}</span>
+                <span class="font-medium text-slate-700 dark:text-slate-200">{{ suiteTitle(s) }}</span>
               </td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ s.category || '—' }}</td>
               <td class="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{{ m.total }}</td>
