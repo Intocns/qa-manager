@@ -238,12 +238,12 @@ function createKoSeed(): DemoState {
       // 회원 유형으로 갈라졌다가 주문 확인에서 모이는 흐름. 주문 확인만 케이스별로 나눠 한다
       { id: 3, updateId: 1, name: 'v2.3.0 회원 유형별 주문', closedAt: null, createdAt: '2026-04-13T00:00:00', flow: {
         nodes: [
-          { id: 'n0', type: 'start', position: { x: 0, y: 64 } },
-          { id: 'n1', type: 'scenario', suiteId: 2, basis: [], skip: [], position: { x: 320, y: 64 } },
-          { id: 'f1', type: 'fork', name: '회원 유형', branches: [{ id: 'b1', label: '일반' }, { id: 'b2', label: '기업' }], position: { x: 640, y: 64 } },
-          { id: 'n2', type: 'scenario', suiteId: 3, basis: [], skip: [], position: { x: 960, y: 0 } },
-          { id: 'n3', type: 'scenario', suiteId: 4, basis: [], skip: [], position: { x: 960, y: 128 } },
-          { id: 'n4', type: 'scenario', suiteId: 5, basis: ['f1'], skip: [], position: { x: 1280, y: 64 } },
+          { id: 'n0', type: 'start', position: { x: 0, y: 0 } },
+          { id: 'n1', type: 'scenario', suiteId: 2, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'f1', type: 'fork', name: '회원 유형', branches: [{ id: 'b1', label: '일반' }, { id: 'b2', label: '기업' }], position: { x: 0, y: 0 } },
+          { id: 'n2', type: 'scenario', suiteId: 3, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'n3', type: 'scenario', suiteId: 4, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'n4', type: 'scenario', suiteId: 5, basis: ['f1'], skip: [], position: { x: 0, y: 0 } },
         ],
         edges: [
           { id: 'e1', source: 'n0', target: 'n1' },

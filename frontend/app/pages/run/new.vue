@@ -7,13 +7,13 @@ import RunFlowEditor from '~/components/feature/testing/RunFlowEditor.vue'
 import ScenarioFlow from '~/components/feature/testing/ScenarioFlow.vue'
 import type { FlowStep } from '~/components/feature/testing/ScenarioFlow.vue'
 import {
-  chainFlow, flowProblems, flowVariants, hasFork, keepLayout, removeScenario as dropFromFlow, restoreScenario as putBackInFlow,
+  chainFlow, clearLayout, flowProblems, flowVariants, hasFork, keepLayout, removeScenario as dropFromFlow, restoreFlow, restoreScenario as putBackInFlow,
 } from '~/utils/runFlow'
 import type { FlowVariant } from '~/utils/runFlow'
 import { PLATFORM_LABELS, platformOf } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import {
-  activePlatforms, branchOwner, clearBranchOwners, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
+  activePlatforms, branchOwner, branchOwnersFromRun, clearBranchOwners, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
   reorderVisible, RUN_NAME_MAX, RUN_PLATFORMS, setOwner, SOURCE_SCOPES, suiteOrder, toItems, togglePlatform,
 } from '~/utils/testRunSetup'
 import type { BranchOwnerPlan, OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
@@ -108,6 +108,16 @@ const sourceOptions = computed(() => [
 /** 이미 받은 이전 런 — 범위만 바꿀 때 다시 받지 않는다 */
 const sourceDetails = new Map<number, TestRunDetail>()
 
+/** 이전 런의 흐름에서 이번에 다시 할 것만 남긴다. 남는 시나리오가 없으면 null */
+function flowFromRun(detail: TestRunDetail, nextScope: SourceScope): RunFlow | null {
+  if (!detail.flow) return null
+  const current = new Set(cases.value.map((c) => c.id))
+  const keep = runSuiteIdsInScope(detail.cases.filter((c) => c.caseId != null && current.has(c.caseId)), nextScope)
+  const restored = restoreFlow(detail.flow, detail.suites ?? [], keep, new Set(suites.value.map((s) => s.id)))
+  if (!restored.nodes.some((n) => n.type === 'scenario')) return null
+  // 빠진 카드가 있으면 빈자리가 남지 않게 다시 놓는다
+  return restored.nodes.length < detail.flow.nodes.length ? clearLayout(restored) : restored
+}
 async function applySource(run: TestRun | null, nextScope: SourceScope) {
   if (run) {
     sourceLoading.value = true
@@ -115,11 +125,14 @@ async function applySource(run: TestRun | null, nextScope: SourceScope) {
     try {
       const detail = sourceDetails.get(run.id) ?? await testingApi.getRun(run.id)
       sourceDetails.set(run.id, detail)
-      const picked = fromRun(detail.cases, cases.value, suites.value, nextScope)
+      const rows = detail.suites ?? []
+      const picked = fromRun(detail.cases, cases.value, suites.value, nextScope, rows)
       selected.value = picked.selected
       plan.value = picked.plan
-      owners.value = ownersFromRun(detail.suites ?? [])
-      order.value = suiteOrder(suites.value, detail.suites ?? [])
+      owners.value = ownersFromRun(rows)
+      branchOwners.value = branchOwnersFromRun(rows)
+      order.value = suiteOrder(suites.value, rows)
+      flow.value = flowFromRun(detail, nextScope)
       sourceNotice.value = { deletedCases: picked.deletedCases, excludedNa: picked.excludedNa }
     } catch (e: any) {
       error.value = e?.data?.message ?? t('testrun.modal.sourceLoadFailed')
@@ -132,13 +145,18 @@ async function applySource(run: TestRun | null, nextScope: SourceScope) {
     selected.value = new Set(cases.value.map((c) => c.id))
     plan.value = defaultPlan(cases.value, suites.value)
     owners.value = new Map()
+    branchOwners.value = new Map()
     order.value = suiteOrder(suites.value)
+    flow.value = null
     sourceNotice.value = { deletedCases: 0, excludedNa: 0 }
   }
-  flow.value = null
-  branchOwners.value = new Map()
   removedCases.clear()
   removedFlows.clear()
+  // 이번 범위에서 빠진 시나리오를 다시 고르면 이전 런에서의 자리로 돌아간다
+  const before = run && sourceDetails.get(run.id)?.flow
+  for (const n of before ? before.nodes : []) {
+    if (n.type === 'scenario' && !flowSuiteIds.value.includes(n.suiteId)) removedFlows.set(n.suiteId, before!)
+  }
   source.value = run
   scope.value = nextScope
   selectionTouched.value = false
@@ -450,7 +468,7 @@ function editFlow(next: RunFlow) {
 }
 /** 시나리오를 빼기 직전의 흐름 — 다시 넣을 때 제자리를 찾는다. 나중에 뺀 것이 뒤에 온다 */
 const removedFlows = new Map<number, RunFlow>()
-watch(() => flowSteps.value.map((s) => s.id).join(), () => {
+watch([() => flowSteps.value.map((s) => s.id).join(), () => flowSuiteIds.value.join()], () => {
   if (!flow.value) return
   const active = flowSteps.value.map((s) => s.id)
   let next = flow.value
@@ -621,6 +639,7 @@ const sourceMessages = computed(() => [
       <div class="mt-3">
         <RunFlowEditor
           v-if="flow"
+          :key="`${source?.id}-${scope}`"
           :flow="flow"
           :branch-owners="branchOwners"
           :scenarios="editorScenarios"
