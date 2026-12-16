@@ -45,6 +45,18 @@ public class TestRunSuite extends BaseEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    /** 흐름 그림의 카드 id. 흐름이 없는 런은 null */
+    @Column(name = "flow_node", length = 40)
+    private String flowNode;
+
+    /** 케이스별로 나뉜 항목의 갈래 조합. 한 번만 하는 시나리오는 빈 문자열 */
+    @Column(name = "branch_key", nullable = false)
+    private String branchKey = "";
+
+    /** 케이스 이름 (예: 기업 회원). 여러 갈래가 함께 쓰는 시나리오는 null */
+    @Column(name = "branch_label")
+    private String branchLabel;
+
     @Column(name = "code", length = 50)
     private String code;
 
@@ -107,6 +119,17 @@ public class TestRunSuite extends BaseEntity {
         this.priority = source.getPriority();
         this.precondition = source.getPrecondition();
         this.expectedResult = source.getExpectedResult();
+    }
+
+    public void placeInFlow(String node, String branchKey, String branchLabel) {
+        this.flowNode = node;
+        this.branchKey = branchKey;
+        this.branchLabel = Texts.blankToNull(branchLabel);
+    }
+
+    /** 케이스 이름까지 붙인 이름 */
+    public String displayName() {
+        return branchLabel == null ? name : name + " · " + branchLabel;
     }
 
     /** 다른 런으로 복제. keepResult 가 아니면 담당자만 가져가고 상태·결과·날짜는 처음으로. */

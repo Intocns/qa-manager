@@ -165,14 +165,33 @@ public class TestingDto {
         /** 시나리오 × OS 담당자(정). 보낸 조합은 ownersFromRunId 보다 우선하고 memberId 0 은 미지정 */
         List<@NotNull @Valid RunOwnerRequest> owners,
         /** 런 안 시나리오 순서(원본 스위트 id). 생략하거나 빠진 시나리오는 프로젝트 순서로 뒤에 붙는다 */
-        List<@NotNull Long> suiteOrder
+        List<@NotNull Long> suiteOrder,
+        /** 분기가 있는 시나리오 흐름. 순서도 흐름이 정하므로 suiteOrder 와 함께 보낼 수 없다 */
+        @Valid RunFlowRequest flow
     ) {
         public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms) {
             this(name, caseIds, platforms, null, null, null, null);
         }
+
+        public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms, List<RunItemRequest> items,
+                                Long ownersFromRunId, List<RunOwnerRequest> owners, List<Long> suiteOrder) {
+            this(name, caseIds, platforms, items, ownersFromRunId, owners, suiteOrder, null);
+        }
     }
 
-    public record RunOwnerRequest(@NotNull Long suiteId, String platform, @NotNull Long memberId) {}
+    /** branchKey: 흐름에서 나뉜 케이스 하나에만 지정. 생략하면 그 시나리오의 모든 케이스에 지정한다 */
+    public record RunOwnerRequest(@NotNull Long suiteId, String platform, @NotNull Long memberId, String branchKey) {
+        public RunOwnerRequest(Long suiteId, String platform, Long memberId) {
+            this(suiteId, platform, memberId, null);
+        }
+    }
+
+    /** graph: 화면이 그리는 그림 그대로. scenarios: 런에 넣을 시나리오를 수행 순서대로 (케이스별이면 케이스마다 하나) */
+    public record RunFlowRequest(@NotNull JsonNode graph, @NotEmpty List<@NotNull @Valid RunFlowScenario> scenarios) {}
+
+    /** branchKey: 나뉜 항목의 갈래 조합, 한 번만 하면 빈 문자열. branchLabel: 화면에 붙이는 케이스 이름 */
+    public record RunFlowScenario(@NotNull Long suiteId, @NotBlank @Size(max = 40) String node,
+                                  @NotNull @Size(max = 255) String branchKey, @Size(max = 255) String branchLabel) {}
 
     public record RunItemRequest(@NotNull Long caseId, List<String> platforms) {}
 

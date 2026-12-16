@@ -30,6 +30,10 @@ public class TestRun extends BaseEntity {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
+    /** 시나리오 흐름 그림 (프론트가 구조를 정하는 JSON). 분기가 없는 런은 null */
+    @Column(name = "flow_json", columnDefinition = "LONGTEXT")
+    private String flowJson;
+
     protected TestRun() {}
 
     public TestRun(Long updateId, String name) {
@@ -42,6 +46,10 @@ public class TestRun extends BaseEntity {
         TestRun copy = new TestRun(updateId, src.name);
         if (keepClosed) copy.closedAt = src.closedAt;
         return copy;
+    }
+
+    public void drawFlow(String flowJson) {
+        this.flowJson = flowJson;
     }
 
     public void setClosed(boolean closed) {
