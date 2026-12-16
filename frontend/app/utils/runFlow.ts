@@ -505,9 +505,9 @@ export const clearLayout = (flow: RunFlow): RunFlow => ({ ...flow, nodes: flow.n
 /** 고친 흐름이 자동 배치를 이어 가게 한다 */
 export const keepLayout = (before: RunFlow, next: RunFlow) => (isAutoLayout(before) ? clearLayout(next) : next)
 
-const COLUMN = 320
+const COLUMN = 288
 /** 시작 알약은 카드보다 좁아 첫 카드 쪽으로 당긴다 */
-const START_X = 160
+const START_X = 144
 const ROW_GAP = 32
 const CARD_HEIGHT = 96
 

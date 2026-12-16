@@ -121,7 +121,7 @@ test('손으로 옮기지 않은 흐름은 자동으로 놓고, 옮기면 그 �
   // 옮긴 흐름에 분기를 끼우면 뒤 카드를 밀어 자리를 만든다
   const x = (f: RunFlow, id: string) => f.nodes.find((n) => n.id === id)!.position.x
   const f = addForkAfter(laid, { nodeId: 'n1' }, names)
-  assert.ok(x(f, 'n1') + 300 <= x(f, 'f1') && x(f, 'f1') + 300 <= x(f, 'n2'))
+  assert.ok(x(f, 'n1') + 240 < x(f, 'f1') && x(f, 'f1') + 240 < x(f, 'n2'))
 })
 
 /** 흐름대로 만든 런 시나리오 */

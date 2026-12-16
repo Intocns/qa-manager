@@ -175,6 +175,7 @@
       "colCategory": "대분류",
       "view": {
         "cases": "케이스 수행",
+        "flow": "흐름",
         "report": "리포트",
         "assignees": "담당자"
       },
@@ -200,7 +201,11 @@
       "differHint": "누르면 그 항목으로 이동합니다.",
       "colCase": "케이스",
       "suggestion": "제안",
-      "subProgress": "{name} {executed}/{total}"
+      "subProgress": "{name} {executed}/{total}",
+      "byBranch": "케이스별 결과",
+      "byBranchHint": "OS 결과를 합친 TC 수입니다. 공통 시나리오는 케이스마다 포함되어 합계가 런 전체보다 큽니다.",
+      "branchOutside": "「{name}」 분기를 지나지 않는 TC {n}개는 이 표에 없습니다.",
+      "colResult": "결과"
     },
     "duplicate": {
       "button": "복제",
@@ -307,7 +312,9 @@
         "forkName": "「{name}」 분기의 이름이 비었거나 다른 분기와 겹칩니다.",
         "tooMany": "「{name}」 시나리오가 {max}개보다 많이 나뉩니다. 기준 분기를 줄여 주세요.",
         "allSkipped": "「{name}」 시나리오에 수행할 케이스가 하나도 없습니다."
-      }
+      },
+      "executed": "수행 {progress}",
+      "progressHint": "시나리오마다 수행한 항목 수와 결과입니다. 줄을 누르면 그 시나리오로 이동합니다."
     }
   }
 }

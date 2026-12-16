@@ -15,8 +15,8 @@ const props = defineProps<{
   members: Member[]
   readonly: boolean
   /** 흐름에서 앞·뒤 시나리오 */
-  prev?: TestRunSuite | null
-  next?: TestRunSuite | null
+  prev: TestRunSuite[]
+  next: TestRunSuite[]
 }>()
 const emit = defineEmits<{ saved: [suite: TestRunSuite]; navigate: [id: number] }>()
 const platformLabel = usePlatformLabel()
@@ -97,30 +97,23 @@ async function save() {
 
 const labelCls = 'block text-xs font-medium text-slate-500 dark:text-slate-400'
 const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+const neighborCls = 'inline-flex max-w-full items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
 </script>
 
 <template>
   <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
     <!-- 흐름: 이전 · 다음 시나리오 -->
-    <nav v-if="prev || next" class="mb-3 flex items-center justify-between gap-3 text-xs">
-      <button
-        v-if="prev"
-        type="button"
-        :aria-label="`${$t('testrun.flow.prevScenario')}: ${suiteTitle(prev)}`"
-        class="inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-        @click="emit('navigate', prev.id)"
-      >
-        <ChevronLeft class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ suiteTitle(prev) }}</span>
-      </button>
-      <button
-        v-if="next"
-        type="button"
-        :aria-label="`${$t('testrun.flow.nextScenario')}: ${suiteTitle(next)}`"
-        class="ml-auto inline-flex min-w-0 items-center gap-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-        @click="emit('navigate', next.id)"
-      >
-        <span class="truncate">{{ suiteTitle(next) }}</span><ChevronRight class="h-3.5 w-3.5 shrink-0" />
-      </button>
+    <nav v-if="prev.length > 0 || next.length > 0" class="mb-3 flex items-start justify-between gap-3 text-xs">
+      <div class="flex min-w-0 flex-col items-start gap-1">
+        <button v-for="s in prev" :key="s.id" type="button" :aria-label="`${$t('testrun.flow.prevScenario')}: ${suiteTitle(s)}`" :class="neighborCls" @click="emit('navigate', s.id)">
+          <ChevronLeft class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ suiteTitle(s) }}</span>
+        </button>
+      </div>
+      <div class="flex min-w-0 flex-col items-end gap-1">
+        <button v-for="s in next" :key="s.id" type="button" :aria-label="`${$t('testrun.flow.nextScenario')}: ${suiteTitle(s)}`" :class="neighborCls" @click="emit('navigate', s.id)">
+          <span class="truncate">{{ suiteTitle(s) }}</span><ChevronRight class="h-3.5 w-3.5 shrink-0" />
+        </button>
+      </div>
     </nav>
     <p v-if="suite.category" class="text-xs text-slate-400 dark:text-slate-500">{{ suite.category }}</p>
     <div class="flex flex-wrap items-center gap-2">

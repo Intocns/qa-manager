@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 import AppTooltip from '~/components/base/AppTooltip.vue'
+import RunBranchReport from '~/components/feature/testing/RunBranchReport.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
@@ -11,13 +12,13 @@ import {
   suggestSuiteResult, suiteOwner,
 } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
-import type { Member, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
+import type { Member, RunFlow, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
 
 /**
  * 런 결과 보고 (노션 통합테스트 「회차별 결과 보고」 대체).
  * OS별 요약 → 담당자별 결과 → 정·부 불일치 → 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
  */
-const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[] }>()
+const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[]; flow?: RunFlow | null }>()
 const emit = defineEmits<{ selectSuite: [id: number]; selectCase: [id: number] }>()
 const { t } = useI18n()
 
@@ -133,6 +134,8 @@ const showPlatforms = ref(true)
 
 <template>
   <div class="space-y-4">
+    <RunBranchReport v-if="flow" :flow="flow" :suites="suites" :cases="cases" />
+
     <!-- 0. OS별 요약 -->
     <section v-if="summaryRows.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byPlatform') }}</h2>

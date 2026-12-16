@@ -175,6 +175,7 @@
       "colCategory": "Category",
       "view": {
         "cases": "Cases",
+        "flow": "Flow",
         "report": "Report",
         "assignees": "Assignees"
       },
@@ -200,7 +201,11 @@
       "differHint": "Select a row to open that item.",
       "colCase": "Case",
       "suggestion": "Suggested",
-      "subProgress": "{name} {executed}/{total}"
+      "subProgress": "{name} {executed}/{total}",
+      "byBranch": "Results by case",
+      "byBranchHint": "Test cases with OS results combined. Shared scenarios count in every case, so the rows add up to more than the run total.",
+      "branchOutside": "{n} test cases that don't pass through “{name}” are not in this table.",
+      "colResult": "Result"
     },
     "duplicate": {
       "button": "Duplicate",
@@ -307,7 +312,9 @@
         "forkName": "“{name}” has an empty name or shares it with another fork.",
         "tooMany": "“{name}” splits into more than {max} cases. Choose fewer forks to split by.",
         "allSkipped": "“{name}” has no cases left to run."
-      }
+      },
+      "executed": "Done {progress}",
+      "progressHint": "Items done and the result for each scenario. Select a row to open that scenario."
     }
   }
 }
