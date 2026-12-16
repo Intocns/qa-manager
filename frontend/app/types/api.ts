@@ -567,6 +567,31 @@ export interface FlowGraph {
   edges: FlowEdge[]
 }
 
+/* 테스트 런의 시나리오 흐름 — 스키마는 프론트 소유, 백엔드는 JSON 통짜 저장. 계산은 utils/runFlow.ts */
+export interface XY { x: number; y: number }
+export interface RunFlowStart { id: string; type: 'start'; position: XY }
+export interface RunFlowScenario {
+  id: string
+  type: 'scenario'
+  suiteId: number
+  /** 케이스별로 나눌 기준 분기 id. 비면 한 번만 수행 */
+  basis: string[]
+  /** 나뉜 케이스 중 이번 런에서 뺀 branchKey */
+  skip: string[]
+  position: XY
+}
+export interface RunFlowBranch { id: string; label: string }
+export interface RunFlowFork { id: string; type: 'fork'; name: string; branches: RunFlowBranch[]; position: XY }
+export type RunFlowNode = RunFlowStart | RunFlowScenario | RunFlowFork
+export interface RunFlowEdge {
+  id: string
+  source: string
+  target: string
+  /** 분기에서 나가는 화살표가 어느 갈래인지 */
+  branchId?: string
+}
+export interface RunFlow { nodes: RunFlowNode[]; edges: RunFlowEdge[] }
+
 export interface TestFlowSummary {
   id: number
   projectId: number
