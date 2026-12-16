@@ -268,3 +268,277 @@ export function branchRows(flow: RunFlow, rows: FlowRow[]): BranchRows[] {
     }
   })
 }
+
+/* ─── 편집 ─── */
+
+/** 화살표가 나가는 자리 — 분기는 갈래마다 하나씩이다 */
+export interface FlowPort { nodeId: string; branchId?: string }
+/** 새 분기와 갈래의 이름. n 은 1부터 */
+export interface ForkNames { fork: (n: number) => string; branch: (n: number) => string }
+
+const ORIGIN = { x: 0, y: 0 }
+const sameId = (a?: string, b?: string) => (a ?? '') === (b ?? '')
+const nextOf = (flow: RunFlow, from: FlowPort) =>
+  flow.edges.find((e) => e.source === from.nodeId && sameId(e.branchId, from.branchId))?.target
+
+/** 흐름에서 쓰지 않은 가장 작은 번호의 id. count 개를 한꺼번에 낸다 */
+function freeIds(used: string[], prefix: string, count: number): string[] {
+  const taken = new Set(used)
+  const out: string[] = []
+  for (let i = 1; out.length < count; i++) if (!taken.has(`${prefix}${i}`)) out.push(`${prefix}${i}`)
+  return out
+}
+const freeNodeId = (flow: RunFlow, prefix: 'n' | 'f') => freeIds(flow.nodes.map((n) => n.id), prefix, 1)[0]!
+const freeBranchIds = (flow: RunFlow, count: number) =>
+  freeIds(flow.nodes.flatMap((n) => (isFork(n) ? n.branches.map((b) => b.id) : [])), 'b', count)
+
+/** 겹치지 않는 이름. start 번부터 찾는다 */
+function freeName(used: string[], make: (n: number) => string, start: number): string {
+  let n = start
+  while (used.some((u) => u.trim() === make(n))) n++
+  return make(n)
+}
+
+/** 자리에서 나가는 화살표를 to 로 바꾼다. null 이면 지운다 */
+function link(flow: RunFlow, from: FlowPort, to: string | null | undefined): RunFlow {
+  const edges = flow.edges.filter((e) => !(e.source === from.nodeId && sameId(e.branchId, from.branchId)))
+  if (to != null) {
+    edges.push({
+      id: freeIds(edges.map((e) => e.id), 'e', 1)[0]!,
+      source: from.nodeId,
+      target: to,
+      ...(from.branchId ? { branchId: from.branchId } : {}),
+    })
+  }
+  return { ...flow, edges }
+}
+
+/** from 에서 화살표를 따라 to 에 닿는지 */
+function reaches(flow: RunFlow, from: string, to: string): boolean {
+  const seen = new Set<string>()
+  const stack = [from]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    if (id === to) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    for (const e of flow.edges) if (e.source === id) stack.push(e.target)
+  }
+  return false
+}
+
+/** from 카드에서 to 카드로 이을 수 있는지 — 시작으로 가거나 되돌아가는 연결은 안 된다 */
+function canLink(flow: RunFlow, fromId: string, to: string): boolean {
+  const target = flow.nodes.find((n) => n.id === to)
+  return target != null && target.type !== 'start' && !reaches(flow, to, fromId)
+}
+
+export function chainFlow(suiteIds: number[]): RunFlow {
+  const ids = ['n0', ...suiteIds.map((_, i) => `n${i + 1}`)]
+  return {
+    nodes: [
+      { id: 'n0', type: 'start', position: ORIGIN },
+      ...suiteIds.map((suiteId, i): RunFlowNode => ({ id: ids[i + 1]!, type: 'scenario', suiteId, basis: [], skip: [], position: ORIGIN })),
+    ],
+    edges: suiteIds.map((_, i) => ({ id: `e${i + 1}`, source: ids[i]!, target: ids[i + 1]! })),
+  }
+}
+
+export const hasFork = (flow: RunFlow) => flow.nodes.some(isFork)
+
+/** 「다음」을 바꾼다. null 은 여기서 끝. 이을 수 없으면 null 을 돌려준다 */
+export function setNext(flow: RunFlow, from: FlowPort, to: string | null): RunFlow | null {
+  if (to != null && !canLink(flow, from.nodeId, to)) return null
+  return nextOf(flow, from) === (to ?? undefined) ? flow : link(flow, from, to)
+}
+
+/** 분기에 갈래를 하나 더한다 */
+export function addBranch(flow: RunFlow, forkId: string, names: ForkNames, to?: string): RunFlow {
+  const [id] = freeBranchIds(flow, 1)
+  const nodes = flow.nodes.map((n) => (n.id === forkId && isFork(n)
+    ? { ...n, branches: [...n.branches, { id: id!, label: freeName(n.branches.map((b) => b.label), names.branch, n.branches.length + 1) }] }
+    : n))
+  return link({ ...flow, nodes }, { nodeId: forkId, branchId: id }, to)
+}
+
+/** 자리와 그 다음 사이에 분기를 끼운다. 두 갈래 모두 원래 다음으로 이어진다 */
+export function addForkAfter(flow: RunFlow, from: FlowPort, names: ForkNames): RunFlow {
+  const next = nextOf(flow, from)
+  const id = freeNodeId(flow, 'f')
+  const [a, b] = freeBranchIds(flow, 2)
+  const forks = flow.nodes.filter(isFork)
+  const source = flow.nodes.find((n) => n.id === from.nodeId)!.position
+  const target = flow.nodes.find((n) => n.id === next)?.position ?? { x: source.x + COLUMN * 2, y: source.y }
+  const fork: RunFlowFork = {
+    id,
+    type: 'fork',
+    name: freeName(forks.map((f) => f.name), names.fork, forks.length + 1),
+    branches: [{ id: a!, label: names.branch(1) }, { id: b!, label: names.branch(2) }],
+    position: { x: Math.round((source.x + target.x) / 2), y: Math.round((source.y + target.y) / 2) },
+  }
+  let out = link({ ...flow, nodes: [...flow.nodes, fork] }, from, id)
+  for (const branchId of [a!, b!]) out = link(out, { nodeId: id, branchId }, next)
+  return out
+}
+
+/**
+ * 화살표를 그린다. 다음이 이미 있는 시나리오·시작에서 하나 더 이으면 분기를 끼우고,
+ * 다음이 이미 분기면 그 분기에 갈래를 더한다. 갈래에서 이으면 그 갈래의 다음을 바꾼다. 이을 수 없으면 null.
+ */
+export function connect(flow: RunFlow, from: FlowPort, to: string, names: ForkNames): RunFlow | null {
+  if (!canLink(flow, from.nodeId, to)) return null
+  const current = nextOf(flow, from)
+  if (from.branchId || current == null || current === to) return setNext(flow, from, to)
+  if (isFork(nodeMap(flow).get(current))) return canLink(flow, current, to) ? addBranch(flow, current, names, to) : null
+  const forked = addForkAfter(flow, from, names)
+  const fork = nodeMap(forked).get(nextOf(forked, from)!) as RunFlowFork
+  return link(forked, { nodeId: fork.id, branchId: fork.branches[1]!.id }, to)
+}
+
+/** 뺀 케이스 목록에서 사라진 갈래가 든 조합을 지운다 */
+function dropSkips(flow: RunFlow, gone: (forkId: string, branchId: string) => boolean): RunFlow {
+  return {
+    ...flow,
+    nodes: flow.nodes.map((n) => (isScenario(n) && n.skip.length > 0
+      ? { ...n, skip: n.skip.filter((key) => ![...parseKey(key)].some(([f, b]) => gone(f, b))) }
+      : n)),
+  }
+}
+
+/** 분기의 이름과 갈래를 바꾼다. 없어진 갈래의 화살표도 지운다 */
+export function updateFork(flow: RunFlow, forkId: string, patch: { name?: string; branches?: RunFlowFork['branches'] }): RunFlow {
+  const nodes = flow.nodes.map((n) => (n.id === forkId && isFork(n) ? { ...n, ...patch } : n))
+  if (!patch.branches) return { ...flow, nodes }
+  const left = new Set(patch.branches.map((b) => b.id))
+  const edges = flow.edges.filter((e) => e.source !== forkId || left.has(e.branchId ?? ''))
+  return dropSkips({ nodes, edges }, (f, b) => f === forkId && b !== '' && !left.has(b))
+}
+
+/** 카드를 빼고 들어오던 화살표를 next 로 잇는다 */
+function removeNode(flow: RunFlow, id: string, next: string | undefined): RunFlow {
+  return {
+    nodes: flow.nodes.filter((n) => n.id !== id),
+    edges: flow.edges
+      .filter((e) => e.source !== id && (e.target !== id || next != null))
+      .map((e) => (e.target === id ? { ...e, target: next! } : e)),
+  }
+}
+
+/** 분기를 없애고 첫 갈래만 잇는다 */
+export function removeFork(flow: RunFlow, forkId: string): RunFlow {
+  const fork = nodeMap(flow).get(forkId)
+  if (!isFork(fork)) return flow
+  const first = fork.branches[0]
+  const out = dropSkips(removeNode(flow, forkId, first && nextOf(flow, { nodeId: forkId, branchId: first.id })), (f) => f === forkId)
+  return { ...out, nodes: out.nodes.map((n) => (isScenario(n) ? { ...n, basis: n.basis.filter((f) => f !== forkId) } : n)) }
+}
+
+const scenarioOf = (flow: RunFlow | null, suiteId: number) =>
+  flow?.nodes.find((n): n is RunFlowScenario => isScenario(n) && n.suiteId === suiteId)
+
+/** 시나리오를 빼고 앞 카드들을 그 다음으로 잇는다. 갈래는 비어도 남는다 */
+export function removeScenario(flow: RunFlow, suiteId: number): RunFlow {
+  const node = scenarioOf(flow, suiteId)
+  return node ? removeNode(flow, node.id, nextOf(flow, { nodeId: node.id })) : flow
+}
+
+/** 시나리오를 다시 넣는다. before(빼기 직전의 흐름)와 앞뒤 연결이 그대로면 제자리로, 아니면 이어지지 않은 카드로 */
+export function restoreScenario(flow: RunFlow, suiteId: number, before: RunFlow | null): RunFlow {
+  if (scenarioOf(flow, suiteId)) return flow
+  const old = scenarioOf(before, suiteId)
+  const nodes = nodeMap(flow)
+  const id = old && !nodes.has(old.id) ? old.id : freeNodeId(flow, 'n')
+  const bottom = Math.max(0, ...flow.nodes.map((n) => n.position.y + CARD_HEIGHT + ROW_GAP))
+  const added: RunFlow = {
+    ...flow,
+    nodes: [...flow.nodes, old ? { ...old, id } : { id, type: 'scenario', suiteId, basis: [], skip: [], position: { x: 0, y: bottom } }],
+  }
+  if (!old || !before) return added
+  const next = nextOf(before, { nodeId: old.id })
+  const ports = before.edges.filter((e) => e.target === old.id).map((e): FlowPort => ({ nodeId: e.source, branchId: e.branchId }))
+  const alive = (p: FlowPort) => {
+    const n = nodes.get(p.nodeId)
+    return n != null && (!isFork(n) || n.branches.some((b) => b.id === p.branchId))
+  }
+  const intact = ports.length > 0 && (next == null || nodes.has(next)) && ports.every((p) => alive(p) && nextOf(flow, p) === next)
+  if (!intact) return added
+  return ports.reduce((f, p) => link(f, p, id), link(added, { nodeId: id }, next))
+}
+
+/**
+ * 이전 런의 흐름으로 새 런의 흐름을 만든다.
+ * keep: 이번에 다시 할 런 시나리오 id, suites: 지금 있는 시나리오 id.
+ * 다시 할 것이 없거나 지워진 시나리오는 빼고, 일부 케이스만 다시 하면 나머지 케이스를 뺀 것으로 표시한다.
+ */
+export function restoreFlow(flow: RunFlow, rows: (FlowRow & { suiteId: number | null })[], keep: Set<number>, suites: Set<number>): RunFlow {
+  let out = flow
+  for (const node of flow.nodes.filter(isScenario)) {
+    const mine = rows.filter((r) => r.flowNode === node.id)
+    const suiteId = mine.find((r) => r.suiteId != null)?.suiteId
+    if (suiteId == null || !suites.has(suiteId) || !mine.some((r) => keep.has(r.id))) {
+      out = removeScenario(out, node.suiteId)
+      continue
+    }
+    const left = mine.filter((r) => !keep.has(r.id)).map((r) => r.branchKey ?? '').filter((k) => k !== '')
+    out = { ...out, nodes: out.nodes.map((n) => (n.id === node.id ? { ...node, suiteId, skip: [...new Set([...node.skip, ...left])] } : n)) }
+  }
+  return out
+}
+
+/* ─── 자동 정렬 ─── */
+
+const COLUMN = 320
+const ROW_GAP = 32
+const CARD_HEIGHT = 96
+
+/**
+ * 왼쪽에서 오른쪽으로 놓는다 — 열은 시작에서 가장 먼 걸음 수, 세로 자리는 앞 카드 가운데를 따른다.
+ * heights: 화면에서 잰 카드 높이. 없으면 기본 높이로 본다.
+ */
+export function autoLayout(flow: RunFlow, heights: Map<string, number> = new Map()): RunFlow {
+  const height = (id: string) => heights.get(id) ?? CARD_HEIGHT
+  const nodes = nodeMap(flow)
+  const incoming = (id: string) => flow.edges.filter((e) => e.target === id && nodes.has(e.source))
+  const depths = new Map<string, number>()
+  const depth = (id: string): number => {
+    if (!depths.has(id)) depths.set(id, Math.max(0, ...incoming(id).map((e) => depth(e.source) + 1)))
+    return depths.get(id)!
+  }
+  const center = new Map<string, number>()
+  const wanted = (id: string) => {
+    const from = incoming(id).filter((e) => center.has(e.source)).map((e) => {
+      const source = nodes.get(e.source)
+      if (!isFork(source)) return center.get(e.source)!
+      const i = source.branches.findIndex((b) => b.id === e.branchId)
+      return center.get(e.source)! + (i - (source.branches.length - 1) / 2) * (CARD_HEIGHT + ROW_GAP)
+    })
+    return from.length === 0 ? 0 : from.reduce((a, b) => a + b, 0) / from.length
+  }
+  /** 한 무리를 열마다 놓는다 */
+  const place = (ids: string[]) => {
+    for (const d of [...new Set(ids.map(depth))].sort((a, b) => a - b)) {
+      const column = ids.filter((id) => depth(id) === d).map((id) => ({ id, want: wanted(id) })).sort((a, b) => a.want - b.want)
+      let bottom = -Infinity
+      let moved = 0
+      const tops = column.map(({ id, want }) => {
+        const top = Math.max(want - height(id) / 2, bottom + ROW_GAP)
+        moved += top + height(id) / 2 - want
+        bottom = top + height(id)
+        return top
+      })
+      column.forEach(({ id }, i) => center.set(id, tops[i]! - moved / column.length + height(id) / 2))
+    }
+  }
+  const top = (id: string) => center.get(id)! - height(id) / 2
+  const order = flowOrder(flow)
+  place(order)
+  // 이어지지 않은 카드는 흐름 아래에 따로 놓는다
+  const reached = new Set(order)
+  const loose = flow.nodes.map((n) => n.id).filter((id) => !reached.has(id))
+  place(loose)
+  if (loose.length > 0 && order.length > 0) {
+    const shift = Math.max(...order.map((id) => top(id) + height(id))) + ROW_GAP * 2 - Math.min(...loose.map(top))
+    for (const id of loose) center.set(id, center.get(id)! + shift)
+  }
+  return { ...flow, nodes: flow.nodes.map((n) => ({ ...n, position: { x: depth(n.id) * COLUMN, y: Math.round(top(n.id)) } })) }
+}
