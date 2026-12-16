@@ -32,14 +32,14 @@ export function createSeed(locale?: SeedLocale): DemoState {
 
 /** 나머지 실행 항목 — 내용은 원본 케이스와 같으므로 복사해서 만든다 (OS를 안 적으면 PC) */
 function addCommonRunCases(s: DemoState): void {
-  const add = (id: number, runId: number, runSuiteId: number, caseId: number, sortOrder: number, done: Partial<DemoTestRunCase> = {}) => {
+  const add = (id: number, runId: number, runSuiteId: number, caseId: number, sortOrder: number, done: Partial<Omit<DemoTestRunCase, 'mainResult'>> = {}) => {
     const { title, precondition, steps, priority } = s.testCases.find((c) => c.id === caseId)!
     s.testRunCases.push({
       id, runId, runSuiteId, caseId, platform: 'PC', sortOrder, title, precondition, steps, priority,
-      result: 'PENDING', note: null, qaItemId: null, executedAt: null, ...done,
+      result: 'PENDING', mainResult: done.result ?? 'PENDING', note: null, qaItemId: null, executedAt: null, sub: { result: 'PENDING' }, ...done,
     })
   }
-  add(8, 1, 1, 1, 1, { platform: 'IOS', result: 'PASS', executedBy: 2, executedAt: '2026-04-11T11:00:00' })
+  add(8, 1, 1, 1, 1, { platform: 'IOS', result: 'PASS', executedBy: 2, executedAt: '2026-04-11T11:00:00', sub: { result: 'PASS', executedBy: 3, executedAt: '2026-04-11T14:10:00' } })
   add(9, 1, 1, 2, 3, { platform: 'IOS', result: 'PASS', executedBy: 2, executedAt: '2026-04-11T11:10:00' })
   add(10, 1, 1, 3, 4, { platform: 'ANDROID' })
   add(4, 1, 2, 4, 6)
@@ -226,15 +226,15 @@ function createKoSeed(): DemoState {
         { action: '상품을 장바구니에 담고 결제 화면으로 이동한다', expected: '주문 금액과 결제 수단이 표시된다' },
         { action: '등록된 카드로 결제 버튼을 누른다', expected: '결제가 승인되고 완료 화면이 표시된다' },
         { action: '주문 내역을 확인한다', expected: '주문이 결제 완료 상태로 표시된다' },
-      ], priority: 'P0', result: 'PASS', note: null, qaItemId: null, executedAt: '2026-04-11T10:20:00' },
+      ], priority: 'P0', result: 'FAIL', mainResult: 'PASS', note: null, qaItemId: null, executedAt: '2026-04-11T10:20:00', executedBy: 1, sub: { result: 'FAIL', note: '재결제할 때 완료 화면이 두 번 뜸', executedAt: '2026-04-11T14:05:00', executedBy: 3 } },
       { id: 2, runId: 1, runSuiteId: 1, caseId: 2, platform: 'ANDROID', sortOrder: 2, title: '잔액 부족 카드 결제 거절', precondition: '잔액이 부족한 테스트 카드 보유', steps: [
         { action: '잔액 부족 카드로 결제를 시도한다', expected: '결제가 거절된다' },
         { action: '안내 문구를 확인한다', expected: '"잔액이 부족합니다" 문구가 한국어로 표시된다' },
-      ], priority: 'P0', result: 'FAIL', note: '잔액 부족 문구가 영어로 나옴', qaItemId: 2, executedAt: '2026-04-11T10:35:00' },
+      ], priority: 'P0', result: 'FAIL', mainResult: 'FAIL', note: '잔액 부족 문구가 영어로 나옴', qaItemId: 2, executedAt: '2026-04-11T10:35:00', executedBy: 1, sub: { result: 'PENDING' } },
       { id: 3, runId: 1, runSuiteId: 1, caseId: 3, platform: 'IOS', sortOrder: 5, title: '간편결제 토스 결제', precondition: '토스 앱이 설치된 기기', steps: [
         { action: '결제 수단에서 토스페이를 선택한다', expected: '토스 앱 인증 화면으로 이동한다' },
         { action: '토스 앱에서 인증을 완료한다', expected: '앱으로 복귀하고 결제 완료 화면이 표시된다' },
-      ], priority: 'P1', result: 'PENDING', note: null, qaItemId: null, executedAt: null },
+      ], priority: 'P1', result: 'PENDING', mainResult: 'PENDING', note: null, qaItemId: null, executedAt: null, sub: { result: 'PENDING' } },
     ],
 
     seq: 100,
@@ -356,7 +356,7 @@ const EN_TEXTS = {
       { action: 'Add an item to the cart and go to checkout', expected: 'The order total and payment methods are shown' },
       { action: 'Pay with the registered card', expected: 'The payment is approved and the completion screen is shown' },
       { action: 'Check the order history', expected: 'The order is shown as paid' },
-    ] },
+    ] , sub: { result: 'FAIL', note: 'The completion screen appears twice when paying again', executedAt: '2026-04-11T14:05:00', executedBy: 3 } },
     2: { title: 'Card declined on insufficient balance', precondition: 'A test card with insufficient balance', steps: [
       { action: 'Attempt a payment with the low-balance card', expected: 'The payment is declined' },
       { action: 'Check the notice message', expected: 'An "Insufficient balance" message is shown in the app language' },

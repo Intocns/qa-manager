@@ -1,4 +1,6 @@
-import type { TestPlatform, TestRunCase, TestPlatformStats, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
+import type {
+  Member, TestPlatform, TestPlatformStats, TestResultSlot, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite, TestRunSuiteResult,
+} from '~/types/api'
 
 export const PLATFORM_LABELS: Record<TestPlatform, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
@@ -21,6 +23,29 @@ export function platformKeysOf(cases: TestRunCase[]): PlatformKey[] {
 export function suiteOwner(suite: TestRunSuite, key: PlatformKey): number | null {
   return suite.owners.find((o) => platformKey(o.platform) === key)?.memberId ?? null
 }
+
+/* ─── 정·부 칸 ─── */
+
+/** 정·부가 모두 기록했을 때 앞선 결과 (서버 TestRunCase.combine 과 같은 규칙) */
+const SLOT_ORDER: TestRunCaseResult[] = ['FAIL', 'BLOCKED', 'PASS', 'NT', 'SKIP', 'NA']
+
+/** 부가 미수행이면 정의 결과, 정이 미수행이면 부가 Fail 일 때만 Fail 이고 나머지는 미수행 */
+export function combineSlots(main: TestRunCaseResult, sub: TestRunCaseResult): TestRunCaseResult {
+  if (sub === 'PENDING') return main
+  if (main === 'PENDING') return sub === 'FAIL' ? 'FAIL' : 'PENDING'
+  return SLOT_ORDER.find((r) => r === main || r === sub) ?? main
+}
+
+export const slotResult = (c: Pick<TestRunCase, 'mainResult' | 'sub'>, slot: TestResultSlot) => (slot === 'SUB' ? c.sub.result : c.mainResult)
+/** 담당자(부) 칸에 남은 기록이 있는지 — 부담당자를 해제해도 남는다 */
+export const hasSubRecord = (c: Pick<TestRunCase, 'sub'>) => c.sub.result !== 'PENDING' || !!c.sub.note
+/** 담당자(부)가 따로 확인할 항목인지. 정과 부가 같은 사람인 OS는 정의 칸 하나만 쓴다 */
+export function needsSub(suite: TestRunSuite | null | undefined, c: TestRunCase): boolean {
+  return suite?.ownerSubId != null && suiteOwner(suite, platformKey(c.platform)) !== suite.ownerSubId
+}
+/** 정·부가 모두 기록했는데 결과가 다른지 */
+export const slotsDiffer = (c: Pick<TestRunCase, 'mainResult' | 'sub'>) =>
+  c.mainResult !== 'PENDING' && c.sub.result !== 'PENDING' && c.mainResult !== c.sub.result
 
 /**
  * 플랫폼별 결과를 TC 하나의 결과로 합치는 우선순위 (통합테스트 양식).
@@ -69,11 +94,21 @@ export function combinedByCase(cases: TestRunCase[]): TestRunCaseResult[] {
   return groupCaseRows(cases).map((r) => combineResults(r.items.map((c) => c.result)))
 }
 
+/** 케이스 결과에서 나온 시나리오 결과 제안. 모두 끝나기 전이고 Fail·Block 이 없으면 미수행 */
+export function suggestSuiteResult(cases: TestRunCase[]): TestRunSuiteResult {
+  const results = combinedByCase(cases)
+  if (results.length === 0) return 'PENDING'
+  return (['FAIL', 'BLOCKED', 'PENDING', 'PASS'] as const).find((r) => results.includes(r)) ?? 'NT'
+}
+
 /** 실행 항목 수 집계 — 서버가 주는 런 통계와 같은 기준 */
 export function itemStats(cases: TestRunCase[]): TestRunStats {
-  const n = (r: TestRunCaseResult) => cases.filter((c) => c.result === r).length
+  return resultStats(cases.map((c) => c.result))
+}
+export function resultStats(results: TestRunCaseResult[]): TestRunStats {
+  const n = (r: TestRunCaseResult) => results.filter((x) => x === r).length
   return {
-    total: cases.length, pass: n('PASS'), fail: n('FAIL'), blocked: n('BLOCKED'),
+    total: results.length, pass: n('PASS'), fail: n('FAIL'), blocked: n('BLOCKED'),
     skip: n('SKIP'), nt: n('NT'), na: n('NA'), pending: n('PENDING'),
   }
 }
@@ -83,6 +118,38 @@ export function platformStats(cases: TestRunCase[]): TestPlatformStats[] {
   const keys = platformKeysOf(cases)
   if (keys.every((k) => k === 'COMMON')) return []
   return keys.map((k) => ({ platform: platformOf(k), stats: itemStats(cases.filter((c) => platformKey(c.platform) === k)) }))
+}
+
+/** 담당자 한 명이 한 역할로 맡은 OS 하나의 결과. memberId null 은 담당자(정)가 없는 칸 */
+export interface OwnerStats {
+  memberId: number | null
+  slot: TestResultSlot
+  platform: PlatformKey
+  stats: TestRunStats
+}
+
+/** 사람 × 역할 × OS 집계. 대신 기록한 결과도 그 칸의 담당자에게 센다. 순서: 멤버 목록 → 정·부 → OS, 미지정은 맨 뒤 */
+export function ownerStats(cases: TestRunCase[], suites: TestRunSuite[], members: Member[]): OwnerStats[] {
+  const suiteById = new Map(suites.map((s) => [s.id, s]))
+  const groups = new Map<string, Omit<OwnerStats, 'stats'> & { results: TestRunCaseResult[] }>()
+  const add = (memberId: number | null, slot: TestResultSlot, c: TestRunCase) => {
+    const platform = platformKey(c.platform)
+    const key = `${memberId}/${slot}/${platform}`
+    const group = groups.get(key) ?? { memberId, slot, platform, results: [] }
+    group.results.push(slotResult(c, slot))
+    groups.set(key, group)
+  }
+  for (const c of cases) {
+    const suite = c.runSuiteId != null ? suiteById.get(c.runSuiteId) : undefined
+    add(suite ? suiteOwner(suite, platformKey(c.platform)) : null, 'MAIN', c)
+    if (suite && needsSub(suite, c)) add(suite.ownerSubId, 'SUB', c)
+  }
+  const order = new Map(members.map((m, i) => [m.id, i]))
+  const memberRank = (id: number | null) => (id == null ? Number.MAX_SAFE_INTEGER : order.get(id) ?? members.length)
+  return [...groups.values()]
+    .sort((a, b) => memberRank(a.memberId) - memberRank(b.memberId) || (a.memberId ?? 0) - (b.memberId ?? 0)
+      || a.slot.localeCompare(b.slot) || PLATFORM_KEYS.indexOf(a.platform) - PLATFORM_KEYS.indexOf(b.platform))
+    .map(({ results, ...rest }) => ({ ...rest, stats: resultStats(results) }))
 }
 
 export interface RunMetrics {

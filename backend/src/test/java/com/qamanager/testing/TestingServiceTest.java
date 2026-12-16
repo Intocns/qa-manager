@@ -8,6 +8,8 @@ import com.qamanager.projectupdate.ProjectUpdate;
 import com.qamanager.projectupdate.ProjectUpdateRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -96,7 +98,7 @@ class TestingServiceTest {
     @Test
     void 결과를_기록하면_테스터가_남고_미수행으로_되돌리면_지워진다() {
         TestRunCase item = new TestRunCase(100L, testCase(1L, null), 0, "IOS");
-        when(runCaseRepository.findById(9L)).thenReturn(Optional.of(item));
+        when(runCaseRepository.findForUpdateById(9L)).thenReturn(Optional.of(item));
         when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
 
         service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("NT", null, null), 7L);
@@ -111,14 +113,87 @@ class TestingServiceTest {
             .isInstanceOf(ApiException.class);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "PENDING,PENDING,PENDING", "PASS,PENDING,PASS", "NT,PENDING,NT", "FAIL,PENDING,FAIL",
+        "PENDING,FAIL,FAIL", "PENDING,PASS,PENDING", "PENDING,BLOCKED,PENDING", "PENDING,NA,PENDING",
+        "PASS,FAIL,FAIL", "FAIL,PASS,FAIL", "BLOCKED,FAIL,FAIL", "PASS,BLOCKED,BLOCKED",
+        "NT,PASS,PASS", "PASS,SKIP,PASS", "SKIP,NT,NT", "NA,SKIP,SKIP", "NA,NA,NA",
+    })
+    void 정과_부의_결과를_OS_결과_하나로_합친다(String main, String sub, String expected) {
+        assertThat(TestRunCase.combine(main, sub)).isEqualTo(expected);
+    }
+
+    @Test
+    void 정과_부는_서로의_결과를_덮어쓰지_않고_되돌리면_다시_합친다() {
+        TestRunCase item = runCaseWithOwners(3L, 4L);
+
+        service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("FAIL", "부 메모", null), 4L);
+        assertThat(item.getResult()).isEqualTo("FAIL"); // 정이 하기 전이어도 Fail 은 바로 반영
+        assertThat(item.getMainResult()).isEqualTo("PENDING");
+
+        service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("PASS", "정 메모", null), 3L);
+        assertThat(item.getResult()).isEqualTo("FAIL");
+        assertThat(List.of(item.getMainResult(), item.getNote(), item.getExecutedBy())).containsExactly("PASS", "정 메모", 3L);
+        assertThat(List.of(item.getSubResult(), item.getSubNote(), item.getSubExecutedBy())).containsExactly("FAIL", "부 메모", 4L);
+
+        var out = service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("PENDING", null, null), 4L);
+        assertThat(out.result()).isEqualTo("PASS");
+        assertThat(out.sub()).isEqualTo(new TestingDto.SubResult("PENDING", "부 메모", null, null));
+    }
+
+    @Test
+    void 역할을_안_보내면_그_OS의_정이_아닌_부담당자만_부의_칸에_남긴다() {
+        TestRunCase item = runCaseWithOwners(3L, 4L);
+        service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("PASS", null, null), 8L); // 담당자가 아닌 사람
+        assertThat(item.getMainResult()).isEqualTo("PASS");
+        assertThat(item.getSubResult()).isEqualTo("PENDING");
+
+        service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("BLOCKED", null, null, "SUB"), 8L); // 대신 기록
+        assertThat(item.getSubResult()).isEqualTo("BLOCKED");
+        assertThat(item.getSubExecutedBy()).isEqualTo(8L);
+
+        TestRunCase both = runCaseWithOwners(4L, 4L); // 정과 부를 겸한다
+        service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("PASS", null, null), 4L);
+        assertThat(both.getMainResult()).isEqualTo("PASS");
+        assertThat(both.getSubResult()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void 부담당자가_없으면_부의_칸은_400_이지만_이미_남긴_기록은_고칠_수_있다() {
+        TestRunCase item = runCaseWithOwners(3L, null);
+        TestingDto.RunCaseUpdateRequest sub = new TestingDto.RunCaseUpdateRequest("PENDING", "", null, "SUB");
+        assertStatus(400, () -> service.updateRunCase(9L, sub, 3L));
+        assertStatus(400, () -> service.updateRunCase(9L, new TestingDto.RunCaseUpdateRequest("PASS", null, null, "REVIEWER"), 3L));
+
+        item.recordResult(TestRunCase.Slot.SUB, "FAIL", "해제 전 기록", null, 4L);
+        assertThat(item.getResult()).isEqualTo("FAIL");
+        service.updateRunCase(9L, sub, 3L);
+        assertThat(item.getResult()).isEqualTo("PENDING");
+        assertThat(item.hasSubRecord()).isFalse();
+    }
+
+    /** 실행 항목 9 (iOS) — 시나리오 7 에 정(iOS)과 부를 둔다 */
+    private TestRunCase runCaseWithOwners(Long main, Long sub) {
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
+        rs.assignOwner("IOS", main);
+        rs.assignOwner("ANDROID", 4L); // 다른 OS의 담당은 영향을 주지 않는다
+        rs.assign(sub, null);
+        TestRunCase item = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 9L);
+        when(runCaseRepository.findForUpdateById(9L)).thenReturn(Optional.of(item));
+        when(runSuiteRepository.findById(7L)).thenReturn(Optional.of(rs));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        return item;
+    }
+
     @Test
     void 케이스_수행_이력은_최신_런부터_묶고_내용이_바뀐_런을_표시한다() {
         TestCase tc = testCase(1L, null);
         TestRunCase oldIos = withId(new TestRunCase(100L, tc, 0, "IOS"), 11L);
         TestRunCase newIos = withId(new TestRunCase(200L, tc, 0, "IOS"), 21L);
         TestRunCase newAnd = withId(new TestRunCase(200L, tc, 0, "ANDROID"), 22L);
-        oldIos.recordResult("FAIL", null, null, 7L);
-        newAnd.recordResult("PASS", null, null, 8L);
+        oldIos.recordResult(TestRunCase.Slot.MAIN, "FAIL", null, null, 7L);
+        newAnd.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
         ReflectionTestUtils.setField(tc, "title", "고친 제목"); // 100 런 이후 케이스 수정, 200 런은 고친 뒤 복사했다고 가정
         ReflectionTestUtils.setField(newIos, "title", "고친 제목");
         ReflectionTestUtils.setField(newAnd, "title", "고친 제목");
@@ -153,7 +228,8 @@ class TestingServiceTest {
     void 런_복제는_결과와_시나리오_정보까지_그대로_새_런에_옮긴다() {
         TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
         TestRunCase item = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 11L);
-        item.recordResult("FAIL", "버튼 안 보임", 55L, 8L);
+        item.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼 안 보임", 55L, 8L);
+        item.recordResult(TestRunCase.Slot.SUB, "PASS", "부는 정상", null, 9L);
         when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
         when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
         when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(rs));
@@ -176,6 +252,11 @@ class TestingServiceTest {
         assertThat(copy.getNote()).isEqualTo("버튼 안 보임");
         assertThat(copy.getQaItemId()).isEqualTo(55L);
         assertThat(copy.getExecutedBy()).isEqualTo(8L);
+        assertThat(copy.getMainResult()).isEqualTo("FAIL");
+        assertThat(copy.getSubResult()).isEqualTo("PASS");
+        assertThat(copy.getSubNote()).isEqualTo("부는 정상");
+        assertThat(copy.getSubExecutedBy()).isEqualTo(9L);
+        assertThat(copy.getSubExecutedAt()).isNotNull();
 
         when(runRepository.findById(999L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.duplicateRun(999L, null, true)).isInstanceOf(ApiException.class);
@@ -187,7 +268,8 @@ class TestingServiceTest {
         rs.assignOwner("IOS", 3L);
         ReflectionTestUtils.setField(rs, "note", "지난 회차 메모");
         TestRunCase item = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 11L);
-        item.recordResult("FAIL", "버튼 안 보임", 55L, 8L);
+        item.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼 안 보임", 55L, 8L);
+        item.recordResult(TestRunCase.Slot.SUB, "PASS", "부는 정상", null, 9L);
         when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
         when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
         when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(rs));
@@ -208,6 +290,9 @@ class TestingServiceTest {
         assertThat(copy.getNote()).isNull();
         assertThat(copy.getQaItemId()).isNull();
         assertThat(copy.getExecutedBy()).isNull();
+        assertThat(copy.getMainResult()).isEqualTo("PENDING");
+        assertThat(copy.hasSubRecord()).isFalse();
+        assertThat(copy.getSubExecutedBy()).isNull();
     }
 
     @Test
@@ -446,7 +531,7 @@ class TestingServiceTest {
         TestRunCase item = new TestRunCase(100L, testCase(1L, null), 0, "IOS");
         TestRunSuite rs = new TestRunSuite(100L, suite(10L, "진입", 0), 0);
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(runCaseRepository.findById(9L)).thenReturn(Optional.of(item));
+        when(runCaseRepository.findForUpdateById(9L)).thenReturn(Optional.of(item));
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));
         TestingDto.RunCaseUpdateRequest pass = new TestingDto.RunCaseUpdateRequest("PASS", null, null);
 

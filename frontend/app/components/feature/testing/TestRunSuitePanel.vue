@@ -2,8 +2,9 @@
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
+import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import type { Member, TestRunCase, TestRunSuite, TestRunSuiteResult, TestRunSuiteStatus } from '~/types/api'
-import { platformKey, platformOf, runMetrics } from '~/utils/testRunMetrics'
+import { platformKey, platformOf, runMetrics, slotsDiffer, suggestSuiteResult } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 
 /** 회차(런)별 시나리오 수행 정보 — 담당자·확인자·상태·결과·날짜와 소속 TC 집계. */
@@ -67,6 +68,9 @@ const dirty = computed(() => {
 defineExpose({ dirty })
 
 const metrics = computed(() => runMetrics(props.cases))
+/** 케이스 결과를 합친 시나리오 결과 — 제안만 하고 확정은 사람이 한다 */
+const suggested = computed(() => suggestSuiteResult(props.cases))
+const differCount = computed(() => props.cases.filter(slotsDiffer).length)
 
 const saving = ref(false)
 const error = ref<string | null>(null)
@@ -162,6 +166,21 @@ const inputCls = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 tex
             <span :class="labelCls">{{ $t(`testrun.suite.${k}`) }}</span>
             <AppSelect v-model="form[k]" class="mt-1" size="md" :options="memberOptions" />
           </label>
+        </div>
+        <!-- 종합 결과 제안 -->
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+          <span class="font-medium">{{ $t('testrun.suite.suggested') }}</span>
+          <TestResultBadge :result="suggested" />
+          <span v-if="metrics.fail > 0">{{ $t('testrun.suite.suggestedFail', { n: metrics.fail }) }}</span>
+          <span v-if="differCount > 0" class="text-amber-600 dark:text-amber-400">{{ $t('testrun.suite.suggestedDiffer', { n: differCount }) }}</span>
+          <span v-if="suggested === 'PENDING'">{{ $t('testrun.suite.suggestedPending') }}</span>
+          <button
+            v-else-if="!readonly && form.result !== suggested"
+            type="button"
+            class="ml-auto rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            @click="form.result = suggested"
+          >{{ $t('testrun.suite.apply') }}</button>
+          <span v-if="form.result !== 'PENDING' && form.result !== suggested" class="basis-full text-amber-600 dark:text-amber-400">{{ $t('testrun.suite.resultMismatch') }}</span>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label class="block">

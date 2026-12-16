@@ -5,16 +5,19 @@ import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
 import { formatDate } from '~/utils/format'
-import { combinedByCase, executedPercent, itemStats, platformKey, platformKeysOf, runMetrics, suiteOwner } from '~/utils/testRunMetrics'
+import {
+  combinedByCase, executedCount, executedPercent, itemStats, needsSub, ownerStats, platformKey, platformKeysOf, resultStats, runMetrics, slotsDiffer,
+  suggestSuiteResult, suiteOwner,
+} from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import type { Member, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
 
 /**
  * 런 결과 보고 (노션 통합테스트 「회차별 결과 보고」 대체).
- * OS별 요약 → 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
+ * OS별 요약 → 담당자별 결과 → 정·부 불일치 → 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
  */
 const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[] }>()
-const emit = defineEmits<{ selectSuite: [id: number] }>()
+const emit = defineEmits<{ selectSuite: [id: number]; selectCase: [id: number] }>()
 const { t } = useI18n()
 
 /*
@@ -62,6 +65,18 @@ const combinedRow = computed(() => {
   return { ...m, label: t('testrun.report.combined'), progress: pct(m.total - m.pending, m.total) }
 })
 const SUMMARY_COLS = ['total', 'pass', 'fail', 'blocked', 'other', 'pending'] as const
+const summaryColLabel = (k: (typeof SUMMARY_COLS)[number]) =>
+  (['total', 'other', 'pending'].includes(k) ? t(`testrun.report.${k}`) : t(`testrun.suite.metric.${k}`))
+
+/* 담당자별 — 사람 × 역할 × OS. 맡은 칸의 실행 항목 수 */
+const ownerRows = computed(() => {
+  const rows = ownerStats(props.cases, props.suites, props.members)
+  // 아무도 지정하지 않은 런에서는 「미지정」 줄만 남으므로 보이지 않는다
+  return rows.some((r) => r.memberId != null) ? rows.map((r) => ({ ...r, ...summaryRow(platformLabel(r.platform), r.stats) })) : []
+})
+
+/* 정·부가 모두 기록했는데 결과가 다른 항목 */
+const differing = computed(() => props.cases.filter(slotsDiffer))
 
 /** 보는 기준: TC 합산(플랫폼 결과를 합친 TC 단위) 또는 플랫폼 하나 */
 type Basis = 'combined' | PlatformKey
@@ -90,15 +105,24 @@ const categoryMax = computed(() => Math.max(1, ...byCategory.value.map((b) => b.
 
 /* 3. 시나리오별 집계 */
 const memberName = (id: number | null | undefined) => props.members.find((m) => m.id === id)?.name ?? '—'
+/** 담당자(부)가 따로 확인할 항목의 수행 수. 맡은 항목이 없으면 null */
+function subProgress(s: TestRunSuite, items: TestRunCase[]) {
+  const own = items.filter((c) => needsSub(s, c))
+  if (own.length === 0) return null
+  const st = resultStats(own.map((c) => c.sub.result))
+  return t('testrun.report.subProgress', { name: memberName(s.ownerSubId), executed: executedCount(st), total: st.total })
+}
 const scenarioRows = computed(() => props.suites.map((s) => {
   const items = props.cases.filter((c) => c.runSuiteId === s.id)
   return {
     suite: s,
     m: runMetrics(items),
+    suggested: suggestSuiteResult(items),
+    sub: subProgress(s, items),
     // OS 구분이 없는 런은 시나리오 줄과 같은 숫자라 나누지 않는다
     platforms: platformKeys.value.length === 0 ? [] : platformKeysOf(items).map((k) => {
       const st = itemStats(ofPlatform(items, k))
-      return { key: k, st, other: st.skip + st.nt + st.na, tcRate: pct(st.pass + st.fail, st.total) }
+      return { key: k, sub: subProgress(s, ofPlatform(items, k)), st, other: st.skip + st.nt + st.na, tcRate: pct(st.pass + st.fail, st.total) }
     }),
   }
 }))
@@ -117,7 +141,7 @@ const showPlatforms = ref(true)
           <thead class="border-y border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
             <tr>
               <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.colPlatform') }}</th>
-              <th v-for="k in SUMMARY_COLS" :key="k" class="whitespace-nowrap px-3 py-2.5 text-right font-medium">{{ ['total', 'other', 'pending'].includes(k) ? $t(`testrun.report.${k}`) : $t(`testrun.suite.metric.${k}`) }}</th>
+              <th v-for="k in SUMMARY_COLS" :key="k" class="whitespace-nowrap px-3 py-2.5 text-right font-medium">{{ summaryColLabel(k) }}</th>
               <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.progress') }}</th>
             </tr>
           </thead>
@@ -141,6 +165,80 @@ const showPlatforms = ref(true)
                   <span class="tabular-nums text-slate-600 dark:text-slate-300">{{ r.progress }}%</span>
                 </div>
               </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 담당자별 결과 -->
+    <section v-if="ownerRows.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byOwner') }}</h2>
+      <p class="mt-0.5 px-5 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.report.byOwnerHint') }}</p>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="border-y border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+            <tr>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.colOwner') }}</th>
+              <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.report.colRole') }}</th>
+              <th v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.report.colPlatform') }}</th>
+              <th v-for="k in SUMMARY_COLS" :key="k" class="whitespace-nowrap px-3 py-2.5 text-right font-medium">{{ summaryColLabel(k) }}</th>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.progress') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in ownerRows" :key="`${r.memberId}-${r.slot}-${r.platform}`" class="border-b border-slate-50 last:border-b-0 dark:border-slate-800">
+              <th scope="row" class="whitespace-nowrap px-5 py-2.5 text-left font-medium"><TestOwnerName :member-id="r.memberId" :members="members" /></th>
+              <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ $t(`testrun.report.role.${r.slot}`) }}</td>
+              <td v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{{ r.label }}</td>
+              <td
+                v-for="k in SUMMARY_COLS"
+                :key="k"
+                :class="['px-3 py-2.5 text-right tabular-nums', k === 'fail' && r.fail > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300']"
+              >{{ r[k] }}</td>
+              <td class="px-5 py-2.5">
+                <div class="flex items-center gap-2">
+                  <div class="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-full rounded-full bg-emerald-700 dark:bg-emerald-500" :style="{ width: `${r.progress}%` }" />
+                  </div>
+                  <span class="tabular-nums text-slate-600 dark:text-slate-300">{{ r.progress }}%</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 정·부 결과가 다른 케이스 -->
+    <section v-if="differing.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">
+        {{ $t('testrun.report.differ') }} <span class="tabular-nums text-amber-600 dark:text-amber-400">{{ differing.length }}</span>
+      </h2>
+      <p class="mt-0.5 px-5 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.report.differHint') }}</p>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="border-y border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+            <tr>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.report.colCase') }}</th>
+              <th v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.report.colPlatform') }}</th>
+              <th class="whitespace-nowrap px-3 py-2.5 font-medium">{{ $t('testrun.suite.ownerMainId') }}</th>
+              <th class="whitespace-nowrap px-5 py-2.5 font-medium">{{ $t('testrun.suite.ownerSubId') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in differing"
+              :key="c.id"
+              class="cursor-pointer border-b border-slate-50 last:border-b-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+              @click="emit('selectCase', c.id)"
+            >
+              <td class="min-w-40 px-5 py-2.5">
+                <button type="button" class="text-left font-medium text-slate-700 dark:text-slate-200">{{ c.title }}</button>
+              </td>
+              <td v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{{ platformLabel(platformKey(c.platform)) }}</td>
+              <td class="px-3 py-2.5"><TestResultBadge :result="c.mainResult" /></td>
+              <td class="px-5 py-2.5"><TestResultBadge :result="c.sub.result" /></td>
             </tr>
           </tbody>
         </table>
@@ -256,7 +354,7 @@ const showPlatforms = ref(true)
             </tr>
           </thead>
           <tbody>
-            <template v-for="{ suite: s, m, platforms } in scenarioRows" :key="s.id">
+            <template v-for="{ suite: s, m, suggested, sub, platforms } in scenarioRows" :key="s.id">
             <tr
               class="cursor-pointer border-b border-slate-50 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
               @click="emit('selectSuite', s.id)"
@@ -279,11 +377,17 @@ const showPlatforms = ref(true)
                   <span class="tabular-nums text-slate-600 dark:text-slate-300">{{ m.tcRate }}%</span>
                 </div>
               </td>
-              <td class="px-3 py-2.5"><TestResultBadge :result="s.result" /></td>
+              <td class="whitespace-nowrap px-3 py-2.5">
+                <!-- 아직 정하지 않았으면 케이스 결과를 합친 제안을 흐리게 -->
+                <span v-if="s.result === 'PENDING' && suggested !== 'PENDING'" class="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+                  {{ $t('testrun.report.suggestion') }} <TestResultBadge :result="suggested" class="opacity-60" />
+                </span>
+                <TestResultBadge v-else :result="s.result" />
+              </td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ $t(`testrun.suite.status.${s.status}`) }}</td>
               <td class="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{{ s.completedAt ? formatDate(s.completedAt) : '—' }}</td>
               <td class="whitespace-nowrap px-3 py-2.5"><TestSuiteOwners v-if="platforms.length === 0 || !showPlatforms" :suite="s" :members="members" /></td>
-              <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.ownerSubId) }}</td>
+              <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ platforms.length === 0 || !showPlatforms ? sub ?? memberName(s.ownerSubId) : '' }}</td>
               <td class="whitespace-nowrap px-4 py-2.5 text-slate-500 dark:text-slate-400">{{ memberName(s.reviewerId) }}</td>
             </tr>
             <!-- OS별 줄: 실행 항목 수와 그 OS의 담당자(정) -->
@@ -309,7 +413,8 @@ const showPlatforms = ref(true)
                 </td>
                 <td colspan="3" />
                 <td class="whitespace-nowrap px-3 py-1.5"><TestOwnerName :member-id="suiteOwner(s, p.key)" :members="members" /></td>
-                <td colspan="2" />
+                <td class="whitespace-nowrap px-3 py-1.5 tabular-nums">{{ p.sub ?? '—' }}</td>
+                <td />
               </tr>
             </template>
             </template>

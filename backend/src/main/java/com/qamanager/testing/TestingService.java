@@ -210,7 +210,7 @@ public class TestingService {
         Map<Long, List<TestRunCase>> latest = new HashMap<>();
         Map<Long, java.time.LocalDateTime> lastExecuted = new HashMap<>();
         for (TestRunCase rc : runCaseRepository.findByCaseIdIn(caseIds)) {
-            if (rc.getExecutedAt() != null) lastExecuted.merge(rc.getCaseId(), rc.getExecutedAt(), (a, b) -> a.isAfter(b) ? a : b);
+            if (rc.lastExecutedAt() != null) lastExecuted.merge(rc.getCaseId(), rc.lastExecutedAt(), (a, b) -> a.isAfter(b) ? a : b);
             List<TestRunCase> cur = latest.get(rc.getCaseId());
             if (cur == null || cur.get(0).getRunId() < rc.getRunId()) {
                 latest.put(rc.getCaseId(), new ArrayList<>(List.of(rc)));
@@ -453,12 +453,27 @@ public class TestingService {
 
     @Transactional
     public TestingDto.RunCaseResponse updateRunCase(Long id, TestingDto.RunCaseUpdateRequest req, Long memberId) {
-        TestRunCase c = runCaseRepository.findById(id)
+        TestRunCase c = runCaseRepository.findForUpdateById(id)
             .orElseThrow(() -> ApiException.notFound("실행 항목을 찾을 수 없습니다."));
         requireOpenRun(c.getRunId());
         if (req.result() != null) validateEnum(TestRunCase.Result.class, req.result(), "결과 값");
-        c.recordResult(req.result(), req.note(), req.qaItemId(), memberId);
+        c.recordResult(slotToRecord(c, req.role(), memberId), req.result(), req.note(), req.qaItemId(), memberId);
         return toRunCaseResponse(c);
+    }
+
+    /** 결과를 남길 칸. 역할을 안 보내면 그 OS의 정이 아닌 부담당자만 부의 칸에 남긴다. */
+    private TestRunCase.Slot slotToRecord(TestRunCase c, String role, Long memberId) {
+        if (role != null) validateEnum(TestRunCase.Slot.class, role, "역할");
+        if (TestRunCase.Slot.MAIN.name().equals(role)) return TestRunCase.Slot.MAIN;
+        TestRunSuite s = c.getRunSuiteId() == null ? null : runSuiteRepository.findById(c.getRunSuiteId()).orElse(null);
+        Long sub = s == null ? null : s.getOwnerSubId();
+        if (role != null) {
+            if (sub == null && !c.hasSubRecord()) throw ApiException.badRequest("담당자(부)가 없는 시나리오입니다.");
+            return TestRunCase.Slot.SUB;
+        }
+        boolean mine = sub != null && sub.equals(memberId)
+            && !sub.equals(s.getOwners().get(RunPlatforms.key(c.getPlatform())));
+        return mine ? TestRunCase.Slot.SUB : TestRunCase.Slot.MAIN;
     }
 
     public TestingDto.RunSuiteResponse getRunSuite(Long id) {
@@ -684,7 +699,8 @@ public class TestingService {
         return new TestingDto.RunCaseResponse(c.getId(), c.getRunId(), c.getRunSuiteId(), c.getCaseId(), c.getPlatform(),
             c.getSortOrder(), c.getTitle(), c.getPrecondition(), MAPPER.readTree(c.getStepsJson()), c.getPriority(),
             c.getCode(), c.getCategoryMid(), c.getCategorySub(), c.getScreenId(), c.getRequirementId(), c.getTestData(),
-            c.getResult(), c.getNote(), c.getQaItemId(), c.getExecutedAt(), c.getExecutedBy());
+            c.getResult(), c.getNote(), c.getQaItemId(), c.getExecutedAt(), c.getExecutedBy(),
+            c.getMainResult(), TestingDto.SubResult.from(c));
     }
 
     private TestingDto.CaseResponse toCaseResponse(TestCase c) {

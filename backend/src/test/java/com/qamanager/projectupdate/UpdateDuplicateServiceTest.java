@@ -83,7 +83,7 @@ class UpdateDuplicateServiceTest {
         when(testCase.getStepsJson()).thenReturn("[]");
         when(testCase.getPriority()).thenReturn("high");
         TestRunCase item = new TestRunCase(SOURCE_RUN_ID, testCase, 0, "PC");
-        item.recordResult("FAIL", "버튼이 안 눌림", SOURCE_QA_ID, 7L);
+        item.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼이 안 눌림", SOURCE_QA_ID, 7L);
         when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(SOURCE_RUN_ID)).thenReturn(List.of(item));
     }
 

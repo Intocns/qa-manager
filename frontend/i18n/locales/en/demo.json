@@ -24,7 +24,8 @@
       "notImplemented": "Demo mock route not implemented: {method} {path}",
       "adminOnly": "Only admins can use this feature.",
       "cannotChangeOwnRole": "You cannot change your own permission.",
-      "invalidAccountRole": "Invalid permission value."
+      "invalidAccountRole": "Invalid permission value.",
+      "noSubOwner": "This scenario has no backup owner."
     }
   }
 }

@@ -6,7 +6,7 @@ import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { useSelectOptions, type SelectOption } from '~/composables/useSelectOptions'
 import { formatDate, formatDateTime } from '~/utils/format'
-import { combineResults } from '~/utils/testRunMetrics'
+import { combineResults, hasSubRecord } from '~/utils/testRunMetrics'
 import type { Member, TestCase, TestCasePriority, TestCaseRunHistory, TestStep, TestSuite } from '~/types/api'
 
 /**
@@ -246,7 +246,7 @@ watch(() => [props.mode, props.testCase?.id] as const, () => {
 
 const latest = computed(() => history.value[0] ?? null)
 const latestDate = computed(() => {
-  const dates = history.value.flatMap((h) => h.items.map((i) => i.executedAt)).filter((d): d is string => !!d)
+  const dates = history.value.flatMap((h) => h.items.flatMap((i) => [i.executedAt, i.sub.executedAt])).filter((d): d is string => !!d)
   return dates.sort().at(-1) ?? null
 })
 
@@ -486,12 +486,22 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
                   >
                     <span class="w-14 shrink-0 text-slate-500 dark:text-slate-400">{{ it.platform ? PLATFORM_LABELS[it.platform] ?? it.platform : $t('testrun.platform.common') }}</span>
                     <TestResultBadge :result="it.result" />
+                    <span v-if="hasSubRecord(it)" class="text-slate-500 dark:text-slate-400">{{ $t('testrun.report.role.MAIN') }}</span>
+                    <TestResultBadge v-if="hasSubRecord(it)" :result="it.mainResult" />
                     <span v-if="memberName(it.executedBy)" class="text-slate-500 dark:text-slate-400">{{ memberName(it.executedBy) }}</span>
                     <span v-if="it.executedAt" class="tabular-nums text-slate-400 dark:text-slate-500">{{ formatDateTime(it.executedAt) }}</span>
                     <span v-if="it.qaItemId" class="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400">
                       <ExternalLink class="h-3 w-3" /> QA #{{ it.qaItemId }}
                     </span>
                     <span v-if="it.note" class="basis-full pl-16 text-slate-500 dark:text-slate-400">{{ it.note }}</span>
+                    <!-- 담당자(부)가 남긴 결과 -->
+                    <span v-if="hasSubRecord(it)" class="flex basis-full flex-wrap items-center gap-x-2 gap-y-0.5 pl-16 text-slate-500 dark:text-slate-400">
+                      {{ $t('testrun.report.role.SUB') }}
+                      <TestResultBadge :result="it.sub.result" />
+                      <span v-if="memberName(it.sub.executedBy ?? null)">{{ memberName(it.sub.executedBy ?? null) }}</span>
+                      <span v-if="it.sub.executedAt" class="tabular-nums text-slate-400 dark:text-slate-500">{{ formatDateTime(it.sub.executedAt) }}</span>
+                      <span v-if="it.sub.note" class="basis-full">{{ it.sub.note }}</span>
+                    </span>
                   </NuxtLink>
                 </li>
               </ul>

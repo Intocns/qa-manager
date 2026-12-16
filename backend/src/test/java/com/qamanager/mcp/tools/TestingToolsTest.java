@@ -408,7 +408,7 @@ class TestingToolsTest {
 
     private static TestingDto.RunCaseResponse runCase(long id, String result) {
         return new TestingDto.RunCaseResponse(id, 2L, null, id, null, 0, "t", null, MAPPER.createArrayNode(),
-                "P1", null, null, null, null, null, null, result, null, null, null, null);
+                "P1", null, null, null, null, null, null, result, null, null, null, null, result, null);
     }
 
     @Test
@@ -419,6 +419,10 @@ class TestingToolsTest {
         verify(testing).updateRunCase(eq(11L), captor.capture(), eq(ME));
         assertThat(captor.getValue().result()).isEqualTo("FAIL");
         assertThat(captor.getValue().qaItemId()).isEqualTo(30L);
+        assertThat(captor.getValue().role()).isNull();
+
+        config.recordTestResultTool().call(args("runCaseId", 12, "result", "PASS", "role", "SUB"), ME);
+        verify(testing).updateRunCase(12L, new TestingDto.RunCaseUpdateRequest("PASS", null, null, "SUB"), ME);
 
         assertThatThrownBy(() -> config.recordTestResultTool().call(args("runCaseId", 11, "result", "pass"), ME))
                 .isInstanceOf(McpToolException.class).hasMessageContaining("PASS");

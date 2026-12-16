@@ -13,6 +13,7 @@ import type {
   TestCasePriority,
   TestCaseUpdateRequest,
   TestPlatform,
+  TestResultSlot,
   TestRunCaseResult,
   TestRunItemRequest,
   TestSuiteOwner,
@@ -24,7 +25,7 @@ import type {
 import { useNuxtApp } from '#app'
 import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestRunSuite, DemoTestSuite, DemoUpdate } from './types'
 import { DemoDb, getDemoDb } from './db'
-import { PLATFORM_KEYS, PLATFORM_LABELS, platformKey, platformKeysOf, platformOf } from '~/utils/testRunMetrics'
+import { combineSlots, hasSubRecord, PLATFORM_KEYS, PLATFORM_LABELS, platformKey, platformKeysOf, platformOf, slotResult } from '~/utils/testRunMetrics'
 import { activePlatforms, ownersFromRun } from '~/utils/testRunSetup'
 
 /** ofetch 와 유사한 에러 객체. composable 들이 e.data(ApiErrorBody) / e.status 를 읽는다. */
@@ -244,9 +245,10 @@ function copyRun(
       runId: run.id,
       runSuiteId: c.runSuiteId != null ? runSuiteOf.get(c.runSuiteId) ?? null : null,
       steps: JSON.parse(JSON.stringify(c.steps)),
+      sub: { ...c.sub },
       qaItemId: c.qaItemId != null ? opts.qaIds?.get(c.qaItemId) ?? c.qaItemId : null,
     }
-    if (!opts.keepResults) Object.assign(copy, { result: 'PENDING', note: null, qaItemId: null, executedAt: null })
+    if (!opts.keepResults) Object.assign(copy, { result: 'PENDING', mainResult: 'PENDING', note: null, qaItemId: null, executedAt: null, executedBy: null, sub: { result: 'PENDING' } })
     db.state.testRunCases.push(copy)
   }
   db.state.testRuns.unshift(run)
@@ -263,21 +265,25 @@ function demoTestTodos(db: DemoDb, me: number): TestTodo[] {
       const project = db.state.projects.find((p) => p.id === update?.projectId)
       const all = db.state.testRunCases.filter((c) => c.runSuiteId === s.id).sort((a, b) => a.sortOrder - b.sortOrder)
       const mine = all.filter((c) => s.owners[platformKey(c.platform)] === me)
-      const hasPending = (cs: DemoTestRunCase[]) => cs.some((c) => c.result === 'PENDING')
+      const subCases = all.filter((c) => !mine.includes(c)) // 정과 부를 겸한 OS는 정의 칸만 쓴다
+      const hasPending = (cs: DemoTestRunCase[], slot: TestResultSlot) => cs.some((c) => slotResult(c, slot) === 'PENDING')
+      const undecided = s.result === 'PENDING'
       const retest = s.status === 'RETEST'
-      const role = mine.length > 0 && (retest || hasPending(mine)) ? 'OWNER_MAIN'
-        : all.length > 0 && !hasPending(all) && s.result === 'PENDING' && s.reviewerId === me ? 'REVIEWER'
-          : (retest || hasPending(all)) && s.ownerSubId === me ? 'OWNER_SUB' : null
+      const role = mine.length > 0 && (retest || hasPending(mine, 'MAIN')) ? 'OWNER_MAIN'
+        : all.length > 0 && !hasPending(all, 'MAIN') && undecided && s.reviewerId === me ? 'REVIEWER'
+          : (retest || (undecided && s.status !== 'DONE' && hasPending(subCases, 'SUB'))) && s.ownerSubId === me ? 'OWNER_SUB' : null
       if (!role || !update || !project) return []
-      const cases = role === 'OWNER_MAIN' ? mine : all // 담당자(정)는 맡은 OS만
-      const pending = cases.filter((c) => c.result === 'PENDING')
+      // 정·부는 자기 칸, 확인자는 합친 결과
+      const cases = role === 'OWNER_MAIN' ? mine : role === 'OWNER_SUB' ? subCases : all
+      const resultOf = (c: DemoTestRunCase) => (role === 'REVIEWER' ? c.result : slotResult(c, role === 'OWNER_SUB' ? 'SUB' : 'MAIN'))
+      const pending = cases.filter((c) => resultOf(c) === 'PENDING')
       return [{
         runSuiteId: s.id, runId: run.id, runName: run.name, updateVersion: update.version, projectId: project.id, projectName: project.name,
         suiteCode: s.code, suiteName: s.name, role, status: s.status, total: cases.length, executed: cases.length - pending.length,
-        fail: cases.filter((c) => c.result === 'FAIL').length,
+        fail: cases.filter((c) => resultOf(c) === 'FAIL').length,
         remaining: platformKeysOf(pending)
           .map((k) => ({ platform: platformOf(k), count: pending.filter((c) => platformKey(c.platform) === k).length })),
-        nextRunCaseId: pending[0]?.id ?? null,
+        nextRunCaseId: role === 'REVIEWER' ? null : pending[0]?.id ?? null,
       }]
     }))
     .sort((a, b) => rank(a) - rank(b))
@@ -1343,9 +1349,11 @@ const ROUTES: Route[] = [
             steps: JSON.parse(JSON.stringify(t.steps)),
             priority: t.priority,
             result: 'PENDING',
+            mainResult: 'PENDING',
             note: null,
             qaItemId: null,
             executedAt: null,
+            sub: { result: 'PENDING' },
           }
           db.state.testRunCases.push(rc)
         }
@@ -1427,13 +1435,23 @@ const ROUTES: Route[] = [
       const rc = db.state.testRunCases.find((x) => x.id === Number(params[0]))
       if (!rc) throw TESTING_NOT_FOUND()
       requireOpenRun(db, rc.runId)
-      if (body?.result !== undefined) {
-        rc.result = body.result as TestRunCaseResult
-        // PENDING 으로 되돌리면 실행 이력도 초기화.
-        rc.executedAt = rc.result === 'PENDING' ? null : db.nowIso()
-        rc.executedBy = rc.result === 'PENDING' ? null : db.state.currentUserId
+      // 역할을 안 보내면 그 OS의 정이 아닌 부담당자만 부의 칸에 남긴다
+      const suite = db.state.testRunSuites.find((s) => s.id === rc.runSuiteId)
+      const me = db.state.currentUserId
+      if (body?.role === 'SUB' && suite?.ownerSubId == null && !hasSubRecord(rc)) {
+        throw apiError(400, 'BAD_REQUEST', tr('demo.api.noSubOwner', '담당자(부)가 없는 시나리오입니다.'))
       }
-      if (body?.note !== undefined) rc.note = body.note === '' ? null : body.note
+      const slot: TestResultSlot = body?.role
+        ?? (suite?.ownerSubId != null && suite.ownerSubId === me && suite.owners[platformKey(rc.platform)] !== me ? 'SUB' : 'MAIN')
+      if (body?.result !== undefined) {
+        const result = body.result as TestRunCaseResult
+        // PENDING 으로 되돌리면 실행 이력도 초기화.
+        const done = result === 'PENDING' ? { executedAt: null, executedBy: null } : { executedAt: db.nowIso(), executedBy: me }
+        if (slot === 'SUB') Object.assign(rc.sub, { result }, done)
+        else Object.assign(rc, { mainResult: result }, done)
+        rc.result = combineSlots(rc.mainResult, rc.sub.result)
+      }
+      if (body?.note !== undefined) (slot === 'SUB' ? rc.sub : rc).note = String(body.note).trim() === '' ? null : body.note
       if (body?.qaItemId !== undefined) rc.qaItemId = body.qaItemId === 0 ? null : body.qaItemId
       db.save()
       return rc
