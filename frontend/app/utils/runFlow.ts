@@ -19,10 +19,20 @@ const VARIANT_LABEL_MAX = 255
 
 const isFork = (n: RunFlowNode | undefined): n is RunFlowFork => n?.type === 'fork'
 const isScenario = (n: RunFlowNode | undefined): n is RunFlowScenario => n?.type === 'scenario'
-const nodeMap = (flow: RunFlow) => new Map(flow.nodes.map((n) => [n.id, n]))
+
+/** 흐름 하나에서 되풀이해 쓰는 계산. 흐름은 고치지 않고 늘 새로 만들므로 흐름 값에 묶어 둔다 */
+const memos = new WeakMap<RunFlow, Map<string, unknown>>()
+function memo<T>(flow: RunFlow, key: string, make: () => T): T {
+  const values = memos.get(flow) ?? new Map<string, unknown>()
+  memos.set(flow, values)
+  if (!values.has(key)) values.set(key, make())
+  return values.get(key) as T
+}
+
+const nodeMap = (flow: RunFlow) => memo(flow, 'nodes', () => new Map(flow.nodes.map((n) => [n.id, n])))
 
 /** 카드에서 나가는 화살표. 분기는 갈래 순서대로 */
-function outgoing(flow: RunFlow): (id: string) => RunFlowEdge[] {
+const outgoing = (flow: RunFlow) => memo(flow, 'outgoing', (): (id: string) => RunFlowEdge[] => {
   const nodes = nodeMap(flow)
   const bySource = new Map<string, RunFlowEdge[]>()
   for (const e of flow.edges) {
@@ -33,10 +43,10 @@ function outgoing(flow: RunFlow): (id: string) => RunFlowEdge[] {
     const node = nodes.get(id)
     return isFork(node) ? node.branches.flatMap((b) => list.filter((e) => e.branchId === b.id)) : list
   }
-}
+})
 
 /** 시작에서 닿는 카드를 수행 순서로 — 한 갈래를 끝까지 놓은 뒤 다음 갈래, 마지막에 합류한 카드. 화살표는 늘 앞에서 뒤로 간다 */
-function flowOrder(flow: RunFlow): string[] {
+const flowOrder = (flow: RunFlow) => memo(flow, 'order', (): string[] => {
   const out = outgoing(flow)
   const seen = new Set<string>()
   const order: string[] = []
@@ -49,20 +59,21 @@ function flowOrder(flow: RunFlow): string[] {
   const begin = flow.nodes.find((n) => n.type === 'start')
   if (begin) visit(begin.id)
   return order.reverse()
-}
+})
 
 /* ─── 갈래 조합 ─── */
 
 /** 분기 id → 지나온 갈래 id. 그 분기를 지나지 않았으면 빈 문자열 */
 type Combo = Map<string, string>
-const comboKey = (c: Combo) => [...c].map(([fork, branch]) => `${fork}:${branch}`).join('|')
+/** 분기 id 순으로 적는다 — 흐름에서 분기의 앞뒤가 바뀌어도 뺀 케이스와 담당자가 같은 케이스에 남는다 */
+const comboKey = (c: Combo) => [...c].map(([fork, branch]) => `${fork}:${branch}`).sort().join('|')
 const parseKey = (key: string): Combo => new Map(key === '' ? [] : key.split('|').map((x) => x.split(':') as [string, string]))
 
 /**
  * 카드마다 forks 에 대한 갈래 조합. 경로를 늘어놓지 않고 조합의 집합만 넘기므로 경로 수와 상관없다.
  * limit 을 넘으면 더 모으지 않는다 — 조합은 뒤로 갈수록 줄지 않으므로 넘은 카드는 계속 넘는다.
  */
-function combosByNode(flow: RunFlow, forks: string[], limit = Infinity): Map<string, Combo[]> {
+const combosByNode = (flow: RunFlow, forks: string[], limit = Infinity) => memo(flow, `combos ${limit} ${forks.join('|')}`, (): Map<string, Combo[]> => {
   const out = outgoing(flow)
   const order = flowOrder(flow)
   const at = new Map<string, Map<string, Combo>>()
@@ -80,7 +91,7 @@ function combosByNode(flow: RunFlow, forks: string[], limit = Infinity): Map<str
     }
   }
   return new Map([...at].map(([id, set]) => [id, [...set.values()]]))
-}
+})
 
 /** 카드까지 오면서 지나온 forkId 의 갈래들. given 을 주면 그 조합과 맞는 경로만 본다 */
 function branchesAt(flow: RunFlow, nodeId: string, forkId: string, given: Combo = new Map()): Set<string> {
@@ -88,10 +99,10 @@ function branchesAt(flow: RunFlow, nodeId: string, forkId: string, given: Combo 
   return new Set(combos.filter((c) => [...given].every(([f, b]) => c.get(f) === b)).map((c) => c.get(forkId)!))
 }
 
-function forksInOrder(flow: RunFlow): RunFlowFork[] {
+const forksInOrder = (flow: RunFlow) => memo(flow, 'forks', (): RunFlowFork[] => {
   const nodes = nodeMap(flow)
   return flowOrder(flow).map((id) => nodes.get(id)).filter(isFork)
-}
+})
 
 /** 기준으로 고를 수 있는 분기 id, 흐름 순서 — 갈래가 둘 이상 이 카드로 모이는 분기 */
 export function basisOptions(flow: RunFlow, nodeId: string): string[] {
@@ -122,7 +133,7 @@ export function nodeVariants(flow: RunFlow, nodeId: string, naLabel: (fork: stri
     return i < 0 ? Infinity : i // 해당 없음은 맨 뒤
   }
   const combos = combosByNode(flow, options, MAX_VARIANTS).get(nodeId) ?? [new Map()]
-  return combos
+  return [...combos]
     .sort((a, b) => {
       const differs = options.find((f) => a.get(f) !== b.get(f))
       return differs == null ? 0 : rank(differs, a.get(differs)!) < rank(differs, b.get(differs)!) ? -1 : 1
@@ -183,6 +194,8 @@ export function flowProblems(flow: RunFlow): FlowProblem[] {
 /** 런 시나리오 하나가 흐름의 어디에 있는지 */
 export interface FlowRow { id: number; flowNode?: string | null; branchKey?: string | null }
 
+const rowKey = (nodeId?: string | null, branchKey?: string | null) => `${nodeId ?? ''}/${branchKey ?? ''}`
+
 /** 분기 id → 가능한 갈래들. 없는 분기는 지나지 않은 것(빈 문자열)이다 */
 type Passed = Map<string, Set<string>>
 const NOT_PASSED = new Set([''])
@@ -194,12 +207,16 @@ function merge(a: Passed | undefined, b: Passed): Passed {
   return out
 }
 
+/** 시나리오 카드의 나뉜 항목들을 조합으로. 분기와 시작은 비어 있다 */
+const variantKeys = (flow: RunFlow, nodeId: string) => memo(flow, `variants ${nodeId}`, () =>
+  nodeVariants(flow, nodeId, () => '').map((v) => ({ branchKey: v.branchKey, key: parseKey(v.branchKey) })))
+
 /** 이 항목 다음에 할 항목들. allowed 밖이거나 이번 런에서 뺀 항목은 건너뛰고 그 다음을 찾는다 */
-function nextRows(flow: RunFlow, rows: FlowRow[], from: FlowRow, allowed: Set<number>): number[] {
+function nextRows(flow: RunFlow, rows: Map<string, FlowRow>, from: FlowRow, allowed: Set<number>): Set<number> {
   const out = outgoing(flow)
   const order = flowOrder(flow)
   const begin = order.indexOf(from.flowNode ?? '')
-  if (begin < 0) return []
+  if (begin < 0) return new Set()
   const given = parseKey(from.branchKey ?? '')
   const passed: Passed = new Map()
   for (const f of forksInOrder(flow)) {
@@ -214,14 +231,13 @@ function nextRows(flow: RunFlow, rows: FlowRow[], from: FlowRow, allowed: Set<nu
     let on: Passed | undefined = here
     if (id !== from.flowNode) {
       on = undefined
-      const variants = nodeVariants(flow, id, () => '')
+      const variants = variantKeys(flow, id)
       if (variants.length === 0) on = here // 분기
       for (const v of variants) {
-        const key = parseKey(v.branchKey)
-        if (!fits(here, key)) continue
-        const row = rows.find((r) => r.flowNode === id && (r.branchKey ?? '') === v.branchKey)
+        if (!fits(here, v.key)) continue
+        const row = rows.get(rowKey(id, v.branchKey))
         if (row && allowed.has(row.id)) found.add(row.id)
-        else on = merge(on, new Map([...here, ...[...key].map(([f, b]): [string, Set<string>] => [f, new Set([b])])]))
+        else on = merge(on, new Map([...here, ...[...v.key].map(([f, b]): [string, Set<string>] => [f, new Set([b])])]))
       }
     }
     if (!on) continue
@@ -229,17 +245,21 @@ function nextRows(flow: RunFlow, rows: FlowRow[], from: FlowRow, allowed: Set<nu
       at.set(e.target, merge(at.get(e.target), e.branchId ? new Map(on).set(id, new Set([e.branchId])) : on))
     }
   }
-  return rows.filter((r) => found.has(r.id)).map((r) => r.id)
+  return found
 }
 
 /** 흐름에서 이어지는 앞뒤 항목. 갈래가 서로 맞는 것만 잇는다 (일반 → 일반) */
 export function flowNeighbors(flow: RunFlow, rows: FlowRow[], rowId: number, allowed: Set<number>): { prev: number[]; next: number[] } {
   const row = rows.find((r) => r.id === rowId)
   if (!row) return { prev: [], next: [] }
+  const byKey = new Map(rows.map((r) => [rowKey(r.flowNode, r.branchKey), r]))
   const withSelf = new Set([...allowed, rowId])
+  const next = nextRows(flow, byKey, row, allowed)
+  const order = flowOrder(flow)
+  const before = new Set<string | null | undefined>(order.slice(0, Math.max(order.indexOf(row.flowNode ?? ''), 0)))
   return {
-    prev: rows.filter((r) => r.id !== rowId && allowed.has(r.id) && nextRows(flow, rows, r, withSelf).includes(rowId)).map((r) => r.id),
-    next: nextRows(flow, rows, row, allowed),
+    prev: rows.filter((r) => before.has(r.flowNode) && allowed.has(r.id) && nextRows(flow, byKey, r, withSelf).has(rowId)).map((r) => r.id),
+    next: rows.filter((r) => next.has(r.id)).map((r) => r.id),
   }
 }
 
@@ -452,11 +472,28 @@ export function removeScenario(flow: RunFlow, suiteId: number): RunFlow {
   return node ? removeNode(flow, node.id, nextOf(flow, { nodeId: node.id })) : flow
 }
 
-/** 시나리오를 다시 넣는다. before(빼기 직전의 흐름)와 앞뒤 연결이 그대로면 제자리로, 아니면 이어지지 않은 카드로 */
+/** 카드와 화살표가 같은지 — 이름·위치·나누기 설정은 보지 않는다 */
+function sameShape(a: RunFlow, b: RunFlow): boolean {
+  const shape = (f: RunFlow) => [
+    ...f.nodes.flatMap((n) => [n.id, ...(isFork(n) ? n.branches.map((x) => `${n.id}:${x.id}`) : [])]),
+    ...f.edges.map((e) => `${e.source}:${e.branchId ?? ''}>${e.target}`),
+  ].sort().join()
+  return shape(a) === shape(b)
+}
+
+/**
+ * 시나리오를 다시 넣는다. before(빼기 직전의 흐름)에서 지금 빠져 있는 시나리오만 뺀 모양이면 그 흐름의 제자리로 돌아간다.
+ * 다른 곳을 고쳤어도 앞뒤 연결이 그대로면 제자리로, 아니면 이어지지 않은 카드로 놓는다.
+ */
 export function restoreScenario(flow: RunFlow, suiteId: number, before: RunFlow | null): RunFlow {
   if (scenarioOf(flow, suiteId)) return flow
   const old = scenarioOf(before, suiteId)
   const nodes = nodeMap(flow)
+  if (before && old) {
+    const missing = before.nodes.filter((n): n is RunFlowScenario => isScenario(n) && n.suiteId !== suiteId && !nodes.has(n.id))
+    const target = missing.reduce((f, n) => removeScenario(f, n.suiteId), before)
+    if (sameShape(removeScenario(target, suiteId), flow)) return { ...target, nodes: target.nodes.map((n) => nodes.get(n.id) ?? n) }
+  }
   const id = old && !nodes.has(old.id) ? old.id : freeNodeId(flow, 'n')
   const bottom = Math.max(0, ...flow.nodes.map((n) => n.position.y + CARD_HEIGHT + ROW_GAP))
   const added: RunFlow = {

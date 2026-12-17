@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  branchOwner, branchOwnersFromRun, clearBranchOwners, fromRun, ownersFromRun, runSuiteIdsInScope, setBranchOwner,
+  branchOwner, branchOwnersFromRun, clearBranchOwners, clearedCases, fromRun, ownersFromRun, runSuiteIdsInScope, setBranchOwner,
 } from '../app/utils/testRunSetup.ts'
 import type { TestCase, TestPlatform, TestRunCase, TestRunCaseResult, TestRunSuite } from '../app/types/api'
 
@@ -52,4 +52,17 @@ test('지워진 TC 는 케이스마다 있어도 한 번만 센다', () => {
   const rows = [row(1, 5, 'f1:b1'), row(2, 5, 'f1:b2'), row(3, 4, '')]
   const items = [item(1, null, 'PASS'), item(2, null, 'FAIL'), item(3, null, 'PASS')]
   assert.equal(fromRun(items, [] as TestCase[], [], 'all', rows).deletedCases, 2)
+})
+test('이전 런의 케이스마다 담당자가 달랐으면 새 케이스와 한 번만 수행은 미지정이다', () => {
+  const rows = [row(1, 5, 'f1:b1', ['PC', 7], ['IOS', 4]), row(2, 5, 'f1:b2', ['PC', 8], ['IOS', 4])]
+  const [owners, plan] = [ownersFromRun(rows), branchOwnersFromRun(rows)]
+  assert.equal(branchOwner(owners, plan, 5, 'f1:b3', 'PC'), 0)
+  assert.equal(branchOwner(owners, plan, 5, '', 'PC'), 0)
+  assert.equal(branchOwner(owners, plan, 5, 'f1:b3', 'IOS'), 4)
+  assert.equal(branchOwner(owners, plan, 5, 'f1:b2', 'PC'), 8)
+})
+test('TC 를 모두 해제한 시나리오는 해제 직전에 고른 TC 를 기억한다', () => {
+  const suites = new Map([[5, [1, 2, 3]], [6, [4, 5]]])
+  assert.deepEqual([...clearedCases(suites, new Set([1, 3, 4, 5]), new Set([4]))], [[5, [1, 3]]])
+  assert.deepEqual([...clearedCases(suites, new Set([4]), new Set([1, 4]))], [])
 })

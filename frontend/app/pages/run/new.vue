@@ -13,7 +13,7 @@ import type { FlowVariant } from '~/utils/runFlow'
 import { PLATFORM_LABELS, platformOf } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import {
-  activePlatforms, branchOwner, branchOwnersFromRun, clearBranchOwners, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
+  activePlatforms, branchOwner, branchOwnersFromRun, clearBranchOwners, clearedCases, defaultPlan, differsFromGroup, fitRunName, fromRun, initialScope, itemCount, ownersFromRun, platformState,
   reorderVisible, RUN_NAME_MAX, RUN_PLATFORMS, setOwner, SOURCE_SCOPES, suiteOrder, toItems, togglePlatform,
 } from '~/utils/testRunSetup'
 import type { BranchOwnerPlan, OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
@@ -300,6 +300,11 @@ function isCollapsed(g: CaseGroup) {
 const allSelected = computed(() => visibleCases.value.length > 0 && visibleCases.value.every((c) => selected.value.has(c.id)))
 
 function select(next: Set<number>) {
+  // 흐름에서 실행 취소로 돌아올 때 해제하기 전에 고른 TC 만 되돌린다
+  if (flow.value) {
+    const bySuite = new Map(groups.value.flatMap((g): [number, number[]][] => (g.suiteId == null ? [] : [[g.suiteId, g.cases.map((c) => c.id)]])))
+    for (const [id, ids] of clearedCases(bySuite, selected.value, next)) removedCases.set(id, ids)
+  }
   selected.value = next
   selectionTouched.value = true
 }

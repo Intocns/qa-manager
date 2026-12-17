@@ -97,6 +97,25 @@ test('뺀 시나리오를 되살리면 제자리로 돌아오고, 뺀 순서를 
   const tail = removeScenario(lanes(), 4)
   assert.deepEqual(arrows(restoreScenario(tail, 4, lanes())), arrows(lanes()))
 })
+test('이웃이 함께 빠져 있어도 남은 카드 사이의 제자리로 돌아온다', () => {
+  // 실패한 로그아웃(4)만 이어받은 뒤 나머지를 하나씩 다시 넣는다
+  const full = lanes(['f1'])
+  const only4 = [1, 2, 5, 3].reduce(removeScenario, full)
+  const with5 = restoreScenario(only4, 5, full)
+  assert.deepEqual(arrows(with5), ['f1:b1>n5', 'f1:b2>n4', 'n0>f1', 'n5>n4'])
+  assert.deepEqual(flowProblems(with5), [])
+  const all = [2, 1, 3].reduce((f, id) => restoreScenario(f, id, full), with5)
+  assert.deepEqual(arrows(all), arrows(full))
+})
+test('빠져 있는 동안 고친 이름과 뺀 케이스는 다시 넣어도 남는다', () => {
+  const full = lanes(['f1'])
+  let f = updateFork([2, 5].reduce(removeScenario, full), 'f1', { name: '등급' })
+  f = { ...f, nodes: f.nodes.map((n) => (n.id === 'n4' ? { ...n, skip: ['f1:b1'] } as typeof n : n)) }
+  const back = restoreScenario(f, 2, full)
+  assert.deepEqual(flowProblems(back), [])
+  assert.equal(back.nodes.find((n) => n.type === 'fork')!.name, '등급')
+  assert.deepEqual(nodeOf(back, 4).skip, ['f1:b1'])
+})
 test('그 사이 연결이 바뀌었거나 처음 넣는 시나리오는 이어지지 않은 카드로 놓인다', () => {
   const cut = setNext(removeScenario(lanes(), 3), { nodeId: 'f1', branchId: 'b2' }, 'n5')!
   const f = restoreScenario(cut, 3, lanes())

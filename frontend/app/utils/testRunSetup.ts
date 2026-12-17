@@ -112,11 +112,14 @@ function ownersOf(s: TestRunSuite): Partial<Record<PlatformKey, number>> {
   const shared = ids.size === 1 ? [...ids][0]! : 0
   return Object.fromEntries(PLATFORM_KEYS.map((k) => [k, keys.has(k) ? suiteOwner(s, k) ?? 0 : shared]))
 }
-/** 이전 런의 시나리오 담당자. 케이스별로 나뉜 시나리오는 첫 케이스를 따른다 */
+/** 이전 런의 시나리오 담당자. 케이스마다 담당자가 다른 OS는 미지정으로 둔다 — 새로 생긴 케이스를 한 사람에게 맡기지 않는다 */
 export function ownersFromRun(runSuites: TestRunSuite[]): OwnerPlan {
   const owners: OwnerPlan = new Map()
   for (const s of runSuites) {
-    if (s.suiteId != null && s.owners.length > 0 && !owners.has(s.suiteId)) owners.set(s.suiteId, ownersOf(s))
+    if (s.suiteId == null || s.owners.length === 0) continue
+    const mine = ownersOf(s)
+    const others = owners.get(s.suiteId) ?? mine
+    owners.set(s.suiteId, Object.fromEntries(PLATFORM_KEYS.map((k) => [k, others[k] === mine[k] ? mine[k] : 0])))
   }
   return owners
 }
@@ -207,4 +210,12 @@ export function fromRun(runCases: TestRunCase[], cases: TestCase[], suites: Test
 /** 최대 길이에 맞춰 자른 이름. suffix 는 잘리지 않는다. */
 export function fitRunName(name: string, suffix = ''): string {
   return name.slice(0, RUN_NAME_MAX - suffix.length).trimEnd() + suffix
+}
+
+/** 이번에 고른 TC 가 하나도 남지 않게 된 시나리오와, 그 직전에 골라 둔 TC */
+export function clearedCases(suites: Map<number, number[]>, before: Set<number>, next: Set<number>): Map<number, number[]> {
+  return new Map([...suites].flatMap(([suiteId, ids]): [number, number[]][] => {
+    const had = ids.filter((id) => before.has(id))
+    return had.length > 0 && !ids.some((id) => next.has(id)) ? [[suiteId, had]] : []
+  }))
 }

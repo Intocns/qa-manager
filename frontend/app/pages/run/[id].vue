@@ -780,6 +780,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <component :is="RESULT_META[c.result].icon" :class="['h-3.5 w-3.5 shrink-0', RESULT_META[c.result].cls]" />
               </button>
             </div>
+            <!-- 같은 TC 가 케이스마다 있으므로 지금 어느 케이스에 기록하는지 보인다 -->
+            <p v-if="selectedCaseSuite?.branchLabel" class="mb-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">{{ suiteTitle(selectedCaseSuite) }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
               <PriorityBadge :priority="selectedCase.priority" />

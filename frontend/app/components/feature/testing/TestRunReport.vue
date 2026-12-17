@@ -79,6 +79,11 @@ const ownerRows = computed(() => {
 
 /* 정·부가 모두 기록했는데 결과가 다른 항목 */
 const differing = computed(() => props.cases.filter(slotsDiffer))
+/** 케이스 이름이 있는 시나리오만 — 같은 TC 가 케이스마다 있어 제목만으로는 구분되지 않는다 */
+function branchTitle(c: TestRunCase) {
+  const s = props.suites.find((x) => x.id === c.runSuiteId)
+  return s?.branchLabel ? suiteTitle(s) : null
+}
 
 /** 보는 기준: TC 합산(플랫폼 결과를 합친 TC 단위) 또는 플랫폼 하나 */
 type Basis = 'combined' | PlatformKey
@@ -239,6 +244,7 @@ const showPlatforms = ref(true)
             >
               <td class="min-w-40 px-5 py-2.5">
                 <button type="button" class="text-left font-medium text-slate-700 dark:text-slate-200">{{ c.title }}</button>
+                <p v-if="branchTitle(c)" class="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">{{ branchTitle(c) }}</p>
               </td>
               <td v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{{ platformLabel(platformKey(c.platform)) }}</td>
               <td class="px-3 py-2.5"><TestResultBadge :result="c.mainResult" /></td>

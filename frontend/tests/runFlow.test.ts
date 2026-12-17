@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { basisOptions, branchRows, flowNeighbors, flowProblems, flowVariants, nodeVariants } from '../app/utils/runFlow.ts'
+import { basisOptions, branchRows, flowNeighbors, flowProblems, flowVariants, nodeVariants, updateFork } from '../app/utils/runFlow.ts'
 import type { FlowRow } from '../app/utils/runFlow.ts'
 import type { RunFlow, RunFlowNode } from '../app/types/api'
 import { flowOf, fork, lanes, scenario, start, tax } from './flowFixtures.ts'
@@ -160,4 +160,34 @@ test('중간이 끊기면 끊긴 첫 카드만 알린다', () => {
   const f = lanes()
   const cut = { ...f, edges: f.edges.filter((e) => e.target !== 'n1') }
   assert.deepEqual(problems(cut), ['n1 unreachable'])
+})
+
+test('갈래 순서를 바꿔도 뺀 케이스와 케이스 키가 그대로다', () => {
+  // 회원 유형 { 일반 → 쿠폰 { 유, 무 }, 기업 → 세금계산서 { 발행, 미발행 } } → 3, 두 안쪽 분기로 나눈다
+  const f = flowOf(
+    [start(), fork('f1', '회원 유형', { b1: '일반', b2: '기업' }), fork('f2', '쿠폰', { b3: '유', b4: '무' }), fork('f3', '세금계산서', { b5: '발행', b6: '미발행' }), scenario(3, ['f2', 'f3'])],
+    'n0>f1', 'f1:b1>f2', 'f1:b2>f3', 'f2:b3>n3', 'f2:b4>n3', 'f3:b5>n3', 'f3:b6>n3',
+  )
+  const keysOf = (x: RunFlow) => flowVariants(x, () => '없음').map((v) => v.branchKey)
+  const swap = (x: RunFlow) => updateFork(x, 'f1', { branches: [{ id: 'b2', label: '기업' }, { id: 'b1', label: '일반' }] })
+  assert.equal(keysOf(f).length, 4)
+  assert.deepEqual(keysOf(swap(f)).sort(), keysOf(f).sort())
+  const [first] = keysOf(f)
+  const skipped = { ...f, nodes: f.nodes.map((n) => (n.type === 'scenario' ? { ...n, skip: [first!] } : n)) }
+  assert.equal(keysOf(skipped).length, 3)
+  assert.deepEqual(keysOf(swap(skipped)).sort(), keysOf(skipped).sort())
+})
+test('시나리오마다 케이스별로 나눈 긴 흐름도 이전·다음과 리포트를 바로 계산한다', () => {
+  const base = diamonds(12)
+  const f = { ...base, nodes: base.nodes.map((n) => (n.type === 'scenario'
+    ? { ...n, basis: Array.from({ length: 4 }, (_, i) => `f${n.suiteId - i}`) } : n)) }
+  const rows = rowsOf(f)
+  assert.ok(rows.length > 150, String(rows.length))
+  const all = new Set(rows.map((r) => r.id))
+  const began = performance.now()
+  flowNeighbors(f, rows, rows.at(-1)!.id, all)
+  flowNeighbors(f, rows, rows[60]!.id, all)
+  branchRows(f, rows)
+  const took = performance.now() - began
+  assert.ok(took < 500, `${Math.round(took)}ms`)
 })
