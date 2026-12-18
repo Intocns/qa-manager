@@ -7,6 +7,7 @@ import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.qa.shared.QaStatus;
 import com.qamanager.testing.TestCase;
+import com.qamanager.testing.TestCaseRepository;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCase;
 import com.qamanager.testing.TestRunCaseRepository;
@@ -49,6 +50,7 @@ class UpdateDuplicateServiceTest {
     @Mock TestRunRepository runRepository;
     @Mock TestRunCaseRepository runCaseRepository;
     @Mock TestRunSuiteRepository runSuiteRepository;
+    @Mock TestCaseRepository caseRepository;
 
     @InjectMocks UpdateDuplicateService service;
 
@@ -88,7 +90,55 @@ class UpdateDuplicateServiceTest {
     }
 
     private UpdateDto.DuplicateRequest request(boolean copyQa, boolean copyResults) {
-        return new UpdateDto.DuplicateRequest(" v1.1 ", " 복제본 ", null, copyQa, copyResults);
+        return new UpdateDto.DuplicateRequest(" v1.1 ", " 복제본 ", null, copyQa, copyResults, null);
+    }
+
+    private QaItem qa(long id, QaStatus status) {
+        QaItem qa = mock(QaItem.class);
+        lenient().when(qa.getId()).thenReturn(id);
+        lenient().when(qa.getTitle()).thenReturn("QA " + id);
+        when(qa.getStatus()).thenReturn(status);
+        lenient().when(qa.getPriority()).thenReturn(QaPriority.HIGH);
+        lenient().when(qa.getImages()).thenReturn(List.of());
+        return qa;
+    }
+
+    @Test
+    @DisplayName("확인완료 QA 제외를 켜면 확인완료 상태는 복제하지 않는다")
+    void excludeConfirmed_skipsConfirmedQa() {
+        when(runRepository.findByUpdateIdOrderByIdAsc(SOURCE_ID)).thenReturn(List.of());
+        List<QaItem> sources = List.of(qa(5L, QaStatus.CONFIRMED), qa(6L, QaStatus.NEEDS_FIX));
+        when(qaRepository.findAllByProjectUpdateIdOrderByIdAsc(SOURCE_ID)).thenReturn(sources);
+        when(qaRepository.save(any(QaItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.duplicate(SOURCE_ID, new UpdateDto.DuplicateRequest("v1.1", "복제본", null, true, false, true));
+
+        ArgumentCaptor<QaItem> qaCaptor = ArgumentCaptor.forClass(QaItem.class);
+        verify(qaRepository).save(qaCaptor.capture());
+        assertThat(qaCaptor.getValue().getStatus()).isEqualTo(QaStatus.NEEDS_FIX);
+    }
+
+    @Test
+    @DisplayName("확인완료 QA 제외를 안 보내면 확인완료 QA 도 복제한다")
+    void withoutExclude_copiesConfirmedQa() {
+        when(runRepository.findByUpdateIdOrderByIdAsc(SOURCE_ID)).thenReturn(List.of());
+        List<QaItem> sources = List.of(qa(5L, QaStatus.CONFIRMED), qa(6L, QaStatus.NEEDS_FIX));
+        when(qaRepository.findAllByProjectUpdateIdOrderByIdAsc(SOURCE_ID)).thenReturn(sources);
+        when(qaRepository.save(any(QaItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.duplicate(SOURCE_ID, request(true, false));
+
+        verify(qaRepository, times(2)).save(any(QaItem.class));
+    }
+
+    @Test
+    @DisplayName("QA 복제를 끄면 확인완료 제외는 무시된다")
+    void excludeConfirmed_ignoredWithoutQaCopy() {
+        when(runRepository.findByUpdateIdOrderByIdAsc(SOURCE_ID)).thenReturn(List.of());
+
+        service.duplicate(SOURCE_ID, new UpdateDto.DuplicateRequest("v1.1", "복제본", null, false, false, true));
+
+        verifyNoInteractions(qaRepository);
     }
 
     @Test
@@ -179,6 +229,24 @@ class UpdateDuplicateServiceTest {
 
         verify(runCaseRepository).saveAll(casesCaptor.capture());
         assertThat(casesCaptor.getValue().get(0).getQaItemId()).isEqualTo(COPIED_QA_ID);
+    }
+
+    @Test
+    @DisplayName("업데이트 복제의 런도 최신 TC 내용을 담고, 수행 내용이 바뀐 항목은 결과를 유지해도 대기로 시작한다")
+    void copiesLatestCaseContent() {
+        givenClosedRunWithFailedCase();
+        TestCase latest = new TestCase(10L, null, "로그인 (2단계 인증)", null, "[]", "P0", TestCase.Origin.MANUAL, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(latest, "id", 40L);
+        when(caseRepository.findAllById(List.of(40L))).thenReturn(List.of(latest));
+
+        service.duplicate(SOURCE_ID, request(false, true));
+
+        verify(runCaseRepository).saveAll(casesCaptor.capture());
+        TestRunCase copied = casesCaptor.getValue().get(0);
+        assertThat(copied.getTitle()).isEqualTo("로그인 (2단계 인증)");
+        assertThat(copied.getPriority()).isEqualTo("P0");
+        assertThat(copied.getResult()).isEqualTo("PENDING");
+        assertThat(copied.getQaItemId()).isNull();
     }
 
     @Test

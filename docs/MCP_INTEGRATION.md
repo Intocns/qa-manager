@@ -29,7 +29,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `toggle_comment_reaction` | `qa:write` | 댓글 이모지 반응 달기 / 떼기 | `commentId` `emoji` |
 | `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 — `description` 은 화면의 '내용'(Markdown) | `projectId` `version` `title` `description?` `status?` |
 | `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·내용(`description`, Markdown)·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
-| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` |
+| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택. `excludeConfirmedQa` 면 확인완료 QA 제외) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` `excludeConfirmedQa?` |
 | `reorder_updates` | `qa:write` | 업데이트 노출 순서 변경 (프로젝트의 업데이트 id 전부) | `projectId` `updateIds[]` |
 | `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께) | `updateId` |
 | `list_test_suites` | `qa:read` | 테스트 스위트(시나리오) 목록 — 중요도·사전조건·예상결과 포함 | `projectId` |
@@ -41,7 +41,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `reorder_suite_cases` | `qa:write` | 스위트 안 케이스 순서 변경 (소속 케이스 id 전부를 새 순서대로) | `suiteId` `caseIds[]` |
 | `delete_test_suite` | `qa:write` | 스위트 삭제 (소속 케이스는 미분류로) | `suiteId` |
 | `create_test_cases` | `qa:write` | 테스트 케이스 일괄 등록 (한 번에 최대 50건) | `projectId` `cases[]` `suiteId?` |
-| `update_test_case` | `qa:write` | 테스트 케이스 수정 (보낸 항목만) | `caseId` `title?` `precondition?` `steps?` `priority?` `suiteId?` |
+| `update_test_case` | `qa:write` | 테스트 케이스 수정 (보낸 항목만). 수정 이력이 남고, 수행 내용을 바꾸면 진행 중인 런의 결과가 초기화됨 | `caseId` `title?` `precondition?` `steps?` `priority?` `suiteId?` |
 | `delete_test_case` | `qa:write` | 테스트 케이스 삭제 (런 기록은 남음) | `caseId` |
 | `list_test_runs` | `qa:read` | 테스트 런 목록과 결과 집계 | `updateId` 또는 `projectId` |
 | `get_test_run` | `qa:read` | 런 상세(시나리오 중요도·사전조건·예상결과, 실행 항목별 결과·메모·연결 QA) | `runId` `result?` |
@@ -58,6 +58,8 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 - 스위트는 통합테스트 시나리오입니다. `priority` 는 TC 와 같은 `P0` · `P1` · `P2`, `precondition` 은 소속 케이스 모두에 앞서 적용되는 공통 사전조건입니다(케이스의 `precondition` 은 그 케이스만의 조건). 런을 만들 때 시나리오의 중요도·사전조건·예상결과도 런에 복사됩니다.
 - 새로 만들거나 다른 스위트로 옮긴 케이스는 그 스위트의 맨 뒤에 놓입니다.
 - 테스트 케이스의 스텝은 `{action, expected}` 목록입니다. `update_test_case` 에 `steps` 를 보내면 스텝 전체가 바뀌고, 화면에서 스텝에 붙인 참고 이미지는 사라집니다.
+- `update_test_case` 로 제목 · 사전 조건 · 테스트 데이터 · 스텝을 바꾸면, 종료되지 않은 런에 들어 있는 그 케이스의 결과 · 메모가 미수행으로 초기화되고 내용도 새 것으로 바뀝니다. 응답의 `resetRuns` · `resetItems` 가 초기화한 런 수와 실행 항목 수입니다. 수정 내역은 케이스 상세의 「변경 이력」에 남습니다.
+- `duplicate_test_run` · `duplicate_update` 로 만든 런의 케이스는 지금의 TC 내용으로 채워지고, 원본 런 이후 수행 내용이 바뀐 케이스는 결과를 유지해도 미수행으로 시작합니다.
 - 플로우 `graph` 는 `{nodes, edges}` 전체를 보내며 보낸 내용으로 통째로 바뀝니다. 노드 종류는 `start` · `end` · `screen` · `action` · `decision` 이고 `start` 와 `end` 가 하나 이상 있어야 합니다. `position` 을 빼면 왼쪽에서 오른쪽으로 자동 배치합니다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지됩니다. 그래프가 바뀌면 그 플로우에서 만든 케이스에 "원본 변경" 표시가 붙습니다.
 - `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다. 케이스마다 다른 OS를 지정하거나 이전 런 구성을 불러오는 것, 시나리오 순서·분기와 담당자를 정해 런을 만드는 것은 웹에서만 됩니다. 분기가 있는 런은 `get_test_run` 에서 같은 시나리오가 케이스마다 하나씩 나오고 `branchLabel` 이 케이스 이름입니다.
 - 담당자(정)는 시나리오 × OS마다 있습니다. `update_test_run_suite` 에 `ownerMainId` 만 보내면 그 시나리오의 모든 OS에, `platform`(`PC` · `ANDROID` · `IOS` · `COMMON`)을 함께 보내면 그 OS에만 지정합니다. `COMMON` 은 OS 구분 없는 항목입니다. 응답의 `owners` 가 OS별 담당자이고, `ownerMainId` 는 모든 OS의 담당자가 같을 때만 값이 있습니다.

@@ -4,6 +4,8 @@ import com.qamanager.common.ApiException;
 import com.qamanager.qa.item.QaItem;
 import com.qamanager.qa.item.QaItemImage;
 import com.qamanager.qa.item.QaItemRepository;
+import com.qamanager.qa.shared.QaStatus;
+import com.qamanager.testing.TestCaseRepository;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCopier;
 import com.qamanager.testing.TestRunCaseRepository;
@@ -28,17 +30,20 @@ public class UpdateDuplicateService {
     private final TestRunRepository runRepository;
     private final TestRunCaseRepository runCaseRepository;
     private final TestRunSuiteRepository runSuiteRepository;
+    private final TestCaseRepository caseRepository;
 
     public UpdateDuplicateService(ProjectUpdateRepository updateRepository,
                                   QaItemRepository qaRepository,
                                   TestRunRepository runRepository,
                                   TestRunCaseRepository runCaseRepository,
-                                  TestRunSuiteRepository runSuiteRepository) {
+                                  TestRunSuiteRepository runSuiteRepository,
+                                  TestCaseRepository caseRepository) {
         this.updateRepository = updateRepository;
         this.qaRepository = qaRepository;
         this.runRepository = runRepository;
         this.runCaseRepository = runCaseRepository;
         this.runSuiteRepository = runSuiteRepository;
+        this.caseRepository = caseRepository;
     }
 
     @Transactional
@@ -55,15 +60,17 @@ public class UpdateDuplicateService {
             source.getProject(), req.version().trim(), req.title().trim(), description,
             UpdateStatus.IN_PROGRESS, sortOrder));
 
-        Map<Long, Long> qaIdMap = req.copyQaItems() ? copyQaItems(sourceId, copy) : Map.of();
+        Map<Long, Long> qaIdMap = req.copyQaItems()
+            ? copyQaItems(sourceId, copy, Boolean.TRUE.equals(req.excludeConfirmedQa())) : Map.of();
         copyRuns(sourceId, copy.getId(), req.copyTestResults(), qaIdMap);
         return UpdateDto.Response.from(copy);
     }
 
-    /** @return 원본 QA id → 복제된 QA id */
-    private Map<Long, Long> copyQaItems(Long sourceId, ProjectUpdate target) {
+    /** excludeConfirmed 면 확인완료 QA 는 건너뛴다. @return 원본 QA id → 복제된 QA id */
+    private Map<Long, Long> copyQaItems(Long sourceId, ProjectUpdate target, boolean excludeConfirmed) {
         Map<Long, Long> idMap = new HashMap<>();
         for (QaItem src : qaRepository.findAllByProjectUpdateIdOrderByIdAsc(sourceId)) {
+            if (excludeConfirmed && src.getStatus() == QaStatus.CONFIRMED) continue;
             QaItem item = new QaItem(target, src.getTitle(), src.getDescription(), src.getCategory(),
                 src.getStatus(), src.getTester(), src.getAssignee1(), src.getAssignee2(), src.getPriority());
             item.replaceImages(src.getImages().stream().map(QaItemImage::getImageUrl).toList());
@@ -76,7 +83,7 @@ public class UpdateDuplicateService {
         for (TestRun src : runRepository.findByUpdateIdOrderByIdAsc(sourceId)) {
             TestRun run = runRepository.save(TestRun.copyOf(src, targetId, keepResults));
             // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
-            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap, null);
+            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap, caseRepository);
         }
     }
 }

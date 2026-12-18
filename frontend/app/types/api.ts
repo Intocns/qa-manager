@@ -209,6 +209,8 @@ export interface UpdateDuplicateRequest {
   copyQaItems: boolean
   /** 실행 결과·메모·종료 여부까지 복제. false 면 모두 대기 상태. */
   copyTestResults: boolean
+  /** QA 를 복제할 때 확인완료 상태는 빼고 가져온다 (copyQaItems 가 false 면 무시). */
+  excludeConfirmedQa?: boolean
 }
 
 /* ─────────────── QA Item ─────────────── */
@@ -521,6 +523,42 @@ export interface TestCase extends TestCaseDetailFields {
   flowStale: boolean
   createdAt: string
   updatedAt: string
+  /** 수정 응답에만 — 이 수정으로 결과를 초기화한 진행 중 런 수와 실행 항목 수 */
+  resetRuns?: number
+  resetItems?: number
+}
+
+/** 케이스 수정 이력에서 바뀐 항목 */
+export type TestCaseChangeField =
+  | 'title' | 'precondition' | 'testData' | 'steps'
+  | 'priority' | 'code' | 'categoryMid' | 'categorySub' | 'screenId' | 'requirementId'
+
+/** steps 는 스텝 배열, 나머지는 문자열. 비어 있으면 null */
+export interface TestCaseChange {
+  field: TestCaseChangeField
+  before: string | TestStep[] | null
+  after: string | TestStep[] | null
+}
+
+/** 케이스 수정으로 결과를 초기화한 진행 중 런의 실행 항목 — 초기화 전 결과 */
+export interface TestCaseResetItem {
+  runId: number
+  /** 그때의 런 이름 (런이 지워져도 남는다) */
+  runName: string | null
+  platform: string | null
+  /** 케이스별 분기로 나뉜 런에서 그 항목이 속한 분기 이름 */
+  branchLabel?: string | null
+  mainResult: TestRunCaseResult
+  subResult: TestRunCaseResult
+}
+
+/** 케이스 수정 한 번 */
+export interface TestCaseHistoryEntry {
+  id: number
+  memberId: number | null
+  createdAt: string
+  changes: TestCaseChange[]
+  resets?: TestCaseResetItem[] | null
 }
 
 export interface TestCaseCreateRequest extends TestCaseDetailFields {

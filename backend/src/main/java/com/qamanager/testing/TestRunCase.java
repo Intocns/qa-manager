@@ -139,27 +139,17 @@ public class TestRunCase extends BaseEntity {
         refreshSnapshot(source);
     }
 
-    /** 스냅샷이 지금 케이스 내용과 같은지 */
-    public boolean sameSnapshot(TestCase source) {
-        return Objects.equals(code, source.getCode())
-            && Objects.equals(categoryMid, source.getCategoryMid())
-            && Objects.equals(categorySub, source.getCategorySub())
-            && Objects.equals(screenId, source.getScreenId())
-            && Objects.equals(requirementId, source.getRequirementId())
-            && Objects.equals(testData, source.getTestData())
-            && Objects.equals(title, source.getTitle())
-            && Objects.equals(precondition, source.getPrecondition())
-            && Objects.equals(stepsJson, source.getStepsJson())
-            && Objects.equals(priority, source.getPriority());
-    }
-
-    /** 수정된 케이스 내용으로 바꾸고 '수정됨' 표시를 남긴다 (런 복제용 — 결과는 복제할 때 이미 대기로 시작) */
-    public void markCaseUpdated(TestCase source) {
+    /**
+     * 수행 내용이 바뀐 케이스의 내용으로 바꾸고 '수정됨' 표시를 남긴다 — 런 복제, 진행 중 런의 TC 수정 반영.
+     * 결과는 건드리지 않는다 (부르는 쪽이 대기로 되돌린다).
+     */
+    public void markCaseUpdated(TestCase source, LocalDateTime at) {
         refreshSnapshot(source);
-        this.caseUpdatedAt = Objects.requireNonNullElseGet(source.getUpdatedAt(), LocalDateTime::now);
+        this.caseUpdatedAt = at;
     }
 
-    private void refreshSnapshot(TestCase source) {
+    /** 케이스에서 복사해 둔 내용을 지금 케이스 내용으로 바꾼다. 결과는 건드리지 않는다. */
+    public void refreshSnapshot(TestCase source) {
         this.code = source.getCode();
         this.categoryMid = source.getCategoryMid();
         this.categorySub = source.getCategorySub();
@@ -173,7 +163,7 @@ public class TestRunCase extends BaseEntity {
     }
 
     /**
-     * 다른 런으로 복제 (케이스 스냅샷은 그대로).
+     * 다른 런으로 복제 (케이스 스냅샷은 그대로 — 최신 내용은 {@link #refreshSnapshot} 으로 채운다).
      * keepResult 면 결과·메모·실행 시각을 가져가고 QA 링크는 qaItemId 로 잇는다. 아니면 대기 상태로 시작한다.
      */
     public static TestRunCase copyOf(TestRunCase src, Long runId, Long runSuiteId, boolean keepResult, Long qaItemId) {
@@ -242,6 +232,24 @@ public class TestRunCase extends BaseEntity {
         if (pending.equals(sub)) return main;
         if (pending.equals(main)) return fail.equals(sub) ? fail : pending;
         return SLOT_ORDER.stream().map(Result::name).filter(r -> r.equals(main) || r.equals(sub)).findFirst().orElse(main);
+    }
+
+    /** 정·부 어느 칸에든 결과나 메모가 남아 있는지 */
+    public boolean hasRecord() {
+        return !Result.PENDING.name().equals(mainResult) || note != null || hasSubRecord();
+    }
+
+    /** 정·부 결과·메모·수행 시각·기록한 사람을 지우고 대기로 되돌린다. QA 링크는 그대로 둔다. */
+    public void resetResults() {
+        this.result = Result.PENDING.name();
+        this.mainResult = Result.PENDING.name();
+        this.subResult = Result.PENDING.name();
+        this.note = null;
+        this.subNote = null;
+        this.executedAt = null;
+        this.executedBy = null;
+        this.subExecutedAt = null;
+        this.subExecutedBy = null;
     }
 
     /** 담당자(부) 칸에 남은 기록이 있는지 — 부담당자를 해제해도 남는다 */

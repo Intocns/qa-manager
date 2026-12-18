@@ -3,7 +3,7 @@
  * 관계는 모두 id 참조로 보관하고, API 응답 시 db.ts 의 *Dto 변환기가
  * ~/types/api 의 DTO 형태(AssigneeSummary 조립 등)로 바꾼다.
  */
-import type { RunFlow, GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestFlow, TestRun, TestRunCase, TestRunSuite, TestSuite, UpdateStatus } from '~/types/api'
+import type { RunFlow, GithubCommit, GithubIssueInfo, GithubRepo, McpConnection, NotificationType, QaPriority, QaStatus, ProjectStatus, TestCase, TestCaseHistoryEntry, TestFlow, TestRun, TestRunCase, TestRunSuite, TestSuite, UpdateStatus } from '~/types/api'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 
 export interface DemoMember {
@@ -102,6 +102,7 @@ export type DemoTestCase = TestCase
 export type DemoTestFlow = TestFlow
 export type DemoTestRun = Omit<TestRun, 'stats' | 'platformStats' | 'ownerMainIds' | 'unassignedSuites'> & { flow?: RunFlow | null }
 export type DemoTestRunCase = TestRunCase
+export type DemoTestCaseHistory = TestCaseHistoryEntry & { caseId: number }
 /** 담당자(정)는 OS 키별로 저장하고 응답을 만들 때 실행 항목이 있는 OS만 내보낸다 */
 export type DemoTestRunSuite = Omit<TestRunSuite, 'owners' | 'ownerMainId'> & { owners: Partial<Record<PlatformKey, number>> }
 
@@ -126,6 +127,8 @@ export interface DemoState {
   testRuns: DemoTestRun[]
   testRunCases: DemoTestRunCase[]
   testRunSuites: DemoTestRunSuite[]
+  /** 테스트 케이스 수정 이력 (예전에 저장된 데모 상태에는 없을 수 있다) */
+  testCaseHistory?: DemoTestCaseHistory[]
   /** 모든 엔티티 공용 id 시퀀스 (시드 최대 id 이후부터 증가) */
   seq: number
   /** 현재 로그인한 데모 사용자 id (없으면 미인증) */

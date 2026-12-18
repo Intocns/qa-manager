@@ -1,5 +1,6 @@
 package com.qamanager.testing;
 
+import com.qamanager.auth.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -87,7 +88,13 @@ public class TestCaseController {
     @PatchMapping("/api/test-cases/{id}")
     public TestingDto.CaseResponse updateCase(@PathVariable Long id,
                                               @RequestBody @Valid TestingDto.CaseUpdateRequest req) {
-        return service.updateCase(id, req);
+        return service.updateCase(id, req, CurrentUser.getIdOrThrow());
+    }
+
+    /** 케이스 수정 이력 (바뀐 항목과 초기화한 런 결과), 최신부터 */
+    @GetMapping("/api/test-cases/{id}/history")
+    public List<TestingDto.CaseHistoryResponse> caseHistory(@PathVariable Long id) {
+        return service.listCaseHistory(id);
     }
 
     @DeleteMapping("/api/test-cases/{id}")

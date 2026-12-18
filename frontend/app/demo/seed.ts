@@ -1,4 +1,4 @@
-import type { DemoState, DemoTestRunCase, DemoTestRunSuite } from './types'
+import type { DemoState, DemoTestCaseHistory, DemoTestRunCase, DemoTestRunSuite } from './types'
 
 export type SeedLocale = 'ko' | 'en'
 
@@ -267,6 +267,13 @@ function createKoSeed(): DemoState {
       seedRunSuite(8, 3, 5, '주문 확인', 4, { owners: { PC: 3 }, status: 'IN_PROGRESS', flowNode: 'n4', branchKey: 'f1:b2', branchLabel: '기업' }),
     ],
 
+    /* TC 수정 이력 — 수행 내용을 고쳐 진행 중인 런의 결과를 초기화한 예 */
+    testCaseHistory: [
+      { id: 1, caseId: 2, memberId: 1, createdAt: '2026-04-11T09:00:00',
+        changes: [{ field: 'title', before: '잔액 부족 결제 거절', after: '잔액 부족 카드 결제 거절' }],
+        resets: [{ runId: 1, runName: 'v2.3.0 결제 회귀', platform: 'ANDROID', mainResult: 'PASS', subResult: 'PENDING' }] },
+    ],
+
     /* 런 케이스는 생성 시점의 케이스 스냅샷(caseId 는 원본 참조용). */
     testRunCases: [
       { id: 1, runId: 1, runSuiteId: 1, caseId: 1, platform: 'ANDROID', sortOrder: 0, title: '정상 카드 결제', precondition: '테스트 카드가 등록된 계정으로 로그인한 상태', steps: [
@@ -400,6 +407,12 @@ const EN_TEXTS = {
     },
   } as Record<number, { name: string; nodes: Record<string, { label: string; expected?: string }>; edges: Record<string, { label: string }> }>,
 
+  testCaseHistory: {
+    1: {
+      changes: [{ field: 'title', before: 'Insufficient balance declined', after: 'Card declined on insufficient balance' }],
+      resets: [{ runId: 1, runName: 'v2.3.0 Payment Regression', platform: 'ANDROID', mainResult: 'PASS', subResult: 'PENDING' }],
+    },
+  } as Record<number, Pick<DemoTestCaseHistory, 'changes' | 'resets'>>,
   /* 런 흐름의 분기·갈래 이름 */
   branches: { '회원 유형': 'Member type', '일반': 'Personal', '기업': 'Business' } as Record<string, string>,
 
@@ -472,6 +485,7 @@ function applyEnglishTexts(s: DemoState): void {
     }
   }
   for (const r of s.testRuns) Object.assign(r, EN_TEXTS.testRuns[r.id])
+  for (const h of s.testCaseHistory ?? []) Object.assign(h, EN_TEXTS.testCaseHistory[h.id])
   for (const rc of s.testRunCases) Object.assign(rc, EN_TEXTS.testRunCases[rc.id] ?? EN_TEXTS.testCases[rc.caseId!])
   for (const rs of s.testRunSuites) {
     Object.assign(rs, EN_TEXTS.testSuites[rs.suiteId!])

@@ -4,6 +4,7 @@ import type {
   TestCase,
   TestCaseCreateRequest,
   TestCaseLastResult,
+  TestCaseHistoryEntry,
   TestCaseRunHistory,
   TestCaseUpdateRequest,
   TestFlow,
@@ -41,6 +42,8 @@ export function useTesting() {
     listCases: (projectId: number) => api<TestCase[]>(`/api/projects/${projectId}/test-cases`),
     /** 케이스가 들어간 런별 결과 (최신 런부터) */
     caseRuns: (caseId: number) => api<TestCaseRunHistory[]>(`/api/test-cases/${caseId}/runs`),
+    /** 케이스 수정 이력 (최신부터) — 바뀐 항목과 초기화한 런 결과 */
+    caseHistory: (caseId: number) => api<TestCaseHistoryEntry[]>(`/api/test-cases/${caseId}/history`),
     /** 케이스별 최근 결과·최근 테스트 일자 */
     caseLastResults: (projectId: number) => api<TestCaseLastResult[]>(`/api/projects/${projectId}/test-cases/last-results`),
     createCase: (projectId: number, body: TestCaseCreateRequest) =>

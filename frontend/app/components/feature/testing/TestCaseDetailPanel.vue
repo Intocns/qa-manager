@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, ImagePlus, LoaderCircle, Plus, Trash2, X } from '@lucide/vue'
+import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, ImagePlus, ListRestart, LoaderCircle, Plus, Trash2, X } from '@lucide/vue'
 import AutoTextarea from '~/components/base/AutoTextarea.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
+import TestCaseChangeHistory from '~/components/feature/testing/TestCaseChangeHistory.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import { useSelectOptions, type SelectOption } from '~/composables/useSelectOptions'
 import { formatDate, formatDateTime } from '~/utils/format'
 import { combineResults, hasSubRecord } from '~/utils/testRunMetrics'
-import type { Member, TestCase, TestCasePriority, TestCaseRunHistory, TestStep, TestSuite } from '~/types/api'
+import type { Member, TestCase, TestCaseHistoryEntry, TestCasePriority, TestCaseRunHistory, TestStep, TestSuite } from '~/types/api'
 
 /**
  * 테스트 케이스 상세 — 오른쪽 사이드 패널(노션 미리보기 방식). 목록은 그대로 쓸 수 있고,
- * 고친 내용은 오른쪽 위 [저장] 으로 반영한다. 「수행 이력」 탭은 이 케이스가 들어간 런별 결과.
+ * 고친 내용은 오른쪽 위 [저장] 으로 반영한다. 「수행 이력」 탭은 이 케이스가 들어간 런별 결과,
+ * 「변경 이력」 탭은 수정 내역과 그 수정으로 초기화한 진행 중 런의 결과.
  */
 const props = defineProps<{
   mode: 'create' | 'edit'
@@ -56,7 +58,7 @@ const snapshot = () => JSON.stringify(form)
 const dirty = computed(() => snapshot() !== savedSnapshot.value)
 
 const error = ref<string | null>(null)
-const tab = ref<'content' | 'history'>('content')
+const tab = ref<'content' | 'history' | 'changes'>('content')
 
 function fill() {
   error.value = null
@@ -197,7 +199,9 @@ async function save() {
         ...details,
       })
     savedSnapshot.value = snapshot() // 부모가 saved 로 케이스를 바꿔 다시 채우기 전에 깨끗한 상태로
-    emit('saved', saved)
+    // 수정으로 진행 중인 런의 결과가 초기화됐으면 알려 준다 (다음 저장이나 다른 케이스로 옮길 때까지)
+    resetNotice.value = saved.resetItems ? { runs: saved.resetRuns ?? 0, items: saved.resetItems } : null
+    emit('saved', saved) // 부모가 케이스를 바꿔 끼우면 아래 watch 가 이력을 다시 불러온다
     justSaved.value = true
     clearTimeout(savedTimer)
     savedTimer = setTimeout(() => { justSaved.value = false }, 2000)
@@ -210,6 +214,10 @@ async function save() {
 
 /* ─── 수행 이력 ─── */
 const history = ref<TestCaseRunHistory[]>([])
+/** 변경 이력 (수정 내역 · 초기화한 런 결과) */
+const changes = ref<TestCaseHistoryEntry[]>([])
+/** 방금 저장으로 초기화된 진행 중 런 결과 수 */
+const resetNotice = ref<{ runs: number; items: number } | null>(null)
 const historyLoading = ref(false)
 const historyError = ref(false)
 const members = ref<Member[]>([])
@@ -217,13 +225,29 @@ const membersApi = useMembers()
 const memberName = (id: number | null) => members.value.find((m) => m.id === id)?.name ?? null
 const PLATFORM_LABELS: Record<string, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
+const changesLoading = ref(false)
+const changesError = ref(false)
+async function loadChanges(id: number) {
+  changesError.value = false
+  changesLoading.value = true
+  try {
+    const ch = await testing.caseHistory(id)
+    if (props.testCase?.id === id) changes.value = ch
+  } catch {
+    if (props.testCase?.id === id) changesError.value = true
+  } finally {
+    if (props.testCase?.id === id) changesLoading.value = false
+  }
+}
+
 async function loadHistory() {
-  history.value = []
   historyError.value = false
   if (props.mode !== 'edit' || !props.testCase) return
   const id = props.testCase.id
   historyLoading.value = true
   try {
+    // 변경 이력은 따로 불러온다 — 한쪽이 실패해도 다른 탭은 보이게
+    loadChanges(id)
     const [h] = await Promise.all([
       testing.caseRuns(id),
       members.value.length ? null : membersApi.list().then((ms) => { members.value = ms }).catch(() => {}),
@@ -238,9 +262,17 @@ async function loadHistory() {
 
 // 케이스가 바뀌면 폼과 이력을 다시 채운다. immediate 라서 history 등 위의 ref 가 모두 만들어진 뒤에 둬야 한다
 // (앞에 두면 처음 열 때 loadHistory 가 아직 없는 ref 를 건드려 조용히 실패하고 이력이 비어 보인다)
+let shownCaseId: number | undefined
 watch(() => [props.mode, props.testCase?.id] as const, () => {
   fill()
   tab.value = 'content'
+  // 저장으로 같은 케이스 객체만 바뀐 경우에도 불리므로, 다른 케이스로 옮겼을 때만 비운다
+  if (shownCaseId !== props.testCase?.id) {
+    shownCaseId = props.testCase?.id
+    history.value = []
+    changes.value = []
+    resetNotice.value = null
+  }
   loadHistory()
 }, { immediate: true })
 
@@ -363,10 +395,21 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
 
       <p v-if="error" class="mt-4 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ error }}</p>
 
+      <!-- 방금 저장으로 초기화된 런 결과 -->
+      <p
+        v-if="resetNotice"
+        role="status"
+        class="mt-4 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
+      >
+        <ListRestart class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span class="min-w-0 flex-1">{{ $t('testcase.changes.resetNotice', { runs: resetNotice.runs, items: resetNotice.items }) }}</span>
+        <button type="button" class="shrink-0 font-medium underline" @click="tab = 'changes'">{{ $t('testcase.changes.view') }}</button>
+      </p>
+
       <!-- 탭 -->
       <nav class="mt-6 flex gap-4 border-b border-slate-100 text-sm dark:border-slate-800">
         <button
-          v-for="tb in (mode === 'edit' ? ['content', 'history'] as const : ['content'] as const)"
+          v-for="tb in (mode === 'edit' ? ['content', 'history', 'changes'] as const : ['content'] as const)"
           :key="tb"
           type="button"
           :class="[
@@ -379,6 +422,7 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
         >
           {{ $t(`testcase.panel.tab.${tb}`) }}
           <span v-if="tb === 'history' && history.length" class="ml-0.5 tabular-nums text-slate-400 dark:text-slate-500">{{ history.length }}</span>
+          <span v-if="tb === 'changes' && changes.length" class="ml-0.5 tabular-nums text-slate-400 dark:text-slate-500">{{ changes.length }}</span>
         </button>
       </nav>
 
@@ -455,7 +499,7 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
 
       <!-- 수행 이력 -->
       <div v-if="tab === 'history'" class="mt-5">
-        <p v-if="historyLoading" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('common.state.loading') }}</p>
+        <p v-if="historyLoading && history.length === 0" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('common.state.loading') }}</p>
         <p v-else-if="historyError" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('testcase.panel.historyFailed') }}</p>
         <p v-else-if="history.length === 0" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('testcase.panel.historyEmpty') }}</p>
         <template v-else>
@@ -508,6 +552,17 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
               </ul>
             </li>
           </ol>
+        </template>
+      </div>
+
+      <!-- 변경 이력 -->
+      <div v-if="tab === 'changes'" class="mt-5">
+        <p v-if="changesLoading && changes.length === 0" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('common.state.loading') }}</p>
+        <p v-else-if="changesError" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('testcase.changes.failed') }}</p>
+        <p v-else-if="changes.length === 0" class="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('testcase.changes.empty') }}</p>
+        <template v-else>
+          <p class="mb-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('testcase.changes.hint') }}</p>
+          <TestCaseChangeHistory :entries="changes" :members="members" />
         </template>
       </div>
     </div>
