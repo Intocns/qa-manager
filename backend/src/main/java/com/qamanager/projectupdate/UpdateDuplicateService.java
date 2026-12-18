@@ -4,6 +4,7 @@ import com.qamanager.common.ApiException;
 import com.qamanager.qa.item.QaItem;
 import com.qamanager.qa.item.QaItemImage;
 import com.qamanager.qa.item.QaItemRepository;
+import com.qamanager.qa.shared.QaStatus;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCopier;
 import com.qamanager.testing.TestRunCaseRepository;
@@ -55,15 +56,17 @@ public class UpdateDuplicateService {
             source.getProject(), req.version().trim(), req.title().trim(), description,
             UpdateStatus.IN_PROGRESS, sortOrder));
 
-        Map<Long, Long> qaIdMap = req.copyQaItems() ? copyQaItems(sourceId, copy) : Map.of();
+        Map<Long, Long> qaIdMap = req.copyQaItems()
+            ? copyQaItems(sourceId, copy, Boolean.TRUE.equals(req.excludeConfirmedQa())) : Map.of();
         copyRuns(sourceId, copy.getId(), req.copyTestResults(), qaIdMap);
         return UpdateDto.Response.from(copy);
     }
 
-    /** @return 원본 QA id → 복제된 QA id */
-    private Map<Long, Long> copyQaItems(Long sourceId, ProjectUpdate target) {
+    /** excludeConfirmed 면 확인완료 QA 는 건너뛴다. @return 원본 QA id → 복제된 QA id */
+    private Map<Long, Long> copyQaItems(Long sourceId, ProjectUpdate target, boolean excludeConfirmed) {
         Map<Long, Long> idMap = new HashMap<>();
         for (QaItem src : qaRepository.findAllByProjectUpdateIdOrderByIdAsc(sourceId)) {
+            if (excludeConfirmed && src.getStatus() == QaStatus.CONFIRMED) continue;
             QaItem item = new QaItem(target, src.getTitle(), src.getDescription(), src.getCategory(),
                 src.getStatus(), src.getTester(), src.getAssignee1(), src.getAssignee2(), src.getPriority());
             item.replaceImages(src.getImages().stream().map(QaItemImage::getImageUrl).toList());
