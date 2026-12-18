@@ -11,6 +11,7 @@ import lombok.Getter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 런 × 케이스 실행 항목. 생성 시점의 케이스 스냅샷(title/steps/priority)을 보관해
@@ -46,6 +47,10 @@ public class TestRunCase extends BaseEntity {
 
     @Column(name = "case_id")
     private Long caseId;
+
+    /** 런 복제 때 이전 회차 이후 원본 TC 가 수정돼 최신 내용으로 바꾸고 결과를 대기로 되돌린 항목의 TC 수정 시각. 아니면 null */
+    @Column(name = "case_updated_at")
+    private LocalDateTime caseUpdatedAt;
 
     /** 실행 플랫폼 (PC/ANDROID/IOS). null 이면 플랫폼 구분 없는 공통 실행. */
     @Column(name = "platform", length = 20)
@@ -128,15 +133,39 @@ public class TestRunCase extends BaseEntity {
     public TestRunCase(Long runId, Long runSuiteId, TestCase source, int sortOrder, String platform) {
         this.runId = runId;
         this.runSuiteId = runSuiteId;
+        this.caseId = source.getId();
+        this.sortOrder = sortOrder;
+        this.platform = platform;
+        refreshSnapshot(source);
+    }
+
+    /** 스냅샷이 지금 케이스 내용과 같은지 */
+    public boolean sameSnapshot(TestCase source) {
+        return Objects.equals(code, source.getCode())
+            && Objects.equals(categoryMid, source.getCategoryMid())
+            && Objects.equals(categorySub, source.getCategorySub())
+            && Objects.equals(screenId, source.getScreenId())
+            && Objects.equals(requirementId, source.getRequirementId())
+            && Objects.equals(testData, source.getTestData())
+            && Objects.equals(title, source.getTitle())
+            && Objects.equals(precondition, source.getPrecondition())
+            && Objects.equals(stepsJson, source.getStepsJson())
+            && Objects.equals(priority, source.getPriority());
+    }
+
+    /** 수정된 케이스 내용으로 바꾸고 '수정됨' 표시를 남긴다 (런 복제용 — 결과는 복제할 때 이미 대기로 시작) */
+    public void markCaseUpdated(TestCase source) {
+        refreshSnapshot(source);
+        this.caseUpdatedAt = Objects.requireNonNullElseGet(source.getUpdatedAt(), LocalDateTime::now);
+    }
+
+    private void refreshSnapshot(TestCase source) {
         this.code = source.getCode();
         this.categoryMid = source.getCategoryMid();
         this.categorySub = source.getCategorySub();
         this.screenId = source.getScreenId();
         this.requirementId = source.getRequirementId();
         this.testData = source.getTestData();
-        this.caseId = source.getId();
-        this.sortOrder = sortOrder;
-        this.platform = platform;
         this.title = source.getTitle();
         this.precondition = source.getPrecondition();
         this.stepsJson = source.getStepsJson();

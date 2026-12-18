@@ -264,7 +264,7 @@ class TestingServiceTest {
     }
 
     @Test
-    void 런_복제에서_점검_상태를_유지하지_않으면_담당자만_남고_모두_대기로_시작한다() {
+    void 런_복제에서_점검_상태를_유지하지_않으면_담당자만_남고_모두_대기로_최신_TC_내용으로_시작한다() {
         TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
         rs.assignOwner("IOS", 3L);
         ReflectionTestUtils.setField(rs, "note", "지난 회차 메모");
@@ -277,6 +277,10 @@ class TestingServiceTest {
         when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
         when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(item));
         when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "2차"), 200L)));
+        TestCase edited = testCase(1L, 10L);
+        ReflectionTestUtils.setField(edited, "title", "수정된 케이스");
+        ReflectionTestUtils.setField(edited, "stepsJson", "[{\"action\":\"새 단계\"}]");
+        when(caseRepository.findAllById(List.of(1L))).thenReturn(List.of(edited));
 
         service.duplicateRun(100L, "2차", false);
 
@@ -287,6 +291,9 @@ class TestingServiceTest {
         org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
         TestRunCase copy = runCasesCaptor.getValue().get(0);
         assertThat(copy.getPlatform()).isEqualTo("IOS");
+        assertThat(copy.getTitle()).isEqualTo("수정된 케이스");
+        assertThat(copy.getStepsJson()).contains("새 단계");
+        assertThat(copy.getCaseUpdatedAt()).isNotNull();
         assertThat(copy.getResult()).isEqualTo("PENDING");
         assertThat(copy.getNote()).isNull();
         assertThat(copy.getQaItemId()).isNull();
@@ -294,6 +301,42 @@ class TestingServiceTest {
         assertThat(copy.getMainResult()).isEqualTo("PENDING");
         assertThat(copy.hasSubRecord()).isFalse();
         assertThat(copy.getSubExecutedBy()).isNull();
+    }
+
+    @Test
+    void 결과를_유지한_런_복제에서_수정된_TC만_최신_내용으로_바뀌고_대기로_돌아간다() {
+        TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 7L);
+        TestRunCase same = withId(new TestRunCase(100L, 7L, testCase(1L, 10L), 0, "IOS"), 11L);
+        same.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
+        TestRunCase changed = withId(new TestRunCase(100L, 7L, testCase(2L, 10L), 1, "IOS"), 12L);
+        changed.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼 안 보임", 55L, 8L);
+        changed.recordResult(TestRunCase.Slot.SUB, "PASS", "부는 정상", null, 9L);
+        TestCase edited = testCase(2L, 10L);
+        ReflectionTestUtils.setField(edited, "title", "수정된 케이스");
+        ReflectionTestUtils.setField(edited, "updatedAt", java.time.LocalDateTime.of(2026, 12, 17, 15, 30));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(rs));
+        when(runSuiteRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
+        when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(same, changed));
+        when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "2차"), 200L)));
+        when(caseRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(testCase(1L, 10L), edited));
+
+        service.duplicateRun(100L, "2차", true);
+
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        TestRunCase keptCopy = runCasesCaptor.getValue().get(0);
+        assertThat(keptCopy.getResult()).isEqualTo("PASS");
+        assertThat(keptCopy.getCaseUpdatedAt()).isNull();
+        TestRunCase updatedCopy = runCasesCaptor.getValue().get(1);
+        assertThat(updatedCopy.getTitle()).isEqualTo("수정된 케이스");
+        assertThat(updatedCopy.getCaseUpdatedAt()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 17, 15, 30));
+        assertThat(updatedCopy.getResult()).isEqualTo("PENDING");
+        assertThat(updatedCopy.getMainResult()).isEqualTo("PENDING");
+        assertThat(updatedCopy.hasSubRecord()).isFalse();
+        assertThat(updatedCopy.getNote()).isNull();
+        assertThat(updatedCopy.getQaItemId()).isNull();
+        assertThat(updatedCopy.getExecutedBy()).isNull();
     }
 
     @Test

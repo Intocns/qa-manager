@@ -93,6 +93,8 @@
       "caseOs": "{title} · {platform} · {result}",
       "caseCombined": "{title} · overall {result}",
       "slotsDiffer": "Owner and backup results differ",
+      "caseUpdated": "TC updated",
+      "caseUpdatedHint": "Test case updated {at}",
       "osResult": "{platform} result",
       "osResultCommon": "Result",
       "recordFor": "Record for them",

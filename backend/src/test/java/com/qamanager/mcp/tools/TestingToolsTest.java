@@ -408,7 +408,7 @@ class TestingToolsTest {
 
     private static TestingDto.RunCaseResponse runCase(long id, String result) {
         return new TestingDto.RunCaseResponse(id, 2L, null, id, null, 0, "t", null, MAPPER.createArrayNode(),
-                "P1", null, null, null, null, null, null, result, null, null, null, null, result, null);
+                "P1", null, null, null, null, null, null, result, null, null, null, null, result, null, null);
     }
 
     @Test

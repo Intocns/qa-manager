@@ -339,9 +339,9 @@ function onSaved(saved: TestCase) {
             ]"
             @click="selectSuite(s.id)"
           >
-            <span class="min-w-0 flex-1 truncate" :title="s.code ? `${s.code} ${s.name}` : s.name">
+            <AppTooltip truncate class="min-w-0 flex-1" :text="s.code ? `${s.code} ${s.name}` : s.name">
               <span v-if="s.code" class="mr-1 text-2xs tabular-nums text-slate-400 dark:text-slate-500">{{ s.code }}</span>{{ s.name }}
-            </span>
+            </AppTooltip>
             <span class="shrink-0 rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 group-hover:hidden dark:bg-slate-800 dark:text-slate-400">{{ suiteCount(s.id) }}</span>
             <span class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
               <button
