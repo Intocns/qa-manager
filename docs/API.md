@@ -49,6 +49,9 @@
 | GET | `/api/projects/{projectId}/updates/pins` | 내가 고정한 업데이트 id 목록 |
 | POST | `/api/updates/{id}/pin` | 업데이트 고정 토글 (나에게만) → `{pinned}` |
 | GET / PATCH / DELETE | `/api/updates/{id}` | 상세 / 수정 / 삭제 |
+| POST | `/api/updates/{id}/duplicate` | 새 버전으로 복제 — `copyQaItems` · `copyTestResults` · `excludeConfirmedQa?`(확인완료 QA 제외). 테스트 런은 항상 복제하고 케이스는 지금의 TC 내용으로 채움 |
+| PATCH | `/api/test-cases/{id}` | 테스트 케이스 수정 — 수정 이력을 남기고, 수행 내용이 바뀌면 진행 중인 런의 결과를 초기화 (응답 `resetRuns` · `resetItems`) |
+| GET | `/api/test-cases/{id}/history` | 테스트 케이스 수정 이력 (바뀐 항목 · 초기화한 런 결과), 최신부터 |
 
 ## QA 항목
 
