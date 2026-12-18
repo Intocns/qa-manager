@@ -30,10 +30,11 @@ import type {
 } from './types'
 import { createSeed } from './seed'
 
+// v14: 회원 유형으로 갈라지는 런 시드
 // v12: 런 시나리오 담당자(정)를 OS별로. (v11: 스위트 기본 OS 시드)
 // v9: 플로우 노드 참고 이미지 시드. (v8: 실행 항목 플랫폼, v7: 테스트 케이스 관리 시드)
 // (v6: 계정 권한(accountRole) 추가, v5: 시드 다국어화(ko/en), v4: OTP 체험 계정(hanboan) 추가, v3: 다중 GitHub repo + 알림센터 시드)
-const LS_KEY = 'qa-demo-state-v13'
+const LS_KEY = 'qa-demo-state-v14'
 
 /** 호출 시점에 i18n 에 lazy 접근. nuxt 컨텍스트 밖(테스트 등)에서는 한국어 폴백. */
 function tr(key: string, fallback: string): string {
@@ -246,6 +247,7 @@ export class DemoDb {
       cases: this.state.testRunCases
         .filter((c) => c.runId === r.id)
         .sort((a, b) => a.sortOrder - b.sortOrder),
+      flow: r.flow ?? null,
     }
   }
 

@@ -59,7 +59,7 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 - 새로 만들거나 다른 스위트로 옮긴 케이스는 그 스위트의 맨 뒤에 놓입니다.
 - 테스트 케이스의 스텝은 `{action, expected}` 목록입니다. `update_test_case` 에 `steps` 를 보내면 스텝 전체가 바뀌고, 화면에서 스텝에 붙인 참고 이미지는 사라집니다.
 - 플로우 `graph` 는 `{nodes, edges}` 전체를 보내며 보낸 내용으로 통째로 바뀝니다. 노드 종류는 `start` · `end` · `screen` · `action` · `decision` 이고 `start` 와 `end` 가 하나 이상 있어야 합니다. `position` 을 빼면 왼쪽에서 오른쪽으로 자동 배치합니다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지됩니다. 그래프가 바뀌면 그 플로우에서 만든 케이스에 "원본 변경" 표시가 붙습니다.
-- `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다. 케이스마다 다른 OS를 지정하거나 이전 런 구성을 불러오는 것, 시나리오 순서와 담당자를 정해 런을 만드는 것은 웹에서만 됩니다.
+- `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다. 케이스마다 다른 OS를 지정하거나 이전 런 구성을 불러오는 것, 시나리오 순서·분기와 담당자를 정해 런을 만드는 것은 웹에서만 됩니다. 분기가 있는 런은 `get_test_run` 에서 같은 시나리오가 케이스마다 하나씩 나오고 `branchLabel` 이 케이스 이름입니다.
 - 담당자(정)는 시나리오 × OS마다 있습니다. `update_test_run_suite` 에 `ownerMainId` 만 보내면 그 시나리오의 모든 OS에, `platform`(`PC` · `ANDROID` · `IOS` · `COMMON`)을 함께 보내면 그 OS에만 지정합니다. `COMMON` 은 OS 구분 없는 항목입니다. 응답의 `owners` 가 OS별 담당자이고, `ownerMainId` 는 모든 OS의 담당자가 같을 때만 값이 있습니다.
 - 실행 항목의 `result` 는 담당자(정) 결과 `mainResult` 와 담당자(부) 결과 `sub.result` 를 합친 값입니다. `note` · `executedBy` · `executedAt` 은 정의 칸, `sub` 는 부의 칸입니다. `record_test_result` 의 `role`(`MAIN` · `SUB`)을 생략하면 기록하는 사람이 그 OS의 정이 아닌 부담당자일 때만 부의 칸에 남습니다.
 - 종료된 런에는 `record_test_result` 와 `update_test_run_suite` 를 쓸 수 없습니다. `close_test_run` 에 `closed=false` 를 보내 다시 연 뒤 쓰세요.

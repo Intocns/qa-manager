@@ -485,6 +485,7 @@ const boxCls = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm focu
                     class="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded px-1 py-0.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <span class="w-14 shrink-0 text-slate-500 dark:text-slate-400">{{ it.platform ? PLATFORM_LABELS[it.platform] ?? it.platform : $t('testrun.platform.common') }}</span>
+                    <span v-if="it.branchLabel" class="text-slate-600 dark:text-slate-300">{{ it.branchLabel }}</span>
                     <TestResultBadge :result="it.result" />
                     <span v-if="hasSubRecord(it)" class="text-slate-500 dark:text-slate-400">{{ $t('testrun.report.role.MAIN') }}</span>
                     <TestResultBadge v-if="hasSubRecord(it)" :result="it.mainResult" />

@@ -102,6 +102,7 @@
       "noNote": "메모 없음"
     },
     "qa": {
+      "branchLabel": "케이스",
       "noteLabel": "메모"
     },
     "platform": {
@@ -176,6 +177,7 @@
       "colCategory": "대분류",
       "view": {
         "cases": "케이스 수행",
+        "flow": "흐름",
         "report": "리포트",
         "assignees": "담당자"
       },
@@ -201,7 +203,11 @@
       "differHint": "누르면 그 항목으로 이동합니다.",
       "colCase": "케이스",
       "suggestion": "제안",
-      "subProgress": "{name} {executed}/{total}"
+      "subProgress": "{name} {executed}/{total}",
+      "byBranch": "케이스별 결과",
+      "byBranchHint": "OS 결과를 합친 TC 수입니다. 공통 시나리오는 케이스마다 포함되어 합계가 런 전체보다 큽니다.",
+      "branchOutside": "「{name}」 분기를 지나지 않는 TC {n}개는 이 표에 없습니다.",
+      "colResult": "결과"
     },
     "duplicate": {
       "button": "복제",
@@ -257,7 +263,60 @@
       "removeScenario": "{name} 런에서 빼기",
       "excluded": "뺀 시나리오",
       "restore": "{name} 다시 넣기",
-      "empty": "넣은 시나리오가 없습니다. 아래에서 시나리오나 케이스를 골라 주세요."
+      "empty": "넣은 시나리오가 없습니다. 아래에서 시나리오나 케이스를 골라 주세요.",
+      "addFork": "분기 추가",
+      "singleLine": "한 줄로 보기",
+      "editHint": "카드의 점을 끌어 잇거나, 카드를 골라 「다음」을 정하세요. 화살표는 눌러서 고른 뒤 Delete 로 지웁니다.",
+      "start": "시작",
+      "endsHere": "여기서 끝",
+      "noName": "이름 없음",
+      "na": "{name} 해당 없음",
+      "forkName": "분기 {n}",
+      "branchName": "케이스 {n}",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "fit": "전체 보기",
+      "undo": "실행 취소",
+      "redo": "다시 실행",
+      "arrange": "자동 정렬",
+      "cannotLink": "앞 시나리오로 되돌아가는 연결은 만들 수 없습니다.",
+      "skipped": "이번 런에서 뺌",
+      "panel": {
+        "empty": "카드를 고르면 여기에서 설정합니다.",
+        "next": "다음",
+        "nextOf": "{name} 다음",
+        "end": "여기서 끝",
+        "addForkAfter": "뒤에 분기 추가",
+        "addForkHint": "두 케이스로 갈라집니다. 이름과 갈 곳은 이어서 정합니다.",
+        "run": "수행",
+        "once": "한 번만",
+        "perCase": "케이스별",
+        "basis": "기준 분기",
+        "noBasis": "갈라졌던 케이스가 이 시나리오에서 다시 만날 때만 케이스별로 나눌 수 있습니다.",
+        "cases": "케이스와 담당자(정)",
+        "caseOwner": "{name} {platform} 담당자(정)",
+        "caseOn": "{name} 이번 런에서 수행",
+        "forkName": "분기 이름",
+        "branches": "케이스",
+        "branchLabel": "{n}번째 케이스 이름",
+        "moveUp": "{name} 위로",
+        "moveDown": "{name} 아래로",
+        "removeBranch": "{name} 지우기",
+        "addBranch": "케이스 추가",
+        "removeFork": "분기 지우기",
+        "forkInBranch": "{name} 안에 분기 추가"
+      },
+      "problem": {
+        "title": "런을 만들기 전에 고칠 것",
+        "unreachable": "「{name}」 카드가 시작과 이어지지 않았습니다.",
+        "fewBranches": "「{name}」 분기에 케이스가 두 개 이상 있어야 합니다.",
+        "branchName": "「{name}」 분기의 케이스 이름이 비었거나 겹칩니다.",
+        "forkName": "「{name}」 분기의 이름이 비었거나 다른 분기와 겹칩니다.",
+        "tooMany": "「{name}」 시나리오가 {max}개보다 많이 나뉩니다. 기준 분기를 줄여 주세요.",
+        "allSkipped": "「{name}」 시나리오에 수행할 케이스가 하나도 없습니다."
+      },
+      "executed": "수행 {progress}",
+      "progressHint": "시나리오마다 수행한 항목 수와 결과입니다. 줄을 누르면 그 시나리오로 이동합니다."
     }
   }
 }
