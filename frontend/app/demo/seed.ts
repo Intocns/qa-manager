@@ -45,6 +45,14 @@ function addCommonRunCases(s: DemoState): void {
   add(4, 1, 2, 4, 6)
   add(5, 1, 2, 5, 7)
   add(6, 2, 3, 4, 0, { result: 'PASS', executedBy: 2, executedAt: '2026-04-12T09:30:00' })
+  add(11, 3, 4, 4, 0, { result: 'PASS', executedBy: 1, executedAt: '2026-04-13T09:30:00' })
+  add(12, 3, 4, 5, 1, { result: 'PASS', executedBy: 1, executedAt: '2026-04-13T09:35:00' })
+  add(13, 3, 5, 6, 2, { result: 'PASS', executedBy: 2, executedAt: '2026-04-13T10:00:00' })
+  add(14, 3, 6, 8, 3, { result: 'PASS', executedBy: 2, executedAt: '2026-04-13T10:10:00' })
+  add(15, 3, 6, 9, 4)
+  add(16, 3, 7, 7, 5, { result: 'PASS', executedBy: 3, executedAt: '2026-04-13T11:00:00' })
+  add(17, 3, 8, 8, 6, { result: 'FAIL', executedBy: 3, executedAt: '2026-04-13T11:20:00' })
+  add(18, 3, 8, 9, 7)
   add(7, 2, 3, 5, 1, { result: 'PASS', executedBy: 2, executedAt: '2026-04-12T09:40:00' })
 }
 
@@ -160,6 +168,9 @@ function createKoSeed(): DemoState {
     testSuites: [
       { id: 1, projectId: 1, name: '결제', sortOrder: 0, platforms: ['PC', 'ANDROID', 'IOS'] },
       { id: 2, projectId: 1, name: '공통', sortOrder: 1 },
+      { id: 3, projectId: 1, name: '쿠폰 주문', sortOrder: 2 },
+      { id: 4, projectId: 1, name: '세금계산서 주문', sortOrder: 3 },
+      { id: 5, projectId: 1, name: '주문 확인', sortOrder: 4 },
     ],
 
     testCases: [
@@ -184,6 +195,18 @@ function createKoSeed(): DemoState {
         { action: '설정에서 언어를 English 로 변경한다', expected: '모든 화면 텍스트가 영어로 표시된다' },
         { action: '다시 한국어로 변경한다', expected: '텍스트가 한국어로 돌아온다' },
       ], priority: 'P2', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-04T00:00:00', updatedAt: '2026-04-04T00:00:00' },
+      { id: 6, projectId: 1, suiteId: 3, title: '쿠폰을 적용한 주문', precondition: null, steps: [
+        { action: '쿠폰을 골라 주문한다', expected: '할인된 금액으로 주문된다' },
+      ], priority: 'P1', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-06T00:00:00', updatedAt: '2026-04-06T00:00:00' },
+      { id: 7, projectId: 1, suiteId: 4, title: '세금계산서를 신청한 주문', precondition: null, steps: [
+        { action: '사업자 정보를 입력하고 주문한다', expected: '세금계산서 신청이 함께 접수된다' },
+      ], priority: 'P1', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-06T00:00:00', updatedAt: '2026-04-06T00:00:00' },
+      { id: 8, projectId: 1, suiteId: 5, title: '주문 내역 확인', precondition: null, steps: [
+        { action: '주문 내역에서 방금 한 주문을 연다', expected: '주문 금액과 결제 수단이 주문할 때와 같다' },
+      ], priority: 'P0', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-06T00:00:00', updatedAt: '2026-04-06T00:00:00' },
+      { id: 9, projectId: 1, suiteId: 5, title: '주문 취소 요청', precondition: null, steps: [
+        { action: '주문 상세에서 취소를 요청한다', expected: '주문 상태가 취소 요청으로 바뀐다' },
+      ], priority: 'P1', origin: 'MANUAL', flowId: null, flowStale: false, createdAt: '2026-04-06T00:00:00', updatedAt: '2026-04-06T00:00:00' },
     ],
 
     testFlows: [
@@ -212,12 +235,36 @@ function createKoSeed(): DemoState {
     testRuns: [
       { id: 1, updateId: 1, name: 'v2.3.0 결제 회귀', closedAt: null, createdAt: '2026-04-10T00:00:00' },
       { id: 2, updateId: 1, name: 'v2.3.0 공통 점검', closedAt: null, createdAt: '2026-04-09T00:00:00' },
+      // 회원 유형으로 갈라졌다가 주문 확인에서 모이는 흐름. 주문 확인만 케이스별로 나눠 한다
+      { id: 3, updateId: 1, name: 'v2.3.0 회원 유형별 주문', closedAt: null, createdAt: '2026-04-13T00:00:00', flow: {
+        nodes: [
+          { id: 'n0', type: 'start', position: { x: 0, y: 0 } },
+          { id: 'n1', type: 'scenario', suiteId: 2, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'f1', type: 'fork', name: '회원 유형', branches: [{ id: 'b1', label: '일반' }, { id: 'b2', label: '기업' }], position: { x: 0, y: 0 } },
+          { id: 'n2', type: 'scenario', suiteId: 3, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'n3', type: 'scenario', suiteId: 4, basis: [], skip: [], position: { x: 0, y: 0 } },
+          { id: 'n4', type: 'scenario', suiteId: 5, basis: ['f1'], skip: [], position: { x: 0, y: 0 } },
+        ],
+        edges: [
+          { id: 'e1', source: 'n0', target: 'n1' },
+          { id: 'e2', source: 'n1', target: 'f1' },
+          { id: 'e3', source: 'f1', target: 'n2', branchId: 'b1' },
+          { id: 'e4', source: 'f1', target: 'n3', branchId: 'b2' },
+          { id: 'e5', source: 'n2', target: 'n4' },
+          { id: 'e6', source: 'n3', target: 'n4' },
+        ],
+      } },
     ],
 
     testRunSuites: [
       seedRunSuite(1, 1, 1, '결제', 0, { owners: { ANDROID: 1, IOS: 2 }, ownerSubId: 3, reviewerId: 4, status: 'IN_PROGRESS', startedAt: '2026-04-11' }),
       seedRunSuite(2, 1, 2, '공통', 1),
       seedRunSuite(3, 2, 2, '공통', 0, { owners: { PC: 2 }, reviewerId: 1, status: 'DONE', startedAt: '2026-04-12', completedAt: '2026-04-12' }),
+      seedRunSuite(4, 3, 2, '공통', 0, { owners: { PC: 1 }, status: 'DONE', result: 'PASS', flowNode: 'n1', branchKey: '' }),
+      seedRunSuite(5, 3, 3, '쿠폰 주문', 1, { owners: { PC: 2 }, status: 'DONE', result: 'PASS', flowNode: 'n2', branchKey: '', branchLabel: '일반' }),
+      seedRunSuite(6, 3, 5, '주문 확인', 3, { owners: { PC: 2 }, status: 'IN_PROGRESS', flowNode: 'n4', branchKey: 'f1:b1', branchLabel: '일반' }),
+      seedRunSuite(7, 3, 4, '세금계산서 주문', 2, { owners: { PC: 3 }, status: 'DONE', result: 'PASS', flowNode: 'n3', branchKey: '', branchLabel: '기업' }),
+      seedRunSuite(8, 3, 5, '주문 확인', 4, { owners: { PC: 3 }, status: 'IN_PROGRESS', flowNode: 'n4', branchKey: 'f1:b2', branchLabel: '기업' }),
     ],
 
     /* TC 수정 이력 — 수행 내용을 고쳐 진행 중인 런의 결과를 초기화한 예 */
@@ -310,6 +357,9 @@ const EN_TEXTS = {
   testSuites: {
     1: { name: 'Payments' },
     2: { name: 'Common' },
+    3: { name: 'Order with Coupon' },
+    4: { name: 'Order with Tax Invoice' },
+    5: { name: 'Order Check' },
   } as Record<number, { name: string }>,
 
   testCases: {
@@ -334,6 +384,10 @@ const EN_TEXTS = {
       { action: 'Change the language to English in settings', expected: 'All screen text is shown in English' },
       { action: 'Switch back to Korean', expected: 'The text returns to Korean' },
     ] },
+    6: { title: 'Order with a coupon', steps: [{ action: 'Pick a coupon and place the order', expected: 'The order uses the discounted price' }] },
+    7: { title: 'Order with a tax invoice request', steps: [{ action: 'Enter the business details and place the order', expected: 'The tax invoice request is received with the order' }] },
+    8: { title: 'Check the order history', steps: [{ action: 'Open the new order from the order history', expected: 'The total and payment method match the order' }] },
+    9: { title: 'Request an order cancellation', steps: [{ action: 'Request a cancellation from the order details', expected: 'The order status changes to cancellation requested' }] },
   } as Record<number, { title: string; precondition?: string; steps: { action: string; expected: string }[] }>,
 
   /* 플로우: 이름 + 노드/엣지 id 기준 라벨·expected 오버레이 */
@@ -359,10 +413,13 @@ const EN_TEXTS = {
       resets: [{ runId: 1, runName: 'v2.3.0 Payment Regression', platform: 'ANDROID', mainResult: 'PASS', subResult: 'PENDING' }],
     },
   } as Record<number, Pick<DemoTestCaseHistory, 'changes' | 'resets'>>,
+  /* 런 흐름의 분기·갈래 이름 */
+  branches: { '회원 유형': 'Member type', '일반': 'Personal', '기업': 'Business' } as Record<string, string>,
 
   testRuns: {
     1: { name: 'v2.3.0 Payment Regression' },
     2: { name: 'v2.3.0 Common Check' },
+    3: { name: 'v2.3.0 Orders by Member Type' },
   } as Record<number, { name: string }>,
 
   testRunCases: {
@@ -430,5 +487,15 @@ function applyEnglishTexts(s: DemoState): void {
   for (const r of s.testRuns) Object.assign(r, EN_TEXTS.testRuns[r.id])
   for (const h of s.testCaseHistory ?? []) Object.assign(h, EN_TEXTS.testCaseHistory[h.id])
   for (const rc of s.testRunCases) Object.assign(rc, EN_TEXTS.testRunCases[rc.id] ?? EN_TEXTS.testCases[rc.caseId!])
-  for (const rs of s.testRunSuites) Object.assign(rs, EN_TEXTS.testSuites[rs.suiteId!])
+  for (const rs of s.testRunSuites) {
+    Object.assign(rs, EN_TEXTS.testSuites[rs.suiteId!])
+    if (rs.branchLabel) rs.branchLabel = EN_TEXTS.branches[rs.branchLabel] ?? rs.branchLabel
+  }
+  for (const r of s.testRuns) {
+    for (const n of r.flow?.nodes ?? []) {
+      if (n.type !== 'fork') continue
+      n.name = EN_TEXTS.branches[n.name] ?? n.name
+      for (const b of n.branches) b.label = EN_TEXTS.branches[b.label] ?? b.label
+    }
+  }
 }

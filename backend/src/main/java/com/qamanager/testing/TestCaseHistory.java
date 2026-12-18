@@ -31,7 +31,7 @@ public class TestCaseHistory {
     @Column(name = "changes_json", nullable = false, columnDefinition = "LONGTEXT")
     private String changesJson;
 
-    /** [{ runId, runName, platform, mainResult, subResult }]. 초기화한 항목이 없으면 null */
+    /** [{ runId, runName, platform, branchLabel, mainResult, subResult }]. 초기화한 항목이 없으면 null */
     @Column(name = "resets_json", columnDefinition = "LONGTEXT")
     private String resetsJson;
 

@@ -106,6 +106,7 @@ const textOf = (v: TestCaseChange['before']): string | null => (typeof v === 'st
             <li v-for="(r, i) in e.resets" :key="i" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
               <NuxtLink :to="`/run/${r.runId}`" class="font-medium text-slate-700 hover:text-emerald-600 hover:underline dark:text-slate-200 dark:hover:text-emerald-400">{{ r.runName ?? `#${r.runId}` }}</NuxtLink>
               <span class="text-slate-500 dark:text-slate-400">{{ r.platform ? PLATFORM_LABELS[r.platform] ?? r.platform : $t('testrun.platform.common') }}</span>
+              <span v-if="r.branchLabel" class="rounded bg-slate-100 px-1.5 py-0.5 text-2xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ r.branchLabel }}</span>
               <span class="text-slate-400 dark:text-slate-500">{{ $t('testrun.report.role.MAIN') }}</span>
               <TestResultBadge :result="r.mainResult" />
               <template v-if="r.subResult !== 'PENDING'">

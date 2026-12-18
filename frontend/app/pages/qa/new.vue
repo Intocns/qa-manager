@@ -109,10 +109,11 @@ const { release, goBack, left } = useLeaveGuard({
 
 /* ─── 테스트 런의 실패 케이스 → 제목·설명 ─── */
 const runCase = ref<TestRunCase | null>(null)
-function prefillFrom(c: TestRunCase) {
+function prefillFrom(c: TestRunCase, branchLabel?: string | null) {
   const platform = c.platform ? `·${PLATFORM_LABELS[c.platform] ?? c.platform}` : ''
   form.title = `[TC${platform}] ${c.title}`.slice(0, 200)
   const lines = c.steps.map((s, i) => `${i + 1}. ${escapeMarkdown(`${s.action} — ${s.expected}`).replace(/\n+/g, '\n   ')}`)
+  if (branchLabel) lines.unshift(`${t('testrun.qa.branchLabel')}: ${escapeMarkdown(branchLabel)}`, '')
   // 정·부 중 Fail 을 적은 사람의 메모만. 둘 다 Fail 이 아니면 정의 메모
   const failNotes = (['MAIN', 'SUB'] as const).filter((s) => slotResult(c, s) === 'FAIL').map((s) => (s === 'SUB' ? c.sub.note : c.note))
   for (const note of failNotes.length > 0 ? failNotes : [c.note]) {
@@ -136,7 +137,7 @@ onMounted(async () => {
     selectProject(update?.projectId ?? p.find((x) => x.id === queryProjectId)?.id ?? null, update?.id)
     runCase.value = run?.cases.find((c) => c.id === runCaseId) ?? null
     if (runId != null && !runCase.value) loadError.value = t('qa.modal.noRunCase')
-    if (runCase.value) prefillFrom(runCase.value)
+    if (runCase.value) prefillFrom(runCase.value, run?.suites?.find((s) => s.id === runCase.value!.runSuiteId)?.branchLabel)
     initial.value = JSON.stringify(form)
   } catch (e: any) {
     loadError.value = e?.data?.message ?? t('qa.modal.loadFailed')

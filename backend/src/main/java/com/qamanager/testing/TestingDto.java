@@ -59,14 +59,14 @@ public class TestingDto {
         }
     }
 
-    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목. result 는 정·부를 합친 결과 */
+    /** 케이스 수행 이력 — 런 하나의 플랫폼별 실행 항목. result 는 정·부를 합친 결과, branchLabel 은 흐름에서 나뉜 케이스 이름 */
     public record CaseRunItem(
         Long runCaseId, String platform, String result, Long executedBy, LocalDateTime executedAt,
-        String note, Long qaItemId, String mainResult, SubResult sub
+        String note, Long qaItemId, String mainResult, SubResult sub, String branchLabel
     ) {
-        static CaseRunItem from(TestRunCase c) {
+        static CaseRunItem from(TestRunCase c, String branchLabel) {
             return new CaseRunItem(c.getId(), c.getPlatform(), c.getResult(), c.getExecutedBy(), c.getExecutedAt(),
-                c.getNote(), c.getQaItemId(), c.getMainResult(), SubResult.from(c));
+                c.getNote(), c.getQaItemId(), c.getMainResult(), SubResult.from(c), branchLabel);
         }
     }
 
@@ -97,7 +97,7 @@ public class TestingDto {
 
     /**
      * 케이스 수정 한 번. changes: [{ field, before, after }] 바뀐 항목만 (steps 는 스텝 배열, 나머지는 문자열).
-     * resets: [{ runId, runName, platform, mainResult, subResult }] 이 수정으로 결과를 초기화한 진행 중 런의 실행 항목, 없으면 null.
+     * resets: [{ runId, runName, platform, branchLabel, mainResult, subResult }] 이 수정으로 결과를 초기화한 진행 중 런의 실행 항목, 없으면 null.
      */
     public record CaseHistoryResponse(Long id, Long memberId, LocalDateTime createdAt, JsonNode changes, JsonNode resets) {}
 
@@ -178,14 +178,33 @@ public class TestingDto {
         /** 시나리오 × OS 담당자(정). 보낸 조합은 ownersFromRunId 보다 우선하고 memberId 0 은 미지정 */
         List<@NotNull @Valid RunOwnerRequest> owners,
         /** 런 안 시나리오 순서(원본 스위트 id). 생략하거나 빠진 시나리오는 프로젝트 순서로 뒤에 붙는다 */
-        List<@NotNull Long> suiteOrder
+        List<@NotNull Long> suiteOrder,
+        /** 분기가 있는 시나리오 흐름. 순서도 흐름이 정하므로 suiteOrder 와 함께 보낼 수 없다 */
+        @Valid RunFlowRequest flow
     ) {
         public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms) {
             this(name, caseIds, platforms, null, null, null, null);
         }
+
+        public RunCreateRequest(String name, List<Long> caseIds, List<String> platforms, List<RunItemRequest> items,
+                                Long ownersFromRunId, List<RunOwnerRequest> owners, List<Long> suiteOrder) {
+            this(name, caseIds, platforms, items, ownersFromRunId, owners, suiteOrder, null);
+        }
     }
 
-    public record RunOwnerRequest(@NotNull Long suiteId, String platform, @NotNull Long memberId) {}
+    /** branchKey: 흐름에서 나뉜 케이스 하나에만 지정. 생략하면 그 시나리오의 모든 케이스에 지정한다 */
+    public record RunOwnerRequest(@NotNull Long suiteId, String platform, @NotNull Long memberId, String branchKey) {
+        public RunOwnerRequest(Long suiteId, String platform, Long memberId) {
+            this(suiteId, platform, memberId, null);
+        }
+    }
+
+    /** graph: 화면이 그리는 그림 그대로. scenarios: 런에 넣을 시나리오를 수행 순서대로 (케이스별이면 케이스마다 하나) */
+    public record RunFlowRequest(@NotNull JsonNode graph, @NotEmpty List<@NotNull @Valid RunFlowScenario> scenarios) {}
+
+    /** branchKey: 나뉜 항목의 갈래 조합, 한 번만 하면 빈 문자열. branchLabel: 화면에 붙이는 케이스 이름 */
+    public record RunFlowScenario(@NotNull Long suiteId, @NotBlank @Size(max = 40) String node,
+                                  @NotNull @Size(max = 255) String branchKey, @Size(max = 255) String branchLabel) {}
 
     public record RunItemRequest(@NotNull Long caseId, List<String> platforms) {}
 
@@ -211,13 +230,15 @@ public class TestingDto {
 
     /**
      * 회차(런)별 시나리오 수행 정보. 멤버는 id 만 — 이름은 프론트의 멤버 목록으로 그린다.
+     * flowNode·branchKey·branchLabel: 분기가 있는 런에서 흐름의 카드, 나뉜 갈래 조합, 케이스 이름.
      * owners: 실행 항목이 있는 OS마다 담당자(정). ownerMainId: 모든 OS의 담당자(정)가 같은 사람일 때만 값이 있다.
      */
     public record RunSuiteResponse(
         Long id, Long runId, Long suiteId, int sortOrder, String code, String name, String category,
         String priority, String precondition, String expectedResult,
         Long ownerMainId, Long ownerSubId, Long reviewerId, String status, String result, String note,
-        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<SuiteOwner> owners
+        LocalDate startedAt, LocalDate completedAt, LocalDate reviewedAt, List<SuiteOwner> owners,
+        String flowNode, String branchKey, String branchLabel
     ) {
         /** platformKeys: 이 시나리오에 실행 항목이 있는 OS */
         static RunSuiteResponse from(TestRunSuite s, List<String> platformKeys) {
@@ -225,7 +246,8 @@ public class TestingDto {
                 s.getName(), s.getCategory(), s.getPriority(), s.getPrecondition(), s.getExpectedResult(),
                 s.commonOwner(platformKeys), s.getOwnerSubId(), s.getReviewerId(),
                 s.getStatus(), s.getResult(), s.getNote(), s.getStartedAt(), s.getCompletedAt(), s.getReviewedAt(),
-                platformKeys.stream().map(k -> new SuiteOwner(RunPlatforms.platform(k), s.getOwners().get(k))).toList());
+                platformKeys.stream().map(k -> new SuiteOwner(RunPlatforms.platform(k), s.getOwners().get(k))).toList(),
+                s.getFlowNode(), s.getBranchKey(), s.getBranchLabel());
         }
     }
 
@@ -257,10 +279,12 @@ public class TestingDto {
     public record TodoResponse(
         Long runSuiteId, Long runId, String runName, String updateVersion, Long projectId, String projectName,
         String suiteCode, String suiteName, String role, String status,
-        long total, long executed, long fail, List<PlatformCount> remaining, Long nextRunCaseId
+        long total, long executed, long fail, List<PlatformCount> remaining, Long nextRunCaseId,
+        String branchLabel
     ) {}
 
-    public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases) {}
+    /** flow: 시나리오 흐름 그림. 분기가 없는 런은 null */
+    public record RunDetailResponse(RunResponse run, List<RunSuiteResponse> suites, List<RunCaseResponse> cases, JsonNode flow) {}
 
     /** role: 결과·메모를 남길 칸(MAIN/SUB). 생략하면 기록하는 사람이 그 OS의 정이 아닌 부담당자일 때만 SUB */
     public record RunCaseUpdateRequest(String result, String note, Long qaItemId, String role) {

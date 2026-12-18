@@ -1,6 +1,7 @@
 import type {
   Member, TestPlatform, TestPlatformStats, TestResultSlot, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite, TestRunSuiteResult,
 } from '~/types/api'
+import { caseRowKey } from '~/utils/caseRows'
 
 export const PLATFORM_LABELS: Record<TestPlatform, string> = { PC: 'PC', ANDROID: 'Android', IOS: 'iOS' }
 
@@ -66,14 +67,14 @@ export interface CaseRow {
 }
 
 /**
- * 실행 항목(케이스 × OS)을 케이스 단위로 묶는다. 순서는 처음 나온 순서.
+ * 실행 항목(케이스 × OS)을 런 시나리오 안의 케이스 단위로 묶는다. 순서는 처음 나온 순서.
  * 원본이 지워져 caseId 가 빈 항목은 시나리오·TC ID·제목이 같고 OS가 겹치지 않을 때만 같은 케이스로 본다.
  */
 export function groupCaseRows(cases: TestRunCase[]): CaseRow[] {
   const rows = new Map<string, TestRunCase[]>()
   for (const c of cases) {
-    if (c.caseId != null) {
-      const key = `c${c.caseId}`
+    const key = caseRowKey(c)
+    if (key != null) {
       rows.set(key, [...(rows.get(key) ?? []), c])
       continue
     }

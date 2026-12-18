@@ -87,17 +87,51 @@ export function setOwner(owners: OwnerPlan, suiteIds: number[], key: PlatformKey
   return next
 }
 
-/** 이전 런의 담당자. 그 런에 없던 OS는 담당자가 모든 OS에서 같은 사람일 때만 그 사람으로 채운다 (서버와 같은 규칙) */
+/** 케이스별로 나뉜 항목의 담당자. 키는 `시나리오 id/branchKey`. 값이 없으면 시나리오 담당자를 따른다 */
+export type BranchOwnerPlan = Map<string, Partial<Record<PlatformKey, number>>>
+
+const branchOwnerKey = (suiteId: number, branchKey: string) => `${suiteId}/${branchKey}`
+
+export function branchOwner(owners: OwnerPlan, branchOwners: BranchOwnerPlan, suiteId: number, branchKey: string, key: PlatformKey): number {
+  return branchOwners.get(branchOwnerKey(suiteId, branchKey))?.[key] ?? owners.get(suiteId)?.[key] ?? 0
+}
+export function setBranchOwner(plan: BranchOwnerPlan, suiteId: number, branchKey: string, key: PlatformKey, memberId: number): BranchOwnerPlan {
+  const at = branchOwnerKey(suiteId, branchKey)
+  return new Map(plan).set(at, { ...plan.get(at), [key]: memberId })
+}
+/** 시나리오 담당자를 바꾸면 그 OS의 케이스별 지정은 지운다 */
+export function clearBranchOwners(plan: BranchOwnerPlan, suiteIds: number[], key: PlatformKey): BranchOwnerPlan {
+  return new Map([...plan].map(([at, owners]) => (
+    suiteIds.some((id) => at.startsWith(`${id}/`)) ? [at, { ...owners, [key]: undefined }] : [at, owners])))
+}
+
+/** 런 시나리오의 담당자. 그 런에 없던 OS는 담당자가 모든 OS에서 같은 사람일 때만 그 사람으로 채운다 (서버와 같은 규칙) */
+function ownersOf(s: TestRunSuite): Partial<Record<PlatformKey, number>> {
+  const keys = new Set(s.owners.map((o) => o.platform ?? 'COMMON'))
+  const ids = new Set(s.owners.map((o) => o.memberId ?? 0))
+  const shared = ids.size === 1 ? [...ids][0]! : 0
+  return Object.fromEntries(PLATFORM_KEYS.map((k) => [k, keys.has(k) ? suiteOwner(s, k) ?? 0 : shared]))
+}
+/** 이전 런의 시나리오 담당자. 케이스마다 담당자가 다른 OS는 미지정으로 둔다 — 새로 생긴 케이스를 한 사람에게 맡기지 않는다 */
 export function ownersFromRun(runSuites: TestRunSuite[]): OwnerPlan {
   const owners: OwnerPlan = new Map()
   for (const s of runSuites) {
     if (s.suiteId == null || s.owners.length === 0) continue
-    const keys = new Set(s.owners.map((o) => o.platform ?? 'COMMON'))
-    const ids = new Set(s.owners.map((o) => o.memberId ?? 0))
-    const shared = ids.size === 1 ? [...ids][0]! : 0
-    owners.set(s.suiteId, Object.fromEntries(PLATFORM_KEYS.map((k) => [k, keys.has(k) ? suiteOwner(s, k) ?? 0 : shared])))
+    const mine = ownersOf(s)
+    const others = owners.get(s.suiteId) ?? mine
+    owners.set(s.suiteId, Object.fromEntries(PLATFORM_KEYS.map((k) => [k, others[k] === mine[k] ? mine[k] : 0])))
   }
   return owners
+}
+/** 이전 런에서 케이스마다 담당자가 다른 시나리오만 케이스별로 이어받는다 */
+export function branchOwnersFromRun(runSuites: TestRunSuite[]): BranchOwnerPlan {
+  const plan: BranchOwnerPlan = new Map()
+  for (const suiteId of new Set(runSuites.map((s) => s.suiteId))) {
+    const split = runSuites.filter((s) => s.suiteId === suiteId && s.branchKey)
+    if (suiteId == null || new Set(split.map((s) => JSON.stringify(ownersOf(s)))).size < 2) continue
+    for (const s of split) plan.set(branchOwnerKey(suiteId, s.branchKey!), ownersOf(s))
+  }
+  return plan
 }
 
 /* ─── 시나리오 순서 (흐름) ─── */
@@ -125,6 +159,11 @@ const IN_SCOPE: Record<SourceScope, (r: TestRunCaseResult) => boolean> = {
   notPassed: (r) => r !== 'PASS' && r !== 'NA',
 }
 
+/** 이번 범위에 드는 항목이 하나라도 있는 런 시나리오 id */
+export function runSuiteIdsInScope(runCases: TestRunCase[], scope: SourceScope): Set<number> {
+  return new Set(runCases.flatMap((rc) => (rc.runSuiteId != null && IN_SCOPE[scope](rc.result) ? [rc.runSuiteId] : [])))
+}
+
 /** 실패·차단이 있으면 그것부터, 없으면 전체 */
 export function initialScope(stats: TestRunStats): SourceScope {
   return stats.fail + stats.blocked > 0 ? 'failed' : 'all'
@@ -143,7 +182,9 @@ export interface SourceSelection {
  * 이전 런의 케이스 × OS 를 지금 케이스 목록에 맞춰 고른다.
  * 지워진 케이스는 빼고 세며, 고르지 않은 케이스의 OS는 시나리오 기본값으로 둔다.
  */
-export function fromRun(runCases: TestRunCase[], cases: TestCase[], suites: TestSuite[], scope: SourceScope): SourceSelection {
+export function fromRun(runCases: TestRunCase[], cases: TestCase[], suites: TestSuite[], scope: SourceScope, runSuites: TestRunSuite[] = []): SourceSelection {
+  // 케이스별로 나뉜 런 시나리오는 흐름의 카드가 같다
+  const nodeOf = new Map(runSuites.map((s) => [s.id, s.flowNode ?? s.id]))
   const current = new Set(cases.map((c) => c.id))
   const picked = new Map<number, TestPlatform[]>()
   const deleted = new Set<string>()
@@ -151,7 +192,7 @@ export function fromRun(runCases: TestRunCase[], cases: TestCase[], suites: Test
     if (!IN_SCOPE[scope](rc.result)) continue
     if (rc.caseId == null || !current.has(rc.caseId)) {
       // 원본이 지워지면 caseId 가 비므로 시나리오·TC ID·제목이 같은 OS별 항목을 케이스 하나로 센다
-      deleted.add(JSON.stringify([rc.runSuiteId, rc.code, rc.title]))
+      deleted.add(JSON.stringify([nodeOf.get(rc.runSuiteId ?? 0) ?? rc.runSuiteId, rc.code, rc.title]))
       continue
     }
     picked.set(rc.caseId, [...(picked.get(rc.caseId) ?? []), ...(rc.platform ? [rc.platform] : [])])
@@ -169,4 +210,12 @@ export function fromRun(runCases: TestRunCase[], cases: TestCase[], suites: Test
 /** 최대 길이에 맞춰 자른 이름. suffix 는 잘리지 않는다. */
 export function fitRunName(name: string, suffix = ''): string {
   return name.slice(0, RUN_NAME_MAX - suffix.length).trimEnd() + suffix
+}
+
+/** 이번에 고른 TC 가 하나도 남지 않게 된 시나리오와, 그 직전에 골라 둔 TC */
+export function clearedCases(suites: Map<number, number[]>, before: Set<number>, next: Set<number>): Map<number, number[]> {
+  return new Map([...suites].flatMap(([suiteId, ids]): [number, number[]][] => {
+    const had = ids.filter((id) => before.has(id))
+    return had.length > 0 && !ids.some((id) => next.has(id)) ? [[suiteId, had]] : []
+  }))
 }

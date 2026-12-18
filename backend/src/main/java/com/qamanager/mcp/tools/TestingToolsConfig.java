@@ -475,7 +475,7 @@ public class TestingToolsConfig {
     @Bean
     McpTool getTestRunTool() {
         return new FunctionalTool("get_test_run", SCOPE_READ,
-                "테스트 런 하나의 집계, 시나리오(suites — 중요도·사전조건·예상결과·담당자·상태)와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
+                "테스트 런 하나의 집계, 시나리오(suites — 중요도·사전조건·예상결과·담당자·상태. 흐름이 갈리는 런은 같은 시나리오가 케이스마다 하나씩 있고 branchLabel 이 케이스 이름)와 실행 항목(케이스별 결과·메모·연결된 QA)을 가져온다. "
                         + "결과를 기록할 때 필요한 runCaseId 는 여기 cases 의 id 다. cases 의 result 는 담당자(정) 결과 mainResult 와 담당자(부) 결과 sub 를 합친 값이고, result 로 그 값이 같은 것만 볼 수 있다.",
                 object(List.of("runId"),
                         "runId", integer("테스트 런 id"),
@@ -487,7 +487,7 @@ public class TestingToolsConfig {
                         return detail;
                     }
                     return new TestingDto.RunDetailResponse(detail.run(), detail.suites(),
-                            detail.cases().stream().filter(c -> result.equals(c.result())).toList());
+                            detail.cases().stream().filter(c -> result.equals(c.result())).toList(), detail.flow());
                 });
     }
 
@@ -496,7 +496,7 @@ public class TestingToolsConfig {
         return new FunctionalTool("create_test_run", SCOPE_WRITE,
                 "업데이트에 테스트 런을 만든다. 고른 케이스와 그 스위트(시나리오 중요도·사전조건·예상결과)의 현재 내용이 런에 복사된다. "
                         + "런 안 순서는 caseIds 순서이니 list_test_cases 순서대로 넘긴다. "
-                        + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다.",
+                        + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다. 흐름이 갈리는 런은 웹에서만 만들 수 있다.",
                 object(List.of("updateId", "name", "caseIds"),
                         "updateId", integer("업데이트 id"),
                         "name", string("런 이름", NAME_MAX),

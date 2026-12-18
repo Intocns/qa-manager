@@ -121,6 +121,27 @@ class TestAssignmentServiceTest {
     /* ── 알림 ── */
 
     @Test
+    void 케이스별로_나뉜_시나리오는_알림과_할_일에_케이스_이름이_나온다() {
+        TestRunSuite corp = suite(1L, "주문 확인", null, null, null);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        when(runSuiteRepository.findAllById(List.of(1L))).thenReturn(List.of(corp));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.<Object[]>of(new Object[] {1L, "IOS"}));
+
+        service.assign(100L, new TestingDto.AssigneesUpdateRequest(List.of(1L), KIM, null, ME, null), LEE);
+
+        ArgumentCaptor<TestAssignmentService.TestRunAssignedEvent> captor =
+            ArgumentCaptor.forClass(TestAssignmentService.TestRunAssignedEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().assignedByMember().get(KIM).suiteNames()).containsExactly("주문 확인 · 기업 (iOS)");
+
+        when(runSuiteRepository.findOpenByMember(ME)).thenReturn(List.of(corp));
+        when(runCaseRepository.countBySuitePlatformResult(any())).thenReturn(List.of(count(1, "IOS", "PASS", 1)));
+        TestingDto.TodoResponse todo = service.myTodos(ME).getFirst();
+        assertThat(todo.suiteName()).isEqualTo("주문 확인");
+        assertThat(todo.branchLabel()).isEqualTo("기업");
+    }
+
+    @Test
     void 여러_시나리오를_맡기면_사람마다_하나로_묶고_본인은_뺀다() {
         TestRunSuite a = suite(1L, "앱 로그인", null, null, null);
         TestRunSuite b = suite(2L, "결제", KIM, null, null); // 이미 담당자

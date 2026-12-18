@@ -106,7 +106,7 @@ test_case_history
 ```
 
 - `field`: `title` `precondition` `testData` `steps` `priority` `code` `categoryMid` `categorySub` `screenId` `requirementId`. `steps` 의 before/after 는 스텝 배열, 나머지는 문자열.
-- 런 이름 · 분기 이름은 그때의 값을 복사해 둔다(런이 지워져도 이력이 읽힌다). `branchLabel` 은 PR #22 가 머지된 뒤에만 채운다.
+- 런 이름 · 분기 이름은 그때의 값을 복사해 둔다(런이 지워져도 이력이 읽힌다). `branchLabel` 은 PR #22 머지 후 `main` 을 합치면서 채웠다.
 
 **머지 순서:** Flyway 는 순서 어긋난 마이그레이션을 허용하지 않는다. 이 브랜치는 V34 · V35 가 `main` 에 들어간 뒤에 머지하거나, 먼저 머지해야 하면 번호를 그때 비어 있는 다음 번호로 바꾼다.
 

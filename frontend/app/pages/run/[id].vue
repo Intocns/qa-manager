@@ -7,12 +7,15 @@ import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import RunCaseResultSlot from '~/components/feature/testing/RunCaseResultSlot.vue'
+import RunFlowProgress from '~/components/feature/testing/RunFlowProgress.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestRunAssignees from '~/components/feature/testing/TestRunAssignees.vue'
 import TestRunReport from '~/components/feature/testing/TestRunReport.vue'
 import TestRunSuitePanel from '~/components/feature/testing/TestRunSuitePanel.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
+import { suiteTitle } from '~/utils/caseRows'
+import { flowNeighbors } from '~/utils/runFlow'
 import {
   combineResults, groupCaseRows, hasSubRecord, itemStats, needsSub, platformKey, platformKeysOf, platformStats, runMetrics, slotResult, slotsDiffer, suiteOwner,
 } from '~/utils/testRunMetrics'
@@ -98,15 +101,16 @@ onBeforeRouteLeave(leaveSuitePanel)
 onBeforeRouteUpdate((to, from) =>
   to.params.id !== from.params.id || (to.query.case != null && to.query.case !== from.query.case) ? leaveSuitePanel() : true)
 
-/** 보기: 케이스 수행(기본) / 담당자 / 리포트 — ?view= 로 남아 새로고침·공유에서 유지 */
-const VIEWS = ['cases', 'assignees', 'report'] as const
+/** 보기: 케이스 수행(기본) / 흐름(분기가 있는 런만) / 담당자 / 리포트 — ?view= 로 남아 새로고침·공유에서 유지 */
+const VIEWS = ['cases', 'flow', 'assignees', 'report'] as const
 type View = (typeof VIEWS)[number]
-const view = computed<View>(() => VIEWS.find((v) => v === route.query.view) ?? 'cases')
+const views = computed(() => VIEWS.filter((v) => v !== 'flow' || detail.value?.flow))
+const view = computed<View>(() => views.value.find((v) => v === route.query.view) ?? 'cases')
 async function setView(v: View) {
   if (v === view.value || !(await leaveSuitePanel())) return
   void router.replace({ query: { ...route.query, view: v === 'cases' ? undefined : v } })
 }
-/** 담당자 탭·리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
+/** 흐름·담당자 탭·리포트의 시나리오 줄을 누르면 케이스 보기로 돌아가 그 시나리오 패널을 연다 */
 async function openSuitePanel(id: number) {
   await setView('cases')
   await selectSuite(id)
@@ -278,11 +282,16 @@ const caseGroups = computed(() => {
   }
   return groups
 })
-/** 시나리오 패널의 이전·다음 — 보는 범위 안에서 흐름 순서대로 */
+/** 시나리오 패널의 이전·다음 — 보는 범위 안에서. 분기가 있으면 화살표를 따르므로 여럿일 수 있다 */
 const suiteNeighbors = computed(() => {
   const list = scope.value === 'mine' ? runSuites.value.filter(isMine) : runSuites.value
-  const i = list.findIndex((s) => s.id === selectedSuiteId.value)
-  return { prev: i > 0 ? list[i - 1]! : null, next: i >= 0 ? list[i + 1] ?? null : null }
+  const id = selectedSuiteId.value
+  if (detail.value?.flow && id != null) {
+    const { prev, next } = flowNeighbors(detail.value.flow, runSuites.value, id, new Set(list.map((s) => s.id)))
+    return { prev: list.filter((s) => prev.includes(s.id)), next: list.filter((s) => next.includes(s.id)) }
+  }
+  const i = list.findIndex((s) => s.id === id)
+  return { prev: list.slice(Math.max(i - 1, 0), Math.max(i, 0)), next: i < 0 ? [] : list.slice(i + 1, i + 2) }
 })
 /** 왼쪽 목록의 진행률 — 보는 범위 기준 (위쪽 통계는 항상 전체) */
 const percent = computed(() =>
@@ -557,10 +566,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
       <p v-if="actionError" class="mb-3 rounded bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{{ actionError }}</p>
 
-      <!-- 보기 전환: 케이스 수행 / 담당자 / 리포트 -->
+      <!-- 보기 전환 -->
       <nav class="mb-4 flex gap-4 border-b border-slate-200 text-sm dark:border-slate-800">
         <button
-          v-for="v in VIEWS"
+          v-for="v in views"
           :key="v"
           type="button"
           :class="[
@@ -578,8 +587,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :cases="cases"
         :suites="runSuites"
         :members="members"
+        :flow="detail.flow"
         @select-suite="openSuitePanel"
         @select-case="openCase"
+      />
+      <RunFlowProgress
+        v-else-if="view === 'flow' && detail.flow"
+        :key="detail.run.id"
+        :flow="detail.flow"
+        :suites="runSuites"
+        :cases="cases"
+        @select-suite="openSuitePanel"
       />
       <TestRunAssignees
         v-else-if="view === 'assignees'"
@@ -668,7 +686,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   @click="selectSuite(g.suite.id)"
                 >
                   <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
-                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
+                    <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ suiteTitle(g.suite) }}
                   </span>
                   <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
                   <TestSuiteOwners :suite="g.suite" :members="members" class="w-full" />
@@ -762,6 +780,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <component :is="RESULT_META[c.result].icon" :class="['h-3.5 w-3.5 shrink-0', RESULT_META[c.result].cls]" />
               </button>
             </div>
+            <!-- 같은 TC 가 케이스마다 있으므로 지금 어느 케이스에 기록하는지 보인다 -->
+            <p v-if="selectedCaseSuite?.branchLabel" class="mb-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">{{ suiteTitle(selectedCaseSuite) }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
               <PriorityBadge :priority="selectedCase.priority" />
