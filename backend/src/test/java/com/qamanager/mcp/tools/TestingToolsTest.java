@@ -61,7 +61,7 @@ class TestingToolsTest {
 
     private static TestingDto.CaseResponse caseRow(long id, Long suiteId, String title) {
         return new TestingDto.CaseResponse(id, 1L, suiteId, title, null, MAPPER.createArrayNode(),
-                "P1", "MANUAL", null, false, null, null, null, null, null, null, null, null);
+                "P1", "MANUAL", null, false, null, null, null, null, null, null, null, null, null, null);
     }
 
     /* ─────────────── 업데이트 ─────────────── */
@@ -258,7 +258,7 @@ class TestingToolsTest {
         config.updateTestCaseTool().call(args("caseId", 5, "title", "새 제목", "suiteId", 0), ME);
 
         ArgumentCaptor<TestingDto.CaseUpdateRequest> captor = ArgumentCaptor.forClass(TestingDto.CaseUpdateRequest.class);
-        verify(testing).updateCase(eq(5L), captor.capture());
+        verify(testing).updateCase(eq(5L), captor.capture(), eq(ME));
         assertThat(captor.getValue().title()).isEqualTo("새 제목");
         assertThat(captor.getValue().suiteId()).isZero();
         assertThat(captor.getValue().steps()).isNull();

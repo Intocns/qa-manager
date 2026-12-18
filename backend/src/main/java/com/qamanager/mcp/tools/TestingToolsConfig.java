@@ -294,7 +294,9 @@ public class TestingToolsConfig {
         return new FunctionalTool("update_test_case", SCOPE_WRITE,
                 "테스트 케이스 하나를 고친다. 보낸 항목만 바뀐다. code·categoryMid·categorySub·screenId·requirementId·testData 는 "
                         + "빈 문자열(\"\")을 보내면 지운다. steps 를 보내면 스텝 전체가 그 내용으로 바뀌고, "
-                        + "화면에서 스텝에 붙인 참고 이미지는 사라진다. caseId 는 list_test_cases 로 찾는다.",
+                        + "화면에서 스텝에 붙인 참고 이미지는 사라진다. caseId 는 list_test_cases 로 찾는다. "
+                        + "수정은 이력으로 남는다. 제목·사전 조건·테스트 데이터·스텝을 바꾸면 종료되지 않은 런에 들어 있는 "
+                        + "이 케이스의 결과·메모가 미수행으로 초기화되고(응답의 resetRuns·resetItems), 내용도 새 것으로 바뀐다.",
                 object(List.of("caseId"),
                         "caseId", integer("테스트 케이스 id"),
                         "title", string("제목", TITLE_MAX),
@@ -333,7 +335,7 @@ public class TestingToolsConfig {
                         throw new McpToolException("바꿀 항목이 없습니다. title, precondition, steps, priority, suiteId, "
                                 + "code, categoryMid, categorySub, screenId, requirementId, testData 중 하나 이상을 보내세요.");
                     }
-                    return testing.updateCase(caseId, req);
+                    return testing.updateCase(caseId, req, memberId);
                 });
     }
 

@@ -39,9 +39,11 @@ class TestingServiceTest {
     @Mock ProjectRepository projectRepository;
     @Mock ProjectUpdateRepository updateRepository;
     @Mock TestAssignmentService assignments;
+    @Mock TestCaseHistoryRepository historyRepository;
     @InjectMocks TestingService service;
 
     @Captor ArgumentCaptor<List<TestRunCase>> runCasesCaptor;
+    @Captor ArgumentCaptor<TestCaseHistory> historyCaptor;
 
     @Test
     void 중요도는_P0_P2_로_정규화하고_예전_값도_변환한다() {
@@ -361,6 +363,149 @@ class TestingServiceTest {
         TestRunCase copy = runCasesCaptor.getValue().get(0);
         assertThat(copy.getTitle()).isEqualTo("케이스1");
         assertThat(copy.getResult()).isEqualTo("PASS");
+    }
+
+    private static TestingDto.CaseUpdateRequest edit(String title, tools.jackson.databind.JsonNode steps, String priority, String testData) {
+        return new TestingDto.CaseUpdateRequest(null, title, null, steps, priority, null, null, null, null, null, testData);
+    }
+
+    @Test
+    void TC_제목을_고치면_이력이_남고_진행_중_런의_결과가_초기화된다() {
+        TestCase tc = testCase(1L, null);
+        TestRunCase ios = withId(new TestRunCase(100L, null, tc, 0, "IOS"), 11L);
+        ios.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼 안 보임", 55L, 8L);
+        ios.recordResult(TestRunCase.Slot.SUB, "PASS", "부는 정상", null, 9L);
+        TestRunCase android = withId(new TestRunCase(100L, null, tc, 1, "ANDROID"), 12L);
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findOpenByCaseIdForUpdate(1L)).thenReturn(List.of(ios, android));
+        when(runRepository.findAllById(any())).thenReturn(List.of(withId(new TestRun(5L, "1차"), 100L)));
+
+        TestingDto.CaseResponse res = service.updateCase(1L, edit("수정된 케이스", null, null, null), 7L);
+
+        for (TestRunCase item : List.of(ios, android)) {
+            assertThat(item.getTitle()).isEqualTo("수정된 케이스");
+            assertThat(item.getResult()).isEqualTo("PENDING");
+        }
+        assertThat(ios.getMainResult()).isEqualTo("PENDING");
+        assertThat(ios.getSubResult()).isEqualTo("PENDING");
+        assertThat(ios.getNote()).isNull();
+        assertThat(ios.getSubNote()).isNull();
+        assertThat(ios.getExecutedAt()).isNull();
+        assertThat(ios.getExecutedBy()).isNull();
+        assertThat(ios.getSubExecutedAt()).isNull();
+        assertThat(ios.getSubExecutedBy()).isNull();
+        assertThat(ios.getQaItemId()).isEqualTo(55L); // QA 링크는 유지
+
+        org.mockito.Mockito.verify(historyRepository).save(historyCaptor.capture());
+        TestCaseHistory h = historyCaptor.getValue();
+        assertThat(h.getCaseId()).isEqualTo(1L);
+        assertThat(h.getMemberId()).isEqualTo(7L);
+        tools.jackson.databind.JsonNode changes = new tools.jackson.databind.json.JsonMapper().readTree(h.getChangesJson());
+        assertThat(changes).hasSize(1);
+        assertThat(changes.get(0).get("field").asString()).isEqualTo("title");
+        assertThat(changes.get(0).get("before").asString()).isEqualTo("케이스1");
+        assertThat(changes.get(0).get("after").asString()).isEqualTo("수정된 케이스");
+        tools.jackson.databind.JsonNode resets = new tools.jackson.databind.json.JsonMapper().readTree(h.getResetsJson());
+        assertThat(resets).hasSize(1); // 이미 대기였던 ANDROID 는 적지 않는다
+        assertThat(resets.get(0).get("runId").asLong()).isEqualTo(100L);
+        assertThat(resets.get(0).get("runName").asString()).isEqualTo("1차");
+        assertThat(resets.get(0).get("platform").asString()).isEqualTo("IOS");
+        assertThat(resets.get(0).get("mainResult").asString()).isEqualTo("FAIL");
+        assertThat(resets.get(0).get("subResult").asString()).isEqualTo("PASS");
+        assertThat(res.resetRuns()).isEqualTo(1);
+        assertThat(res.resetItems()).isEqualTo(1);
+    }
+
+    @Test
+    void 우선순위만_고치면_이력은_남고_결과는_그대로다() {
+        TestCase tc = testCase(1L, null);
+        TestRunCase item = withId(new TestRunCase(100L, null, tc, 0, null), 11L);
+        item.recordResult(TestRunCase.Slot.MAIN, "PASS", "메모", null, 8L);
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findOpenByCaseIdForUpdate(1L)).thenReturn(List.of(item));
+
+        TestingDto.CaseResponse res = service.updateCase(1L, edit(null, null, "P0", null), 7L);
+
+        assertThat(item.getResult()).isEqualTo("PASS");
+        assertThat(item.getNote()).isEqualTo("메모");
+        assertThat(item.getPriority()).isEqualTo("P0");
+        org.mockito.Mockito.verify(historyRepository).save(historyCaptor.capture());
+        assertThat(historyCaptor.getValue().getChangesJson()).contains("\"field\":\"priority\"").contains("P1").contains("P0");
+        assertThat(historyCaptor.getValue().getResetsJson()).isNull();
+        assertThat(res.resetRuns()).isZero();
+        assertThat(res.resetItems()).isZero();
+    }
+
+    @Test
+    void 스텝을_고치면_이전과_새_스텝이_이력에_남고_결과가_초기화된다() {
+        TestCase tc = testCase(1L, null);
+        TestRunCase item = withId(new TestRunCase(100L, null, tc, 0, null), 11L);
+        item.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findOpenByCaseIdForUpdate(1L)).thenReturn(List.of(item));
+        when(runRepository.findAllById(any())).thenReturn(List.of(withId(new TestRun(5L, "1차"), 100L)));
+        var steps = new tools.jackson.databind.json.JsonMapper().readTree("[{\"action\":\"새 단계\",\"expected\":\"보인다\"}]");
+
+        service.updateCase(1L, edit(null, steps, null, null), 7L);
+
+        assertThat(item.getResult()).isEqualTo("PENDING");
+        assertThat(item.getStepsJson()).contains("새 단계");
+        org.mockito.Mockito.verify(historyRepository).save(historyCaptor.capture());
+        var change = new tools.jackson.databind.json.JsonMapper().readTree(historyCaptor.getValue().getChangesJson()).get(0);
+        assertThat(change.get("field").asString()).isEqualTo("steps");
+        assertThat(change.get("before").isArray()).isTrue();
+        assertThat(change.get("before")).isEmpty();
+        assertThat(change.get("after").get(0).get("action").asString()).isEqualTo("새 단계");
+    }
+
+    @Test
+    void 값이_같은_저장은_이력을_남기지_않고_런도_건드리지_않는다() {
+        TestCase tc = testCase(1L, null);
+        tc.update(null, null, null, "[{\"action\":\"a\",\"expected\":\"b\"}]", null);
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        // 키 순서만 다른 같은 스텝, 같은 제목·중요도, 이미 비어 있는 테스트 데이터 지우기
+        var sameSteps = new tools.jackson.databind.json.JsonMapper().readTree("[{\"expected\":\"b\",\"action\":\"a\"}]");
+
+        TestingDto.CaseResponse res = service.updateCase(1L, edit("케이스1", sameSteps, "P1", ""), 7L);
+
+        org.mockito.Mockito.verifyNoInteractions(historyRepository);
+        org.mockito.Mockito.verifyNoInteractions(runCaseRepository);
+        assertThat(res.resetItems()).isZero();
+    }
+
+    @Test
+    void TC_수정은_진행_중인_런의_항목만_읽는다() {
+        TestCase tc = testCase(1L, null);
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findOpenByCaseIdForUpdate(1L)).thenReturn(List.of());
+
+        TestingDto.CaseResponse res = service.updateCase(1L, edit("수정된 케이스", null, null, null), 7L);
+
+        // 종료된 런을 포함하는 다른 조회로 항목을 고치지 않는다
+        org.mockito.Mockito.verify(runCaseRepository).findOpenByCaseIdForUpdate(1L);
+        org.mockito.Mockito.verifyNoMoreInteractions(runCaseRepository);
+        org.mockito.Mockito.verify(historyRepository).save(historyCaptor.capture());
+        assertThat(historyCaptor.getValue().getResetsJson()).isNull();
+        assertThat(res.resetRuns()).isZero();
+    }
+
+    @Test
+    void TC_이력은_저장된_순서_그대로_돌려주고_없는_TC는_404다() {
+        TestCaseHistory h = withId(new TestCaseHistory(1L, 7L, "[{\"field\":\"title\",\"before\":\"a\",\"after\":\"b\"}]", null), 3L);
+        when(caseRepository.existsById(1L)).thenReturn(true);
+        when(historyRepository.findByCaseIdOrderByIdDesc(1L)).thenReturn(List.of(h));
+
+        List<TestingDto.CaseHistoryResponse> out = service.listCaseHistory(1L);
+
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).id()).isEqualTo(3L);
+        assertThat(out.get(0).memberId()).isEqualTo(7L);
+        assertThat(out.get(0).createdAt()).isNotNull();
+        assertThat(out.get(0).changes().get(0).get("field").asString()).isEqualTo("title");
+        assertThat(out.get(0).resets()).isNull();
+
+        when(caseRepository.existsById(9L)).thenReturn(false);
+        assertThatThrownBy(() -> service.listCaseHistory(9L)).isInstanceOf(ApiException.class);
     }
 
     private void givenRunToDuplicate(TestRunCase... items) {

@@ -85,8 +85,21 @@ public class TestingDto {
         String title, String precondition, JsonNode steps,
         String priority, String origin, Long flowId, boolean flowStale,
         String code, String categoryMid, String categorySub, String screenId, String requirementId, String testData,
-        LocalDateTime createdAt, LocalDateTime updatedAt
-    ) {}
+        LocalDateTime createdAt, LocalDateTime updatedAt,
+        /** 수정 응답에서만 채운다 — 이 수정으로 결과를 초기화한 진행 중 런 수와 실행 항목 수 */
+        Integer resetRuns, Integer resetItems
+    ) {
+        public CaseResponse withResets(int runs, int items) {
+            return new CaseResponse(id, projectId, suiteId, title, precondition, steps, priority, origin, flowId, flowStale,
+                code, categoryMid, categorySub, screenId, requirementId, testData, createdAt, updatedAt, runs, items);
+        }
+    }
+
+    /**
+     * 케이스 수정 한 번. changes: [{ field, before, after }] 바뀐 항목만 (steps 는 스텝 배열, 나머지는 문자열).
+     * resets: [{ runId, runName, platform, mainResult, subResult }] 이 수정으로 결과를 초기화한 진행 중 런의 실행 항목, 없으면 null.
+     */
+    public record CaseHistoryResponse(Long id, Long memberId, LocalDateTime createdAt, JsonNode changes, JsonNode resets) {}
 
     /** priority: P0/P1/P2 (예전 low~critical 도 받아서 변환). 양식 필드는 모두 선택. */
     public record CaseCreateRequest(

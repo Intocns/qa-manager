@@ -37,6 +37,7 @@ public class TestingService {
     private final ProjectRepository projectRepository;
     private final ProjectUpdateRepository updateRepository;
     private final TestAssignmentService assignments;
+    private final TestCaseHistoryRepository historyRepository;
 
     public TestingService(TestSuiteRepository suiteRepository,
                           TestCaseRepository caseRepository,
@@ -47,7 +48,8 @@ public class TestingService {
                           TeamMemberRepository memberRepository,
                           ProjectRepository projectRepository,
                           ProjectUpdateRepository updateRepository,
-                          TestAssignmentService assignments) {
+                          TestAssignmentService assignments,
+                          TestCaseHistoryRepository historyRepository) {
         this.suiteRepository = suiteRepository;
         this.caseRepository = caseRepository;
         this.flowRepository = flowRepository;
@@ -58,6 +60,7 @@ public class TestingService {
         this.projectRepository = projectRepository;
         this.updateRepository = updateRepository;
         this.assignments = assignments;
+        this.historyRepository = historyRepository;
     }
 
     /* ─────────────── Suite ─────────────── */
@@ -140,10 +143,16 @@ public class TestingService {
         return out;
     }
 
+    /**
+     * 케이스를 고친다. 실제로 바뀐 항목이 있으면 수정 이력을 남기고, 종료되지 않은 런에 들어 있는 이 케이스의 실행 항목을
+     * 새 내용으로 맞춘다. 수행 내용(제목·사전 조건·테스트 데이터·스텝)이 바뀌었으면 그 항목들의 정·부 결과와 메모도
+     * 대기로 되돌리고 무엇을 되돌렸는지 이력에 함께 적는다. 종료된 런은 건드리지 않는다.
+     */
     @Transactional
-    public TestingDto.CaseResponse updateCase(Long id, TestingDto.CaseUpdateRequest req) {
+    public TestingDto.CaseResponse updateCase(Long id, TestingDto.CaseUpdateRequest req, Long memberId) {
         TestCase c = caseRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("테스트 케이스를 찾을 수 없습니다."));
+        TestCaseChanges.Snapshot before = TestCaseChanges.Snapshot.of(c);
         String stepsJson = req.steps() != null ? writeSteps(req.steps()) : null;
         String priority = req.priority() != null ? normalizePriority(req.priority()) : null;
         Long prevSuiteId = c.getSuiteId();
@@ -153,7 +162,53 @@ public class TestingService {
         if (stepsJson != null || req.title() != null) c.markFlowStale(false);
         // 다른 스위트로 옮기면 그 스위트의 맨 뒤로
         if (!Objects.equals(prevSuiteId, c.getSuiteId())) c.changeSortOrder(caseRepository.maxSortOrder(c.getProjectId()) + 1);
-        return toCaseResponse(c);
+
+        TestCaseChanges.Diff diff = TestCaseChanges.diff(before, c, MAPPER);
+        if (diff.changes().isEmpty()) return toCaseResponse(c).withResets(0, 0);
+        List<TestRunCase> reset = syncOpenRunItems(c, diff.contentChanged());
+        List<Map<String, Object>> resets = describeResets(reset);
+        historyRepository.save(new TestCaseHistory(id, memberId, MAPPER.writeValueAsString(diff.changes()),
+            resets.isEmpty() ? null : MAPPER.writeValueAsString(resets)));
+        // 이력에 지우기 전 결과를 적은 뒤에 지운다
+        reset.forEach(TestRunCase::resetResults);
+        return toCaseResponse(c).withResets((int) reset.stream().map(TestRunCase::getRunId).distinct().count(), reset.size());
+    }
+
+    /** 진행 중인 런의 실행 항목 내용을 지금 케이스로 맞춘다. @return 수행 내용이 바뀌어 결과를 지워야 하는(결과·메모가 있던) 항목 */
+    private List<TestRunCase> syncOpenRunItems(TestCase c, boolean contentChanged) {
+        List<TestRunCase> toReset = new ArrayList<>();
+        for (TestRunCase item : runCaseRepository.findOpenByCaseIdForUpdate(c.getId())) {
+            item.refreshSnapshot(c);
+            if (contentChanged && item.hasRecord()) toReset.add(item);
+        }
+        return toReset;
+    }
+
+    private List<Map<String, Object>> describeResets(List<TestRunCase> items) {
+        if (items.isEmpty()) return List.of();
+        Map<Long, String> runNames = new HashMap<>();
+        runRepository.findAllById(items.stream().map(TestRunCase::getRunId).distinct().toList())
+            .forEach(r -> runNames.put(r.getId(), r.getName()));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (TestRunCase item : items) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("runId", item.getRunId());
+            m.put("runName", runNames.get(item.getRunId()));
+            m.put("platform", item.getPlatform());
+            m.put("mainResult", item.getMainResult());
+            m.put("subResult", item.getSubResult());
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 케이스 수정 이력, 최신부터 */
+    public List<TestingDto.CaseHistoryResponse> listCaseHistory(Long caseId) {
+        if (!caseRepository.existsById(caseId)) throw ApiException.notFound("테스트 케이스를 찾을 수 없습니다.");
+        return historyRepository.findByCaseIdOrderByIdDesc(caseId).stream()
+            .map(h -> new TestingDto.CaseHistoryResponse(h.getId(), h.getMemberId(), h.getCreatedAt(),
+                MAPPER.readTree(h.getChangesJson()), h.getResetsJson() == null ? null : MAPPER.readTree(h.getResetsJson())))
+            .toList();
     }
 
     @Transactional
@@ -708,7 +763,7 @@ public class TestingService {
         return new TestingDto.CaseResponse(c.getId(), c.getProjectId(), c.getSuiteId(), c.getTitle(),
             c.getPrecondition(), MAPPER.readTree(c.getStepsJson()), c.getPriority(), c.getOrigin(),
             c.getFlowId(), c.isFlowStale(), c.getCode(), c.getCategoryMid(), c.getCategorySub(), c.getScreenId(),
-            c.getRequirementId(), c.getTestData(), c.getCreatedAt(), c.getUpdatedAt());
+            c.getRequirementId(), c.getTestData(), c.getCreatedAt(), c.getUpdatedAt(), null, null);
     }
 
     private TestingDto.FlowResponse toFlowResponse(TestFlow f) {

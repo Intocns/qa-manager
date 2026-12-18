@@ -220,6 +220,24 @@ public class TestRunCase extends BaseEntity {
         return SLOT_ORDER.stream().map(Result::name).filter(r -> r.equals(main) || r.equals(sub)).findFirst().orElse(main);
     }
 
+    /** 정·부 어느 칸에든 결과나 메모가 남아 있는지 */
+    public boolean hasRecord() {
+        return !Result.PENDING.name().equals(mainResult) || note != null || hasSubRecord();
+    }
+
+    /** 정·부 결과·메모·수행 시각·기록한 사람을 지우고 대기로 되돌린다. QA 링크는 그대로 둔다. */
+    public void resetResults() {
+        this.result = Result.PENDING.name();
+        this.mainResult = Result.PENDING.name();
+        this.subResult = Result.PENDING.name();
+        this.note = null;
+        this.subNote = null;
+        this.executedAt = null;
+        this.executedBy = null;
+        this.subExecutedAt = null;
+        this.subExecutedBy = null;
+    }
+
     /** 담당자(부) 칸에 남은 기록이 있는지 — 부담당자를 해제해도 남는다 */
     public boolean hasSubRecord() {
         return !Result.PENDING.name().equals(subResult) || subNote != null;

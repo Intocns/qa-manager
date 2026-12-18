@@ -20,6 +20,18 @@ public interface TestRunCaseRepository extends JpaRepository<TestRunCase, Long> 
 
     List<TestRunCase> findByCaseIdIn(Collection<Long> caseIds);
 
+    /**
+     * 종료되지 않은 런에 들어 있는 이 케이스의 실행 항목 — TC 를 고칠 때 내용을 맞추고 결과를 초기화하려고 잠가서 읽는다
+     * (결과 저장과 겹쳐도 한쪽이 사라지지 않게 {@link #findForUpdateById} 와 같은 잠금).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select c from TestRunCase c
+        where c.caseId = :caseId and c.runId in (select r.id from TestRun r where r.closedAt is null)
+        order by c.runId, c.sortOrder, c.id
+        """)
+    List<TestRunCase> findOpenByCaseIdForUpdate(@Param("caseId") Long caseId);
+
     /** [런 id, 플랫폼(null = 공통), 결과, 항목 수] */
     @Query("""
         select c.runId, c.platform, c.result, count(c) from TestRunCase c
