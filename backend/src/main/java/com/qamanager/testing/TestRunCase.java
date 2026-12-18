@@ -11,6 +11,7 @@ import lombok.Getter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 런 × 케이스 실행 항목. 생성 시점의 케이스 스냅샷(title/steps/priority)을 보관해
@@ -46,6 +47,10 @@ public class TestRunCase extends BaseEntity {
 
     @Column(name = "case_id")
     private Long caseId;
+
+    /** 런 복제 때 이전 회차 이후 원본 TC 가 수정돼 최신 내용으로 바꾸고 결과를 대기로 되돌린 항목의 TC 수정 시각. 아니면 null */
+    @Column(name = "case_updated_at")
+    private LocalDateTime caseUpdatedAt;
 
     /** 실행 플랫폼 (PC/ANDROID/IOS). null 이면 플랫폼 구분 없는 공통 실행. */
     @Column(name = "platform", length = 20)
@@ -132,6 +137,15 @@ public class TestRunCase extends BaseEntity {
         this.sortOrder = sortOrder;
         this.platform = platform;
         refreshSnapshot(source);
+    }
+
+    /**
+     * 수행 내용이 바뀐 케이스의 내용으로 바꾸고 '수정됨' 표시를 남긴다 — 런 복제, 진행 중 런의 TC 수정 반영.
+     * 결과는 건드리지 않는다 (부르는 쪽이 대기로 되돌린다).
+     */
+    public void markCaseUpdated(TestCase source, LocalDateTime at) {
+        refreshSnapshot(source);
+        this.caseUpdatedAt = at;
     }
 
     /** 케이스에서 복사해 둔 내용을 지금 케이스 내용으로 바꾼다. 결과는 건드리지 않는다. */

@@ -93,6 +93,8 @@
       "caseOs": "{title} · {platform} · {result}",
       "caseCombined": "{title} · 종합 {result}",
       "slotsDiffer": "정·부 결과가 다릅니다",
+      "caseUpdated": "TC 수정됨",
+      "caseUpdatedHint": "TC 수정 {at}",
       "osResult": "{platform} 결과",
       "osResultCommon": "결과",
       "recordFor": "대신 기록",
