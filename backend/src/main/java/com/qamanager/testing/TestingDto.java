@@ -190,7 +190,9 @@ public class TestingDto {
         String title, String precondition, JsonNode steps, String priority,
         String code, String categoryMid, String categorySub, String screenId, String requirementId, String testData,
         String result, String note, Long qaItemId, LocalDateTime executedAt, Long executedBy,
-        String mainResult, SubResult sub
+        String mainResult, SubResult sub,
+        /** 런 복제 때 원본 TC 가 수정돼 최신 내용으로 바꾸고 결과를 대기로 되돌린 항목의 TC 수정 시각. 아니면 null */
+        LocalDateTime caseUpdatedAt
     ) {}
 
     /** OS 하나의 담당자(정). platform null = 공통. 응답의 memberId null 은 미지정, 요청에서는 null·0 이 해제. */

@@ -700,6 +700,8 @@ export interface TestRunCase extends TestCaseDetailFields {
   /** 테스터 (멤버 id) */
   executedBy?: number | null
   sub: TestSubResult
+  /** 런 복제 때 원본 TC 가 수정돼 최신 내용으로 바꾸고 결과를 대기로 되돌린 항목의 TC 수정 시각. 아니면 null */
+  caseUpdatedAt?: string | null
 }
 
 export type TestRunSuiteStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'RETEST' | 'DONE'

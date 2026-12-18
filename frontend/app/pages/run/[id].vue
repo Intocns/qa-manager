@@ -17,6 +17,7 @@ import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
 import {
   combineResults, groupCaseRows, hasSubRecord, itemStats, needsSub, platformKey, platformKeysOf, platformStats, runMetrics, slotResult, slotsDiffer, suiteOwner,
 } from '~/utils/testRunMetrics'
+import { formatDateTime } from '~/utils/format'
 import type { CaseRow, PlatformKey } from '~/utils/testRunMetrics'
 import type {
   QaHistoryEntry,
@@ -766,6 +767,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <AppTooltip v-if="selectedCase.caseUpdatedAt" :text="$t('testrun.detail.caseUpdatedHint', { at: formatDateTime(selectedCase.caseUpdatedAt) })" class="shrink-0">
+                <span class="rounded bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">{{ $t('testrun.detail.caseUpdated') }}</span>
+              </AppTooltip>
               <h2 class="min-w-0 flex-1 text-base font-semibold text-slate-800 dark:text-slate-100">{{ selectedCase.title }}</h2>
               <PriorityBadge :priority="selectedCase.priority" />
               <NuxtLink

@@ -76,7 +76,7 @@ public class UpdateDuplicateService {
         for (TestRun src : runRepository.findByUpdateIdOrderByIdAsc(sourceId)) {
             TestRun run = runRepository.save(TestRun.copyOf(src, targetId, keepResults));
             // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
-            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap);
+            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap, null);
         }
     }
 }
