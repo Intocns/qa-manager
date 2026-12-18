@@ -296,6 +296,81 @@ class TestingServiceTest {
     }
 
     @Test
+    void 런_복제는_최신_TC_내용을_담는다() {
+        TestRunCase item = withId(new TestRunCase(100L, null, testCase(1L, null), 0, "IOS"), 11L);
+        TestCase edited = testCase(1L, null);
+        edited.update(null, "수정된 케이스", "로그인 상태", "[{\"action\":\"새 단계\"}]", "P0");
+        givenRunToDuplicate(item);
+        when(caseRepository.findAllById(List.of(1L))).thenReturn(List.of(edited));
+
+        service.duplicateRun(100L, "2차", false);
+
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        TestRunCase copy = runCasesCaptor.getValue().get(0);
+        assertThat(copy.getTitle()).isEqualTo("수정된 케이스");
+        assertThat(copy.getPrecondition()).isEqualTo("로그인 상태");
+        assertThat(copy.getStepsJson()).contains("새 단계");
+        assertThat(copy.getPriority()).isEqualTo("P0");
+        assertThat(copy.getCaseId()).isEqualTo(1L);
+    }
+
+    @Test
+    void 결과를_유지한_런_복제에서_수행_내용이_바뀐_항목만_대기로_시작한다() {
+        TestRunCase same = withId(new TestRunCase(100L, null, testCase(1L, null), 0, "IOS"), 11L);
+        same.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
+        TestRunCase changed = withId(new TestRunCase(100L, null, testCase(2L, null), 1, "IOS"), 12L);
+        changed.recordResult(TestRunCase.Slot.MAIN, "FAIL", "버튼 안 보임", 55L, 8L);
+        changed.recordResult(TestRunCase.Slot.SUB, "PASS", "부는 정상", null, 9L);
+        TestRunCase priorityOnly = withId(new TestRunCase(100L, null, testCase(3L, null), 2, "IOS"), 13L);
+        priorityOnly.recordResult(TestRunCase.Slot.MAIN, "PASS", "메모", null, 8L);
+        TestCase editedTitle = testCase(2L, null);
+        editedTitle.update(null, "수정된 케이스", null, null, null);
+        TestCase editedPriority = testCase(3L, null);
+        editedPriority.update(null, null, null, null, "P0");
+        givenRunToDuplicate(same, changed, priorityOnly);
+        when(caseRepository.findAllById(List.of(1L, 2L, 3L))).thenReturn(List.of(testCase(1L, null), editedTitle, editedPriority));
+
+        service.duplicateRun(100L, "2차", true);
+
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        List<TestRunCase> copies = runCasesCaptor.getValue();
+        assertThat(copies.get(0).getResult()).isEqualTo("PASS");
+        TestRunCase reset = copies.get(1);
+        assertThat(reset.getTitle()).isEqualTo("수정된 케이스");
+        assertThat(reset.getResult()).isEqualTo("PENDING");
+        assertThat(reset.getMainResult()).isEqualTo("PENDING");
+        assertThat(reset.hasSubRecord()).isFalse();
+        assertThat(reset.getNote()).isNull();
+        assertThat(reset.getQaItemId()).isNull();
+        assertThat(reset.getExecutedBy()).isNull();
+        assertThat(copies.get(2).getResult()).isEqualTo("PASS");
+        assertThat(copies.get(2).getNote()).isEqualTo("메모");
+        assertThat(copies.get(2).getPriority()).isEqualTo("P0");
+    }
+
+    @Test
+    void 삭제된_TC_는_옛_스냅샷으로_복제된다() {
+        TestRunCase item = withId(new TestRunCase(100L, null, testCase(1L, null), 0, "IOS"), 11L);
+        item.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
+        givenRunToDuplicate(item);
+        when(caseRepository.findAllById(List.of(1L))).thenReturn(List.of());
+
+        service.duplicateRun(100L, "2차", true);
+
+        org.mockito.Mockito.verify(runCaseRepository).saveAll(runCasesCaptor.capture());
+        TestRunCase copy = runCasesCaptor.getValue().get(0);
+        assertThat(copy.getTitle()).isEqualTo("케이스1");
+        assertThat(copy.getResult()).isEqualTo("PASS");
+    }
+
+    private void givenRunToDuplicate(TestRunCase... items) {
+        when(runRepository.findById(100L)).thenReturn(Optional.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0), 200L));
+        when(runCaseRepository.findByRunIdOrderBySortOrderAscIdAsc(100L)).thenReturn(List.of(items));
+        when(runRepository.findById(200L)).thenReturn(Optional.of(withId(new TestRun(5L, "2차"), 200L)));
+    }
+
+    @Test
     void 런_시나리오_수정은_상태와_결과_값을_검증한다() {
         TestRunSuite rs = withId(new TestRunSuite(100L, suite(10L, "진입", 0), 0), 1L);
         when(runSuiteRepository.findById(1L)).thenReturn(Optional.of(rs));

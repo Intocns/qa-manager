@@ -5,6 +5,7 @@ import com.qamanager.qa.item.QaItem;
 import com.qamanager.qa.item.QaItemImage;
 import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.qa.shared.QaStatus;
+import com.qamanager.testing.TestCaseRepository;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCopier;
 import com.qamanager.testing.TestRunCaseRepository;
@@ -29,17 +30,20 @@ public class UpdateDuplicateService {
     private final TestRunRepository runRepository;
     private final TestRunCaseRepository runCaseRepository;
     private final TestRunSuiteRepository runSuiteRepository;
+    private final TestCaseRepository caseRepository;
 
     public UpdateDuplicateService(ProjectUpdateRepository updateRepository,
                                   QaItemRepository qaRepository,
                                   TestRunRepository runRepository,
                                   TestRunCaseRepository runCaseRepository,
-                                  TestRunSuiteRepository runSuiteRepository) {
+                                  TestRunSuiteRepository runSuiteRepository,
+                                  TestCaseRepository caseRepository) {
         this.updateRepository = updateRepository;
         this.qaRepository = qaRepository;
         this.runRepository = runRepository;
         this.runCaseRepository = runCaseRepository;
         this.runSuiteRepository = runSuiteRepository;
+        this.caseRepository = caseRepository;
     }
 
     @Transactional
@@ -79,7 +83,7 @@ public class UpdateDuplicateService {
         for (TestRun src : runRepository.findByUpdateIdOrderByIdAsc(sourceId)) {
             TestRun run = runRepository.save(TestRun.copyOf(src, targetId, keepResults));
             // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
-            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap);
+            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap, caseRepository);
         }
     }
 }

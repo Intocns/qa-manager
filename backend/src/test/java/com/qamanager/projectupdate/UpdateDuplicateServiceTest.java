@@ -7,6 +7,7 @@ import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.qa.shared.QaStatus;
 import com.qamanager.testing.TestCase;
+import com.qamanager.testing.TestCaseRepository;
 import com.qamanager.testing.TestRun;
 import com.qamanager.testing.TestRunCase;
 import com.qamanager.testing.TestRunCaseRepository;
@@ -49,6 +50,7 @@ class UpdateDuplicateServiceTest {
     @Mock TestRunRepository runRepository;
     @Mock TestRunCaseRepository runCaseRepository;
     @Mock TestRunSuiteRepository runSuiteRepository;
+    @Mock TestCaseRepository caseRepository;
 
     @InjectMocks UpdateDuplicateService service;
 
@@ -227,6 +229,24 @@ class UpdateDuplicateServiceTest {
 
         verify(runCaseRepository).saveAll(casesCaptor.capture());
         assertThat(casesCaptor.getValue().get(0).getQaItemId()).isEqualTo(COPIED_QA_ID);
+    }
+
+    @Test
+    @DisplayName("업데이트 복제의 런도 최신 TC 내용을 담고, 수행 내용이 바뀐 항목은 결과를 유지해도 대기로 시작한다")
+    void copiesLatestCaseContent() {
+        givenClosedRunWithFailedCase();
+        TestCase latest = new TestCase(10L, null, "로그인 (2단계 인증)", null, "[]", "P0", TestCase.Origin.MANUAL, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(latest, "id", 40L);
+        when(caseRepository.findAllById(List.of(40L))).thenReturn(List.of(latest));
+
+        service.duplicate(SOURCE_ID, request(false, true));
+
+        verify(runCaseRepository).saveAll(casesCaptor.capture());
+        TestRunCase copied = casesCaptor.getValue().get(0);
+        assertThat(copied.getTitle()).isEqualTo("로그인 (2단계 인증)");
+        assertThat(copied.getPriority()).isEqualTo("P0");
+        assertThat(copied.getResult()).isEqualTo("PENDING");
+        assertThat(copied.getQaItemId()).isNull();
     }
 
     @Test

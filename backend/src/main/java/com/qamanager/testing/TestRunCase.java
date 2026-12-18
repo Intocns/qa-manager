@@ -128,15 +128,20 @@ public class TestRunCase extends BaseEntity {
     public TestRunCase(Long runId, Long runSuiteId, TestCase source, int sortOrder, String platform) {
         this.runId = runId;
         this.runSuiteId = runSuiteId;
+        this.caseId = source.getId();
+        this.sortOrder = sortOrder;
+        this.platform = platform;
+        refreshSnapshot(source);
+    }
+
+    /** 케이스에서 복사해 둔 내용을 지금 케이스 내용으로 바꾼다. 결과는 건드리지 않는다. */
+    public void refreshSnapshot(TestCase source) {
         this.code = source.getCode();
         this.categoryMid = source.getCategoryMid();
         this.categorySub = source.getCategorySub();
         this.screenId = source.getScreenId();
         this.requirementId = source.getRequirementId();
         this.testData = source.getTestData();
-        this.caseId = source.getId();
-        this.sortOrder = sortOrder;
-        this.platform = platform;
         this.title = source.getTitle();
         this.precondition = source.getPrecondition();
         this.stepsJson = source.getStepsJson();
@@ -144,7 +149,7 @@ public class TestRunCase extends BaseEntity {
     }
 
     /**
-     * 다른 런으로 복제 (케이스 스냅샷은 그대로).
+     * 다른 런으로 복제 (케이스 스냅샷은 그대로 — 최신 내용은 {@link #refreshSnapshot} 으로 채운다).
      * keepResult 면 결과·메모·실행 시각을 가져가고 QA 링크는 qaItemId 로 잇는다. 아니면 대기 상태로 시작한다.
      */
     public static TestRunCase copyOf(TestRunCase src, Long runId, Long runSuiteId, boolean keepResult, Long qaItemId) {
