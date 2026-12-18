@@ -165,7 +165,7 @@ public class TestingService {
 
         TestCaseChanges.Diff diff = TestCaseChanges.diff(before, c, MAPPER);
         if (diff.changes().isEmpty()) return toCaseResponse(c).withResets(0, 0);
-        List<TestRunCase> reset = syncOpenRunItems(c, diff.contentChanged());
+        List<TestRunCase> reset = syncOpenRunItems(c);
         List<Map<String, Object>> resets = describeResets(reset);
         historyRepository.save(new TestCaseHistory(id, memberId, MAPPER.writeValueAsString(diff.changes()),
             resets.isEmpty() ? null : MAPPER.writeValueAsString(resets)));
@@ -174,12 +174,17 @@ public class TestingService {
         return toCaseResponse(c).withResets((int) reset.stream().map(TestRunCase::getRunId).distinct().count(), reset.size());
     }
 
-    /** 진행 중인 런의 실행 항목 내용을 지금 케이스로 맞춘다. @return 수행 내용이 바뀌어 결과를 지워야 하는(결과·메모가 있던) 항목 */
-    private List<TestRunCase> syncOpenRunItems(TestCase c, boolean contentChanged) {
+    /**
+     * 진행 중인 런의 실행 항목 내용을 지금 케이스로 맞춘다. 결과를 지울지는 항목마다 정한다 —
+     * 그 항목이 담고 있던 수행 내용이 새 내용과 다를 때만 (이번 수정이 중요도뿐이어도, 항목이 더 옛 내용이면 지운다).
+     * @return 결과를 지워야 하는(결과·메모가 있던) 항목
+     */
+    private List<TestRunCase> syncOpenRunItems(TestCase c) {
         List<TestRunCase> toReset = new ArrayList<>();
         for (TestRunCase item : runCaseRepository.findOpenByCaseIdForUpdate(c.getId())) {
+            boolean changed = contentChanged(item, c);
             item.refreshSnapshot(c);
-            if (contentChanged && item.hasRecord()) toReset.add(item);
+            if (changed && item.hasRecord()) toReset.add(item);
         }
         return toReset;
     }
@@ -245,15 +250,20 @@ public class TestingService {
 
     /**
      * 런에 복사된 내용이 지금 케이스와 다른지 — 수행 방법에 영향을 주는 제목·사전 조건·테스트 데이터·스텝만 본다.
-     * 비어 있음(null)과 빈 문자열은 같게 본다. 스텝은 저장된 JSON 그대로 비교한다(참고 이미지 변경도 다름).
+     * 비어 있음(null)과 빈 문자열, 앞뒤 공백 차이는 같게 본다. 스텝은 JSON 값으로 비교한다(키 순서 무관, 참고 이미지 변경은 다름).
+     * 케이스 수정 이력({@link TestCaseChanges})과 같은 기준이다.
      */
     static boolean contentChanged(TestRunCase rc, TestCase tc) {
         return !sameText(rc.getTitle(), tc.getTitle()) || !sameText(rc.getPrecondition(), tc.getPrecondition())
-            || !sameText(rc.getTestData(), tc.getTestData()) || !sameText(rc.getStepsJson(), tc.getStepsJson());
+            || !sameText(rc.getTestData(), tc.getTestData()) || !sameSteps(rc.getStepsJson(), tc.getStepsJson());
     }
 
     private static boolean sameText(String a, String b) {
-        return Objects.equals(a == null || a.isBlank() ? null : a, b == null || b.isBlank() ? null : b);
+        return Objects.equals(Texts.blankToNull(a), Texts.blankToNull(b));
+    }
+
+    private static boolean sameSteps(String a, String b) {
+        return Objects.equals(a, b) || MAPPER.readTree(a).equals(MAPPER.readTree(b));
     }
 
     /** 프로젝트 케이스마다 가장 최근 런(가장 큰 run id)의 플랫폼별 결과와, 그 런 이후 내용이 바뀌었는지 */

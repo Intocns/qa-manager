@@ -1214,13 +1214,14 @@ const ROUTES: Route[] = [
       const changes = diffCase(before, t)
       const resets: TestCaseResetItem[] = []
       if (changes.length) {
-        const contentChanged = changes.some((c) => CASE_CONTENT_FIELDS.includes(c.field))
         const openRuns = new Map(db.state.testRuns.filter((r) => !r.closedAt).map((r) => [r.id, r]))
         for (const item of db.state.testRunCases) {
           const run = openRuns.get(item.runId)
           if (item.caseId !== t.id || !run) continue
+          // 항목이 담고 있던 수행 내용이 새 내용과 다를 때만 결과를 지운다
+          const stale = caseContentChanged(item, t)
           applyCaseSnapshot(item, t)
-          if (!contentChanged || (item.mainResult === 'PENDING' && !item.note && !hasSubRecord(item))) continue
+          if (!stale || (item.mainResult === 'PENDING' && !item.note && !hasSubRecord(item))) continue
           resets.push({ runId: run.id, runName: run.name, platform: item.platform ?? null, mainResult: item.mainResult, subResult: item.sub.result })
           Object.assign(item, { result: 'PENDING', mainResult: 'PENDING', note: null, executedAt: null, executedBy: null, sub: { result: 'PENDING' } })
         }

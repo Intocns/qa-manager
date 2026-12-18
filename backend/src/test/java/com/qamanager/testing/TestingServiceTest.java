@@ -459,6 +459,35 @@ class TestingServiceTest {
     }
 
     @Test
+    void 우선순위만_고쳐도_옛_내용으로_수행한_진행_중_항목은_초기화된다() {
+        TestCase tc = testCase(1L, null);
+        TestRunCase stale = withId(new TestRunCase(100L, null, tc, 0, null), 11L);
+        stale.recordResult(TestRunCase.Slot.MAIN, "PASS", null, null, 8L);
+        tc.update(null, "이력 기능 전에 고친 제목", null, null, null); // 런 항목은 옛 제목으로 수행됨
+        when(caseRepository.findById(1L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findOpenByCaseIdForUpdate(1L)).thenReturn(List.of(stale));
+        when(runRepository.findAllById(any())).thenReturn(List.of(withId(new TestRun(5L, "1차"), 100L)));
+
+        TestingDto.CaseResponse res = service.updateCase(1L, edit(null, null, "P0", null), 7L);
+
+        assertThat(stale.getTitle()).isEqualTo("이력 기능 전에 고친 제목");
+        assertThat(stale.getResult()).isEqualTo("PENDING");
+        assertThat(res.resetItems()).isEqualTo(1);
+    }
+
+    @Test
+    void 키_순서만_다른_스텝과_앞뒤_공백은_같은_내용으로_본다() {
+        TestCase tc = testCase(1L, null);
+        tc.update(null, null, null, "[{\"action\":\"a\",\"expected\":\"b\"}]", null);
+        TestRunCase item = new TestRunCase(100L, null, tc, 0, null);
+        tc.update(null, "케이스1 ", null, "[{\"expected\":\"b\",\"action\":\"a\"}]", null);
+        assertThat(TestingService.contentChanged(item, tc)).isFalse();
+
+        tc.update(null, null, null, "[{\"expected\":\"c\",\"action\":\"a\"}]", null);
+        assertThat(TestingService.contentChanged(item, tc)).isTrue();
+    }
+
+    @Test
     void 값이_같은_저장은_이력을_남기지_않고_런도_건드리지_않는다() {
         TestCase tc = testCase(1L, null);
         tc.update(null, null, null, "[{\"action\":\"a\",\"expected\":\"b\"}]", null);

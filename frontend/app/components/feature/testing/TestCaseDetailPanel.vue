@@ -201,8 +201,7 @@ async function save() {
     savedSnapshot.value = snapshot() // 부모가 saved 로 케이스를 바꿔 다시 채우기 전에 깨끗한 상태로
     // 수정으로 진행 중인 런의 결과가 초기화됐으면 알려 준다 (다음 저장이나 다른 케이스로 옮길 때까지)
     resetNotice.value = saved.resetItems ? { runs: saved.resetRuns ?? 0, items: saved.resetItems } : null
-    emit('saved', saved)
-    if (props.mode === 'edit' && props.testCase) loadChanges(props.testCase.id)
+    emit('saved', saved) // 부모가 케이스를 바꿔 끼우면 아래 watch 가 이력을 다시 불러온다
     justSaved.value = true
     clearTimeout(savedTimer)
     savedTimer = setTimeout(() => { justSaved.value = false }, 2000)
@@ -235,9 +234,9 @@ async function loadChanges(id: number) {
     const ch = await testing.caseHistory(id)
     if (props.testCase?.id === id) changes.value = ch
   } catch {
-    changesError.value = true
+    if (props.testCase?.id === id) changesError.value = true
   } finally {
-    changesLoading.value = false
+    if (props.testCase?.id === id) changesLoading.value = false
   }
 }
 
