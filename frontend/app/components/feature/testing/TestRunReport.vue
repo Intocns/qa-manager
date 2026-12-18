@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 import AppTooltip from '~/components/base/AppTooltip.vue'
+import RunBranchReport from '~/components/feature/testing/RunBranchReport.vue'
 import TestOwnerName from '~/components/feature/testing/TestOwnerName.vue'
 import TestResultBadge from '~/components/feature/testing/TestResultBadge.vue'
 import TestSuiteOwners from '~/components/feature/testing/TestSuiteOwners.vue'
 import { formatDate } from '~/utils/format'
+import { suiteTitle } from '~/utils/caseRows'
 import {
   combinedByCase, executedCount, executedPercent, itemStats, needsSub, ownerStats, platformKey, platformKeysOf, resultStats, runMetrics, slotsDiffer,
   suggestSuiteResult, suiteOwner,
 } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
-import type { Member, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
+import type { Member, RunFlow, TestRunCase, TestRunCaseResult, TestRunStats, TestRunSuite } from '~/types/api'
 
 /**
  * 런 결과 보고 (노션 통합테스트 「회차별 결과 보고」 대체).
  * OS별 요약 → 담당자별 결과 → 정·부 불일치 → 결과 분포(TC 합산·플랫폼별) → 대분류별 결과 → 시나리오별 집계 순서.
  */
-const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[] }>()
+const props = defineProps<{ cases: TestRunCase[]; suites: TestRunSuite[]; members: Member[]; flow?: RunFlow | null }>()
 const emit = defineEmits<{ selectSuite: [id: number]; selectCase: [id: number] }>()
 const { t } = useI18n()
 
@@ -77,6 +79,11 @@ const ownerRows = computed(() => {
 
 /* 정·부가 모두 기록했는데 결과가 다른 항목 */
 const differing = computed(() => props.cases.filter(slotsDiffer))
+/** 케이스 이름이 있는 시나리오만 — 같은 TC 가 케이스마다 있어 제목만으로는 구분되지 않는다 */
+function branchTitle(c: TestRunCase) {
+  const s = props.suites.find((x) => x.id === c.runSuiteId)
+  return s?.branchLabel ? suiteTitle(s) : null
+}
 
 /** 보는 기준: TC 합산(플랫폼 결과를 합친 TC 단위) 또는 플랫폼 하나 */
 type Basis = 'combined' | PlatformKey
@@ -132,6 +139,8 @@ const showPlatforms = ref(true)
 
 <template>
   <div class="space-y-4">
+    <RunBranchReport v-if="flow" :flow="flow" :suites="suites" :cases="cases" />
+
     <!-- 0. OS별 요약 -->
     <section v-if="summaryRows.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <h2 class="px-5 pt-5 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ $t('testrun.report.byPlatform') }}</h2>
@@ -235,6 +244,7 @@ const showPlatforms = ref(true)
             >
               <td class="min-w-40 px-5 py-2.5">
                 <button type="button" class="text-left font-medium text-slate-700 dark:text-slate-200">{{ c.title }}</button>
+                <p v-if="branchTitle(c)" class="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">{{ branchTitle(c) }}</p>
               </td>
               <td v-if="platformKeys.length > 0" class="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{{ platformLabel(platformKey(c.platform)) }}</td>
               <td class="px-3 py-2.5"><TestResultBadge :result="c.mainResult" /></td>
@@ -361,7 +371,7 @@ const showPlatforms = ref(true)
             >
               <td class="max-w-xs px-4 py-2.5">
                 <span v-if="s.code" class="mr-1 tabular-nums text-slate-400 dark:text-slate-500">{{ s.code }}</span>
-                <span class="font-medium text-slate-700 dark:text-slate-200">{{ s.name }}</span>
+                <span class="font-medium text-slate-700 dark:text-slate-200">{{ suiteTitle(s) }}</span>
               </td>
               <td class="whitespace-nowrap px-3 py-2.5 text-slate-500 dark:text-slate-400">{{ s.category || '—' }}</td>
               <td class="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{{ m.total }}</td>

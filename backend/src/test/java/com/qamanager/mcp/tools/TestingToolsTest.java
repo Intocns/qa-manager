@@ -191,7 +191,7 @@ class TestingToolsTest {
     void update_test_run_suite_는_안_보낸_항목을_지금_값으로_채운다() {
         when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, "스캔-진입-001", "진입", null, null, null, null,
                 11L, 12L, 13L, "IN_PROGRESS", "PENDING", "메모", java.time.LocalDate.of(2027, 1, 2), null, null,
-                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", 11L))));
+                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", 11L)), null, "", null));
 
         config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "status", "DONE", "ownerSubId", 0,
                 "note", "", "completedAt", "2027-01-05"), ME);
@@ -217,7 +217,7 @@ class TestingToolsTest {
     void update_test_run_suite_의_담당자는_OS_하나나_전체에_지정한다() {
         when(testing.getRunSuite(4L)).thenReturn(new TestingDto.RunSuiteResponse(4L, 1L, 3L, 0, null, "진입", null, null, null, null,
                 null, null, null, "IN_PROGRESS", "PENDING", null, null, null, null,
-                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", null))));
+                List.of(new TestingDto.SuiteOwner("ANDROID", 11L), new TestingDto.SuiteOwner("IOS", null)), null, "", null));
 
         config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "ownerMainId", 12, "platform", "IOS"), ME);
         config.updateTestRunSuiteTool().call(args("runSuiteId", 4, "ownerMainId", 0), ME);
@@ -398,7 +398,7 @@ class TestingToolsTest {
         TestingDto.RunResponse run = new TestingDto.RunResponse(2L, 4L, "1차", null, null,
                 new TestingDto.RunStats(2, 1, 1, 0, 0, 0, 0, 0), List.of(), 0, List.of());
         when(testing.getRunDetail(2L)).thenReturn(new TestingDto.RunDetailResponse(run, List.of(), List.of(
-                runCase(1, "PASS"), runCase(2, "FAIL"))));
+                runCase(1, "PASS"), runCase(2, "FAIL")), null));
 
         TestingDto.RunDetailResponse out = (TestingDto.RunDetailResponse) config.getTestRunTool()
                 .call(args("runId", 2, "result", "FAIL"), ME);

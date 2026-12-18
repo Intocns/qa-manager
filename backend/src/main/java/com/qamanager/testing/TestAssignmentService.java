@@ -151,7 +151,7 @@ public class TestAssignmentService {
             if (sub != null && !sub.equals(c.before().ownerSubId()) && !c.before().owners().containsValue(sub)) {
                 newOwners.putIfAbsent(sub, List.of());
             }
-            String name = c.suite().getName();
+            String name = c.suite().displayName();
             newOwners.forEach((id, keys) -> {
                 if (id.equals(actorId)) return;
                 addName(names, id, nameWithPlatforms(name, keys));
@@ -232,7 +232,7 @@ public class TestAssignmentService {
                     .filter(row -> role != Role.REVIEWER
                         && mine.contains(RunPlatforms.key((String) row[2])) == (role == Role.OWNER_MAIN)
                         && PENDING.equals(row[role == Role.OWNER_MAIN ? 3 : 4]))
-                    .map(row -> (Long) row[1]).findFirst().orElse(null)));
+                    .map(row -> (Long) row[1]).findFirst().orElse(null), s.getBranchLabel()));
         }
         out.sort(Comparator.comparingInt(TestAssignmentService::rank)
             .thenComparing(TestingDto.TodoResponse::runId, Comparator.reverseOrder())); // 같은 런 안은 시나리오 순서 유지

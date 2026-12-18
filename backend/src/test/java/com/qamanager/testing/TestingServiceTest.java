@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -544,6 +545,167 @@ class TestingServiceTest {
         run.setClosed(false);
         service.updateRunCase(9L, pass, 7L);
         assertThat(item.getResult()).isEqualTo("PASS");
+    }
+
+    /* ─── 흐름 분기 ─── */
+
+    private static final List<String> APP = List.of("ANDROID", "IOS");
+    private static final Long KIM = 1L;
+    private static final Long LEE = 2L;
+
+    private static TestingDto.RunFlowScenario flowRow(Long suiteId, String node, String key, String label) {
+        return new TestingDto.RunFlowScenario(suiteId, node, key, label);
+    }
+
+    /** 시나리오 10(TC 1) → 20(TC 2) → 30(TC 3), OS 는 Android·iOS */
+    private static TestingDto.RunCreateRequest flowRequest(Long ownersFrom, List<TestingDto.RunOwnerRequest> owners,
+                                                           List<Long> suiteOrder, TestingDto.RunFlowScenario... scenarios) {
+        tools.jackson.databind.JsonNode graph = new tools.jackson.databind.ObjectMapper().readTree("{\"nodes\":[],\"edges\":[]}");
+        return new TestingDto.RunCreateRequest("2차", null, null,
+            List.of(1L, 2L, 3L).stream().map(id -> new TestingDto.RunItemRequest(id, APP)).toList(),
+            ownersFrom, owners, suiteOrder, new TestingDto.RunFlowRequest(graph, List.of(scenarios)));
+    }
+
+    private void stubFlowCases() {
+        updateInProject(5L, 1L);
+        when(caseRepository.findByIdIn(any())).thenReturn(List.of(testCase(1L, 10L), testCase(2L, 20L), testCase(3L, 30L)));
+    }
+
+    private void stubFlowRun() {
+        stubFlowCases();
+        stubNewRun();
+        when(suiteRepository.findAllById(any())).thenReturn(List.of(suite(10L, "로그인", 0), suite(20L, "카드 결제", 1), suite(30L, "주문 확인", 2)));
+    }
+
+    private TestRunSuite pickedSuite(String branchKey) {
+        return pickedChanges().stream().map(TestAssignmentService.Change::suite)
+            .filter(s -> s.getSuiteId() == 30L && s.getBranchKey().equals(branchKey)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void 흐름_케이스마다_런_시나리오와_항목을_만든다() {
+        stubFlowRun();
+
+        service.createRun(5L, flowRequest(null, null, null, flowRow(10L, "n1", "", null), flowRow(20L, "n2", "", "일반"),
+            flowRow(30L, "n3", "f1:b1", "일반"), flowRow(30L, "n3", "f1:b2", "기업")), 7L);
+
+        assertThat(pickedChanges()).extracting(TestAssignmentService.Change::suite)
+            .extracting(TestRunSuite::getSuiteId, TestRunSuite::getSortOrder, TestRunSuite::getFlowNode, TestRunSuite::getBranchKey, TestRunSuite::getBranchLabel)
+            .containsExactly(tuple(10L, 0, "n1", "", null), tuple(20L, 1, "n2", "", "일반"),
+                tuple(30L, 2, "n3", "f1:b1", "일반"), tuple(30L, 3, "n3", "f1:b2", "기업"));
+        assertThat(savedRunCases()).filteredOn(c -> c.getCaseId() == 3L)
+            .extracting(TestRunCase::getRunSuiteId, TestRunCase::getPlatform)
+            .containsExactly(tuple(503L, "ANDROID"), tuple(503L, "IOS"), tuple(504L, "ANDROID"), tuple(504L, "IOS"));
+        ArgumentCaptor<TestRun> run = ArgumentCaptor.forClass(TestRun.class);
+        org.mockito.Mockito.verify(runRepository).save(run.capture());
+        assertThat(run.getValue().getFlowJson()).isEqualTo("{\"nodes\":[],\"edges\":[]}");
+    }
+
+    @Test
+    void 흐름_담당자는_케이스를_적으면_그_케이스에만_아니면_모든_케이스에_지정한다() {
+        stubFlowRun();
+        when(memberRepository.existsById(any())).thenReturn(true);
+
+        service.createRun(5L, flowRequest(null, List.of(new TestingDto.RunOwnerRequest(30L, "ANDROID", LEE, "f1:b2"),
+                new TestingDto.RunOwnerRequest(30L, "ANDROID", KIM)), null,
+            flowRow(10L, "n1", "", null), flowRow(20L, "n2", "", null),
+            flowRow(30L, "n3", "f1:b1", "일반"), flowRow(30L, "n3", "f1:b2", "기업")), 7L);
+
+        assertThat(pickedSuite("f1:b1").getOwners()).isEqualTo(java.util.Map.of("ANDROID", KIM));
+        assertThat(pickedSuite("f1:b2").getOwners()).isEqualTo(java.util.Map.of("ANDROID", LEE));
+    }
+
+    @Test
+    void 흐름_담당자는_같은_케이스에서_이어받고_새_케이스는_모두_같은_사람일_때만_이어받는다() {
+        TestRunSuite normal = withId(new TestRunSuite(90L, suite(30L, "주문 확인", 2), 2), 900L);
+        normal.placeInFlow("n3", "f1:b1", "일반");
+        normal.assignOwner("ANDROID", KIM);
+        normal.assignOwner("IOS", KIM);
+        normal.assign(LEE, 3L);
+        TestRunSuite corp = withId(new TestRunSuite(90L, suite(30L, "주문 확인", 2), 3), 901L);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        corp.assignOwner("ANDROID", LEE);
+        corp.assignOwner("IOS", KIM);
+        corp.assign(null, 3L);
+        stubFlowRun();
+        updateInProject(4L, 1L);
+        when(runRepository.findById(90L)).thenReturn(Optional.of(withId(new TestRun(4L, "1차"), 90L)));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(90L)).thenReturn(List.of(normal, corp));
+        when(runCaseRepository.findPlatformsBySuites(any())).thenReturn(List.of(new Object[] {900L, "ANDROID"},
+            new Object[] {900L, "IOS"}, new Object[] {901L, "ANDROID"}, new Object[] {901L, "IOS"}));
+
+        service.createRun(5L, flowRequest(90L, null, null, flowRow(10L, "n1", "", null), flowRow(20L, "n2", "", null),
+            flowRow(30L, "n3", "f1:b2", "기업"), flowRow(30L, "n3", "f1:b9", "새 유형")), 7L);
+
+        TestRunSuite same = pickedSuite("f1:b2");
+        assertThat(same.getOwners()).isEqualTo(java.util.Map.of("ANDROID", LEE, "IOS", KIM));
+        assertThat(same.getOwnerSubId()).isNull();
+        TestRunSuite added = pickedSuite("f1:b9");
+        assertThat(added.getOwners()).isEqualTo(java.util.Map.of("IOS", KIM)); // Android 는 케이스마다 달랐다
+        assertThat(added.getOwnerSubId()).isNull();
+        assertThat(added.getReviewerId()).isEqualTo(3L);
+    }
+
+    @Test
+    void 흐름이_고른_시나리오와_맞지_않으면_400() {
+        stubFlowCases();
+        var login = flowRow(10L, "n1", "", null);
+        var card = flowRow(20L, "n2", "", null);
+        var order = flowRow(30L, "n3", "f1:b1", "일반");
+
+        assertBadRequest(flowRequest(null, null, null, login, card)); // 고른 시나리오가 빠짐
+        assertBadRequest(flowRequest(null, null, null, login, card, order, flowRow(99L, "n4", "", null)));
+        assertBadRequest(flowRequest(null, null, null, login, card, order, order));
+        assertBadRequest(flowRequest(null, null, List.of(10L), login, card, order)); // 순서는 흐름이 정한다
+        assertBadRequest(flowRequest(null, List.of(new TestingDto.RunOwnerRequest(30L, "IOS", 0L, "f1:b7")), null, login, card, order));
+        var tooMany = java.util.stream.Stream.concat(java.util.stream.Stream.of(login, card),
+            java.util.stream.IntStream.rangeClosed(1, 21).mapToObj(i -> flowRow(30L, "n3", "f1:b" + i, "케이스 " + i)));
+        assertBadRequest(flowRequest(null, null, null, tooMany.toArray(TestingDto.RunFlowScenario[]::new)));
+        org.mockito.Mockito.verify(runRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void 런_복제는_흐름과_케이스를_가져간다() {
+        TestRun src = withId(new TestRun(5L, "1차"), 100L);
+        src.drawFlow("{\"nodes\":[1]}");
+        TestRunSuite corp = withId(new TestRunSuite(100L, suite(30L, "주문 확인", 2), 0), 7L);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        when(runRepository.findById(100L)).thenReturn(Optional.of(src));
+        AtomicLong ids = new AtomicLong(199);
+        java.util.concurrent.atomic.AtomicReference<TestRun> saved = new java.util.concurrent.atomic.AtomicReference<>();
+        when(runRepository.save(any())).thenAnswer(inv -> {
+            saved.set(withId(inv.getArgument(0), ids.incrementAndGet()));
+            return saved.get();
+        });
+        when(runRepository.findById(200L)).thenAnswer(inv -> Optional.of(saved.get()));
+        when(runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(any())).thenReturn(List.of(corp));
+        ArgumentCaptor<TestRunSuite> copy = ArgumentCaptor.forClass(TestRunSuite.class);
+        when(runSuiteRepository.save(copy.capture())).thenAnswer(inv -> withId(inv.getArgument(0), 70L));
+
+        TestingDto.RunDetailResponse out = service.duplicateRun(100L, null, false);
+
+        assertThat(out.flow().get("nodes").size()).isEqualTo(1);
+        assertThat(copy.getValue()).extracting(TestRunSuite::getFlowNode, TestRunSuite::getBranchKey, TestRunSuite::getBranchLabel)
+            .containsExactly("n3", "f1:b2", "기업");
+        assertThat(out.suites().getFirst()).extracting(TestingDto.RunSuiteResponse::flowNode, TestingDto.RunSuiteResponse::branchKey,
+            TestingDto.RunSuiteResponse::branchLabel).containsExactly("n3", "f1:b2", "기업");
+        // 업데이트 복제가 쓰는 복사도 같은 흐름을 가져간다
+        assertThat(TestRun.copyOf(src, 9L, true).getFlowJson()).isEqualTo("{\"nodes\":[1]}");
+    }
+
+    @Test
+    void 케이스_수행_이력에는_흐름의_케이스_이름이_나온다() {
+        TestCase tc = testCase(3L, 30L);
+        TestRunSuite corp = withId(new TestRunSuite(100L, suite(30L, "주문 확인", 2), 0), 7L);
+        corp.placeInFlow("n3", "f1:b2", "기업");
+        when(caseRepository.findById(3L)).thenReturn(Optional.of(tc));
+        when(runCaseRepository.findByCaseIdIn(List.of(3L))).thenReturn(List.of(
+            withId(new TestRunCase(100L, 7L, tc, 0, "IOS"), 11L), withId(new TestRunCase(100L, tc, 1, "IOS"), 12L)));
+        when(runRepository.findAllById(any())).thenReturn(List.of(withId(new TestRun(5L, "1차"), 100L)));
+        when(runSuiteRepository.findAllById(any())).thenReturn(List.of(corp));
+
+        assertThat(service.listCaseRuns(3L).getFirst().items())
+            .extracting(TestingDto.CaseRunItem::branchLabel).containsExactly("기업", null);
     }
 
     private static TestingDto.RunSuiteUpdateRequest suiteUpdate(Long ownerMainId, List<TestingDto.SuiteOwner> owners) {

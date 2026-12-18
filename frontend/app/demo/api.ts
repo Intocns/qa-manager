@@ -15,7 +15,9 @@ import type {
   TestPlatform,
   TestResultSlot,
   TestRunCaseResult,
+  TestRunCreateRequest,
   TestRunItemRequest,
+  TestRunOwnerRequest,
   TestSuiteOwner,
   TestTodo,
   UpdateCreateRequest,
@@ -25,7 +27,9 @@ import type {
 import { useNuxtApp } from '#app'
 import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestRunSuite, DemoTestSuite, DemoUpdate } from './types'
 import { DemoDb, getDemoDb } from './db'
+import { suiteTitle } from '~/utils/caseRows'
 import { combineSlots, hasSubRecord, PLATFORM_KEYS, PLATFORM_LABELS, platformKey, platformKeysOf, platformOf, slotResult } from '~/utils/testRunMetrics'
+import type { PlatformKey } from '~/utils/testRunMetrics'
 import { activePlatforms, ownersFromRun } from '~/utils/testRunSetup'
 
 /** ofetch 와 유사한 에러 객체. composable 들이 e.data(ApiErrorBody) / e.status 를 읽는다. */
@@ -202,7 +206,7 @@ function notifyAssigned(db: DemoDb, runId: number, changes: { before: DemoTestRu
       owner ||= owned.length > 0 || sub
       reviewer ||= review
       const os = owned.flatMap((k) => (k === 'COMMON' ? [] : [PLATFORM_LABELS[k]]))
-      names.push(os.length > 0 ? `${after.name} (${os.join('·')})` : after.name)
+      names.push(os.length > 0 ? `${suiteTitle(after)} (${os.join('·')})` : suiteTitle(after))
     }
     if (names.length === 0) continue
     const role = owner && reviewer ? '담당자·확인자' : owner ? '담당자' : '확인자'
@@ -279,7 +283,7 @@ function demoTestTodos(db: DemoDb, me: number): TestTodo[] {
       const pending = cases.filter((c) => resultOf(c) === 'PENDING')
       return [{
         runSuiteId: s.id, runId: run.id, runName: run.name, updateVersion: update.version, projectId: project.id, projectName: project.name,
-        suiteCode: s.code, suiteName: s.name, role, status: s.status, total: cases.length, executed: cases.length - pending.length,
+        suiteCode: s.code, suiteName: s.name, branchLabel: s.branchLabel, role, status: s.status, total: cases.length, executed: cases.length - pending.length,
         fail: cases.filter((c) => resultOf(c) === 'FAIL').length,
         remaining: platformKeysOf(pending)
           .map((k) => ({ platform: platformOf(k), count: pending.filter((c) => platformKey(c.platform) === k).length })),
@@ -1291,8 +1295,8 @@ const ROUTES: Route[] = [
       const caseIds = items.map((i) => i.caseId)
       // 같은 시나리오의 담당자·확인자를 이전 런에서 이어받는다
       const sources = body?.ownersFromRunId ? db.runSuites(Number(body.ownersFromRunId)) : []
-      const inherited = ownersFromRun(sources.map((x) => db.runSuiteDto(x)))
-      const picked: { suiteId: number; platform: TestPlatform | null; memberId: number }[] = body?.owners ?? []
+      const picked: TestRunOwnerRequest[] = body?.owners ?? []
+      const flow: TestRunCreateRequest['flow'] = body?.flow
       const suiteOrder: number[] = body?.suiteOrder ?? []
       const rank = (id: number) => (suiteOrder.includes(id) ? suiteOrder.indexOf(id) : suiteOrder.length)
       const plan = new Map(items.map((i) => [i.caseId, i.platforms]))
@@ -1303,44 +1307,57 @@ const ROUTES: Route[] = [
         name: String(body?.name ?? ''),
         closedAt: null,
         createdAt: db.nowIso(),
+        flow: flow?.graph ?? null,
       }
       db.state.testRuns.unshift(run)
-      // 케이스가 속한 스위트마다 런 시나리오를 만든다
-      const runSuiteOf = new Map<number, number>()
-      db.state.testSuites
+      // 케이스가 속한 스위트마다 런 시나리오를 만든다. 흐름에서 케이스별로 나뉘면 케이스마다 하나
+      const runSuitesOf = new Map<number, number[]>()
+      const suites = db.state.testSuites
         .filter((s) => db.state.testCases.some((c) => c.suiteId === s.id && caseIds.includes(c.id)))
         .sort((a, b) => rank(a.id) - rank(b.id) || a.sortOrder - b.sortOrder)
-        .forEach((s, i) => {
-          const source = sources.find((x) => x.suiteId === s.id)
+      const placements = flow
+        ? flow.scenarios.flatMap((x) => suites.filter((s) => s.id === x.suiteId).map((s) => ({ s, at: { flowNode: x.node, branchKey: x.branchKey, branchLabel: x.branchLabel } })))
+        : suites.map((s) => ({ s, at: {} as { branchKey?: string } }))
+      placements
+        .forEach(({ s, at }, i) => {
+          // 같은 케이스가 있으면 그 케이스에서, 없으면 모든 케이스에서 같은 사람일 때만 이어받는다
+          const all = sources.filter((x) => x.suiteId === s.id)
+          const same = all.filter((x) => (x.branchKey ?? '') === (at.branchKey ?? ''))
+          const from = same.length > 0 ? same : all
+          const shared = <T>(values: T[]) => (new Set(values).size === 1 ? values[0]! : null)
+          const plans = from.map((x) => ownersFromRun([db.runSuiteDto(x)]).get(s.id) ?? {})
           const keys = activePlatforms(db.state.testCases.filter((c) => c.suiteId === s.id && plan.has(c.id)).map((c) => c.id), plan)
-          const base = inherited.get(s.id) ?? {}
+          const base = Object.fromEntries(keys.map((k) => [k, shared(plans.map((p) => p[k] ?? 0))])) as Partial<Record<PlatformKey, number | null>>
           const rs: DemoTestRunSuite = {
             id: db.nextId(), runId: run.id, suiteId: s.id, sortOrder: i, code: s.code ?? null, name: s.name, category: s.category ?? null,
             priority: s.priority ?? null, precondition: s.precondition ?? null, expectedResult: s.expectedResult ?? null,
             owners: Object.fromEntries(keys.filter((k) => base[k]).map((k) => [k, base[k]!])),
-            ownerSubId: source?.ownerSubId ?? null, reviewerId: source?.reviewerId ?? null, status: 'NOT_STARTED', result: 'PENDING', note: null,
-            startedAt: null, completedAt: null, reviewedAt: null,
+            ownerSubId: shared(from.map((x) => x.ownerSubId)), reviewerId: shared(from.map((x) => x.reviewerId)), status: 'NOT_STARTED', result: 'PENDING', note: null,
+            startedAt: null, completedAt: null, reviewedAt: null, ...at,
           }
           const before = { ...rs, owners: { ...rs.owners } }
-          for (const o of picked.filter((x) => x.suiteId === s.id)) {
+          // 케이스를 적은 담당자가 적지 않은 담당자보다 앞선다
+          const mine = picked.filter((x) => x.suiteId === s.id)
+          for (const o of [...mine.filter((x) => x.branchKey == null), ...mine.filter((x) => x.branchKey != null && x.branchKey === (at.branchKey ?? ''))]) {
             if (o.memberId) rs.owners[platformKey(o.platform)] = o.memberId
             else delete rs.owners[platformKey(o.platform)]
           }
           changes.push({ before, after: rs })
           db.state.testRunSuites.push(rs)
-          runSuiteOf.set(s.id, rs.id)
+          runSuitesOf.set(s.id, [...(runSuitesOf.get(s.id) ?? []), rs.id])
         })
       // 선택한 케이스를 현재 내용 그대로 스냅샷 (이후 원본 수정과 분리).
       let order = 0
       for (const item of items) {
         const t = db.state.testCases.find((x) => x.id === item.caseId)
         if (!t) continue
+        const runSuiteIds: (number | null)[] = (t.suiteId != null && runSuitesOf.get(t.suiteId)) || [null]
         // OS를 고르지 않았으면 공통 1회(null)
-        for (const platform of item.platforms.length > 0 ? item.platforms : [null]) {
+        for (const runSuiteId of runSuiteIds) for (const platform of item.platforms.length > 0 ? item.platforms : [null]) {
           const rc: DemoTestRunCase = {
             id: db.nextId(),
             runId: run.id,
-            runSuiteId: t.suiteId != null ? runSuiteOf.get(t.suiteId) ?? null : null,
+            runSuiteId,
             caseId: t.id,
             platform,
             sortOrder: order++,

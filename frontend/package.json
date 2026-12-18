@@ -11,6 +11,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
+    "test": "node --import ./tests/alias.mjs --test \"tests/**/*.test.ts\"",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {

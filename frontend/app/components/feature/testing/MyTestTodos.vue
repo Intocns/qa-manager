@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { suiteTitle } from '~/utils/caseRows'
 import { PLATFORM_LABELS } from '~/utils/testRunMetrics'
 import type { TestTodo } from '~/types/api'
 
@@ -69,7 +70,7 @@ const ROLE_CLS: Record<TestTodo['role'], string> = {
             <span class="flex min-w-0 items-center gap-3 md:flex-1">
               <span :class="['w-16 shrink-0 whitespace-nowrap rounded-full py-0.5 text-center text-2xs font-medium', ROLE_CLS[todo.role]]">{{ $t(`dashboard.todos.role.${todo.role}`) }}</span>
               <span class="min-w-0">
-                <span class="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{{ todo.suiteName }}</span>
+                <span class="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{{ suiteTitle({ name: todo.suiteName, branchLabel: todo.branchLabel }) }}</span>
                 <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ todo.projectName }} · {{ todo.runName }}</span>
               </span>
             </span>

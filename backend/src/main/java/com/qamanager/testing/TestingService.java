@@ -25,6 +25,8 @@ import java.util.TreeMap;
 public class TestingService {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    /** 시나리오 하나를 케이스별로 나눌 수 있는 최대 수 (프론트 MAX_VARIANTS 와 같은 값) */
+    private static final int MAX_BRANCHES = 20;
     private static final String EMPTY_GRAPH = "{\"nodes\":[],\"edges\":[]}";
 
     private final TestSuiteRepository suiteRepository;
@@ -176,6 +178,10 @@ public class TestingService {
         Map<Long, com.qamanager.projectupdate.ProjectUpdate> updates = new HashMap<>();
         updateRepository.findAllById(runs.stream().map(TestRun::getUpdateId).distinct().toList())
             .forEach(u -> updates.put(u.getId(), u));
+        Map<Long, String> branchLabels = new HashMap<>();
+        runSuiteRepository.findAllById(byRun.values().stream().flatMap(List::stream)
+                .map(TestRunCase::getRunSuiteId).filter(Objects::nonNull).distinct().toList())
+            .forEach(s -> branchLabels.put(s.getId(), s.getBranchLabel()));
         return runs.stream().map(run -> {
             List<TestRunCase> items = byRun.get(run.getId()).stream()
                 .sorted(java.util.Comparator.comparing(TestRunCase::getSortOrder).thenComparing(TestRunCase::getId)).toList();
@@ -184,7 +190,7 @@ public class TestingService {
             return new TestingDto.CaseRunHistory(run.getId(), run.getName(), run.getUpdateId(),
                 u != null ? u.getVersion() : null, u != null ? u.getTitle() : null,
                 run.getCreatedAt(), run.getClosedAt(), changed,
-                items.stream().map(TestingDto.CaseRunItem::from).toList());
+                items.stream().map(rc -> TestingDto.CaseRunItem.from(rc, branchLabels.get(rc.getRunSuiteId()))).toList());
         }).toList();
     }
 
@@ -286,7 +292,7 @@ public class TestingService {
         if (cases.stream().anyMatch(c -> !projectId.equals(c.getProjectId()))) {
             throw ApiException.badRequest("다른 프로젝트의 테스트 케이스가 있습니다.");
         }
-        Map<Long, TestRunSuite> ownersBySuite = ownersFrom(req.ownersFromRunId(), projectId);
+        Map<Long, List<TestRunSuite>> ownersBySuite = ownersFrom(req.ownersFromRunId(), projectId);
         Map<Long, TestCase> byId = new HashMap<>();
         cases.forEach(c -> byId.put(c.getId(), c));
 
@@ -299,37 +305,41 @@ public class TestingService {
             item.platforms().forEach(p -> keys.add(RunPlatforms.key(p)));
         }
         platformsBySuite.replaceAll((id, keys) -> RunPlatforms.sorted(keys));
-        Map<Long, Map<String, Long>> pickedOwners = pickedOwners(req.owners(), platformsBySuite);
+        List<Placement> placements = placements(req, platformsBySuite.keySet());
+        Map<Slot, Map<String, Long>> pickedOwners = pickedOwners(req.owners(), platformsBySuite, placements);
         Map<Long, List<String>> sourcePlatforms = RunPlatforms.bySuite(runCaseRepository,
-            ownersBySuite.values().stream().map(TestRunSuite::getId).toList());
-        List<TestSuite> orderedSuites = orderedSuites(platformsBySuite.keySet(), req.suiteOrder());
+            ownersBySuite.values().stream().flatMap(List::stream).map(TestRunSuite::getId).toList());
 
-        TestRun run = runRepository.save(new TestRun(updateId, req.name().trim()));
+        TestRun run = new TestRun(updateId, req.name().trim());
+        if (req.flow() != null) run.drawFlow(MAPPER.writeValueAsString(req.flow().graph()));
+        run = runRepository.save(run);
 
-        // 회차별 시나리오 수행 정보: 고른 케이스가 속한 스위트마다 하나.
-        Map<Long, Long> runSuiteIdBySuite = new HashMap<>();
+        // 회차별 시나리오 수행 정보: 고른 케이스가 속한 스위트마다 하나, 흐름에서 케이스별로 나뉘면 케이스마다 하나.
+        Map<Long, List<Long>> runSuiteIdsBySuite = new HashMap<>();
         List<TestAssignmentService.Change> picked = new ArrayList<>();
         int suiteOrder = 0;
-        for (TestSuite s : orderedSuites) {
-            TestRunSuite runSuite = new TestRunSuite(run.getId(), s, suiteOrder++);
-            TestRunSuite source = ownersBySuite.get(s.getId());
-            if (source != null) {
-                inheritOwners(runSuite, platformsBySuite.get(s.getId()), source,
-                    sourcePlatforms.getOrDefault(source.getId(), List.of()));
-            }
+        for (Placement p : placements) {
+            Long suiteId = p.suite().getId();
+            TestRunSuite runSuite = new TestRunSuite(run.getId(), p.suite(), suiteOrder++);
+            if (p.node() != null) runSuite.placeInFlow(p.node(), p.branchKey(), p.branchLabel());
+            inheritOwners(runSuite, platformsBySuite.get(suiteId), ownersBySuite.getOrDefault(suiteId, List.of()), sourcePlatforms);
             // 이어받은 담당자는 알리지 않고, 이번에 새로 고른 담당자에게만 알린다
             picked.add(new TestAssignmentService.Change(runSuite, TestAssignmentService.Assignees.of(runSuite)));
-            pickedOwners.getOrDefault(s.getId(), Map.of()).forEach(runSuite::assignOwner);
-            runSuiteIdBySuite.put(s.getId(), runSuiteRepository.save(runSuite).getId());
+            pickedOwners.getOrDefault(new Slot(suiteId, null), Map.of()).forEach(runSuite::assignOwner);
+            pickedOwners.getOrDefault(new Slot(suiteId, p.branchKey()), Map.of()).forEach(runSuite::assignOwner);
+            runSuiteIdsBySuite.computeIfAbsent(suiteId, k -> new ArrayList<>()).add(runSuiteRepository.save(runSuite).getId());
         }
         int order = 0;
         List<TestRunCase> items = new ArrayList<>();
         for (RunItem item : wanted) {
             TestCase src = byId.get(item.caseId());
             if (src == null) continue; // 사이 삭제된 케이스는 조용히 제외
-            Long runSuiteId = src.getSuiteId() == null ? null : runSuiteIdBySuite.get(src.getSuiteId());
-            for (String platform : item.platforms()) {
-                items.add(new TestRunCase(run.getId(), runSuiteId, src, order++, platform));
+            List<Long> runSuiteIds = src.getSuiteId() == null ? null : runSuiteIdsBySuite.get(src.getSuiteId());
+            if (runSuiteIds == null) runSuiteIds = java.util.Collections.singletonList(null);
+            for (Long runSuiteId : runSuiteIds) {
+                for (String platform : item.platforms()) {
+                    items.add(new TestRunCase(run.getId(), runSuiteId, src, order++, platform));
+                }
             }
         }
         runCaseRepository.saveAll(items);
@@ -337,20 +347,52 @@ public class TestingService {
         return getRunDetail(run.getId());
     }
 
-    /** 요청의 시나리오 × OS 담당자(정). 원본 스위트 id → (OS 키 → 멤버 id, 미지정은 null 값). */
-    private Map<Long, Map<String, Long>> pickedOwners(List<TestingDto.RunOwnerRequest> requested,
-                                                      Map<Long, List<String>> platformsBySuite) {
-        Map<Long, Map<String, Long>> out = new HashMap<>();
+    /** 런에 놓을 시나리오 하나. 흐름이 없으면 node 는 null, branchKey 는 빈 문자열 */
+    private record Placement(TestSuite suite, String node, String branchKey, String branchLabel) {}
+
+    /** 담당자를 지정할 자리. branchKey null 은 그 시나리오의 모든 케이스 */
+    private record Slot(Long suiteId, String branchKey) {}
+
+    /** 런에 놓을 시나리오를 수행 순서대로. 흐름이 있으면 흐름 그대로, 없으면 시나리오마다 하나씩. */
+    private List<Placement> placements(TestingDto.RunCreateRequest req, Set<Long> suiteIds) {
+        if (req.flow() == null) {
+            return orderedSuites(suiteIds, req.suiteOrder()).stream().map(s -> new Placement(s, null, "", null)).toList();
+        }
+        if (req.suiteOrder() != null) throw ApiException.badRequest("flow 와 suiteOrder 는 함께 보낼 수 없습니다.");
+        List<TestingDto.RunFlowScenario> scenarios = req.flow().scenarios();
+        Map<Long, Integer> count = new HashMap<>();
+        Set<Slot> seen = new HashSet<>();
+        for (TestingDto.RunFlowScenario s : scenarios) {
+            if (!seen.add(new Slot(s.suiteId(), s.branchKey()))) throw ApiException.badRequest("흐름에 같은 시나리오와 케이스가 두 번 들어 있습니다.");
+            if (count.merge(s.suiteId(), 1, Integer::sum) > MAX_BRANCHES) {
+                throw ApiException.badRequest("시나리오 하나는 케이스 " + MAX_BRANCHES + "개까지 나눌 수 있습니다.");
+            }
+        }
+        if (!count.keySet().equals(suiteIds)) throw ApiException.badRequest("흐름의 시나리오가 선택한 테스트 케이스의 시나리오와 다릅니다.");
+        Map<Long, TestSuite> byId = new HashMap<>();
+        suiteRepository.findAllById(suiteIds).forEach(s -> byId.put(s.getId(), s));
+        return scenarios.stream().filter(s -> byId.containsKey(s.suiteId()))
+            .map(s -> new Placement(byId.get(s.suiteId()), s.node(), s.branchKey(), s.branchLabel())).toList();
+    }
+
+    /** 요청의 시나리오 × OS 담당자(정). 자리 → (OS 키 → 멤버 id, 미지정은 null 값). */
+    private Map<Slot, Map<String, Long>> pickedOwners(List<TestingDto.RunOwnerRequest> requested,
+                                                      Map<Long, List<String>> platformsBySuite, List<Placement> placements) {
+        Map<Slot, Map<String, Long>> out = new HashMap<>();
         if (requested == null) return out;
+        Set<Slot> slots = new HashSet<>();
+        placements.forEach(p -> slots.add(new Slot(p.suite().getId(), p.branchKey())));
         for (TestingDto.RunOwnerRequest o : requested) {
             String key = TestAssignmentService.ownerKey(o.platform());
-            if (!platformsBySuite.getOrDefault(o.suiteId(), List.of()).contains(key)) {
+            Slot slot = new Slot(o.suiteId(), o.branchKey());
+            if (!platformsBySuite.getOrDefault(o.suiteId(), List.of()).contains(key)
+                || (o.branchKey() != null && !slots.contains(slot))) {
                 throw ApiException.badRequest("담당자를 지정한 시나리오나 OS가 이 런에 없습니다.");
             }
             if (o.memberId() != 0 && !memberRepository.existsById(o.memberId())) {
                 throw ApiException.badRequest("존재하지 않는 멤버입니다: " + o.memberId());
             }
-            out.computeIfAbsent(o.suiteId(), k -> new HashMap<>()).put(key, o.memberId() == 0 ? null : o.memberId());
+            out.computeIfAbsent(slot, k -> new HashMap<>()).put(key, o.memberId() == 0 ? null : o.memberId());
         }
         return out;
     }
@@ -368,14 +410,27 @@ public class TestingService {
     }
 
     /**
-     * 이전 런의 담당자·확인자를 이어받는다. 이전 런에 없던 OS는 그때 담당자(정)가 모든 OS에서 같은 사람이었을 때만 그 사람으로.
+     * 이전 런의 담당자·확인자를 이어받는다. 같은 케이스가 있으면 그 케이스에서, 없으면 모든 케이스에서 같은 사람일 때만.
+     * 이전 런에 없던 OS는 그때 담당자(정)가 모든 OS에서 같은 사람이었을 때만 그 사람으로.
      */
-    private static void inheritOwners(TestRunSuite target, List<String> platforms, TestRunSuite source, List<String> sourcePlatforms) {
-        Long common = source.commonOwner(sourcePlatforms);
+    private static void inheritOwners(TestRunSuite target, List<String> platforms, List<TestRunSuite> sources,
+                                      Map<Long, List<String>> sourcePlatforms) {
+        List<TestRunSuite> same = sources.stream().filter(s -> s.getBranchKey().equals(target.getBranchKey())).toList();
+        List<TestRunSuite> from = same.isEmpty() ? sources : same;
         for (String key : platforms) {
-            target.assignOwner(key, sourcePlatforms.contains(key) ? source.getOwners().get(key) : common);
+            target.assignOwner(key, shared(from, s -> {
+                List<String> had = sourcePlatforms.getOrDefault(s.getId(), List.of());
+                return had.contains(key) ? s.getOwners().get(key) : s.commonOwner(had);
+            }));
         }
-        target.assign(source.getOwnerSubId(), source.getReviewerId());
+        target.assign(shared(from, TestRunSuite::getOwnerSubId), shared(from, TestRunSuite::getReviewerId));
+    }
+
+    /** 모두 같은 값이면 그 값, 아니면 null */
+    private static Long shared(List<TestRunSuite> suites, java.util.function.Function<TestRunSuite, Long> value) {
+        Set<Long> values = new HashSet<>();
+        suites.forEach(s -> values.add(value.apply(s)));
+        return values.size() == 1 ? values.iterator().next() : null;
     }
 
     /** 실행할 케이스와 정규화한 플랫폼 ([null] = 공통 1회) */
@@ -400,15 +455,15 @@ public class TestingService {
         return req.items().stream().map(i -> new RunItem(i.caseId(), normalizePlatforms(i.platforms()))).toList();
     }
 
-    /** 원본 스위트 id → 담당자를 이어받을 이전 런의 시나리오. runId 가 없으면 빈 맵. */
-    private Map<Long, TestRunSuite> ownersFrom(Long runId, Long projectId) {
+    /** 원본 스위트 id → 담당자를 이어받을 이전 런의 시나리오(케이스마다 하나). runId 가 없으면 빈 맵. */
+    private Map<Long, List<TestRunSuite>> ownersFrom(Long runId, Long projectId) {
         if (runId == null) return Map.of();
         if (!projectId.equals(projectIdOf(findRun(runId).getUpdateId()))) {
             throw ApiException.badRequest("다른 프로젝트의 테스트 런입니다.");
         }
-        Map<Long, TestRunSuite> out = new HashMap<>();
+        Map<Long, List<TestRunSuite>> out = new HashMap<>();
         for (TestRunSuite s : runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId)) {
-            if (s.getSuiteId() != null) out.putIfAbsent(s.getSuiteId(), s);
+            if (s.getSuiteId() != null) out.computeIfAbsent(s.getSuiteId(), k -> new ArrayList<>()).add(s);
         }
         return out;
     }
@@ -421,7 +476,7 @@ public class TestingService {
         List<TestRunSuite> suites = runSuiteRepository.findByRunIdOrderBySortOrderAscIdAsc(runId);
         return new TestingDto.RunDetailResponse(toRunResponse(run, countsOf(items), suites, platforms),
             suites.stream().map(s -> TestingDto.RunSuiteResponse.from(s, platforms.getOrDefault(s.getId(), List.of()))).toList(),
-            cases);
+            cases, run.getFlowJson() == null ? null : MAPPER.readTree(run.getFlowJson()));
     }
 
     @Transactional
@@ -441,7 +496,9 @@ public class TestingService {
         TestRun src = findRun(runId);
         String copyName = name == null || name.isBlank() ? src.getName() + " (복제)" : name.trim();
         if (copyName.length() > 150) copyName = copyName.substring(0, 150);
-        TestRun run = runRepository.save(new TestRun(src.getUpdateId(), copyName));
+        TestRun copy = new TestRun(src.getUpdateId(), copyName);
+        copy.drawFlow(src.getFlowJson());
+        TestRun run = runRepository.save(copy);
         TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, Map.of());
         return getRunDetail(run.getId());
     }
