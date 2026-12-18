@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, EqualNot, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert } from '@lucide/vue'
+import AppTooltip from '~/components/base/AppTooltip.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
@@ -667,9 +668,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   ]"
                   @click="selectSuite(g.suite.id)"
                 >
-                  <span class="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">
+                  <AppTooltip truncate class="min-w-0 flex-1 font-semibold text-slate-800 dark:text-slate-100" :text="g.suite.code ? `${g.suite.code} ${g.suite.name}` : g.suite.name">
                     <span v-if="g.suite.code" class="mr-1 font-normal tabular-nums text-slate-400 dark:text-slate-500">{{ g.suite.code }}</span>{{ g.suite.name }}
-                  </span>
+                  </AppTooltip>
                   <span class="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-2xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">{{ $t(`testrun.suite.status.${g.suite.status}`) }}</span>
                   <TestSuiteOwners :suite="g.suite" :members="members" class="w-full" />
                 </button>
@@ -687,17 +688,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   hasCase(r, selectedId) ? 'bg-emerald-50/60 dark:bg-emerald-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
                 ]"
               >
-                <button type="button" class="flex min-w-40 flex-1 items-center gap-2 py-0.5 text-left" :title="caseTitle(r)" :aria-label="caseTitle(r)" @click="selectRow(r)">
+                <button type="button" class="flex min-w-40 flex-1 items-center gap-2 py-0.5 text-left" :aria-label="caseTitle(r)" @click="selectRow(r)">
                   <component
                     :is="RESULT_META[caseResult(r)].icon"
                     :class="['h-4 w-4 shrink-0', RESULT_META[caseResult(r)].cls]"
                   />
-                  <span
+                  <AppTooltip
+                    truncate
+                    :text="r.first.title"
                     :class="[
-                      'min-w-0 flex-1 truncate text-sm',
+                      'min-w-0 flex-1 text-sm',
                       hasCase(r, selectedId) ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300',
                     ]"
-                  >{{ r.first.title }}</span>
+                  >{{ r.first.title }}</AppTooltip>
                   <EqualNot v-if="!r.first.platform && slotsDiffer(r.first)" class="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" :aria-label="$t('testrun.detail.slotsDiffer')" />
                 </button>
                 <span v-if="r.first.platform" class="flex shrink-0 gap-1">
