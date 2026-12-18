@@ -84,7 +84,8 @@
       "empty": "Empty",
       "tab": {
         "content": "Content",
-        "history": "Run history"
+        "history": "Run history",
+        "changes": "Change history"
       },
       "historyFailed": "Could not load run history.",
       "historyEmpty": "No test run includes this case yet.",
@@ -92,6 +93,18 @@
       "runCount": "{n} runs",
       "snapshotChanged": "Run with an earlier version of this case.",
       "resize": "Resize panel (drag or ←/→, double-click to reset)"
+    },
+    "changes": {
+      "failed": "Could not load change history.",
+      "empty": "No edits recorded yet.",
+      "hint": "Editing the title, precondition, test data or steps resets this case’s results in open test runs. Closed runs are left as they are.",
+      "unknownMember": "Unknown",
+      "before": "Before",
+      "after": "After",
+      "resetCount": "{n} results reset",
+      "resetTitle": "Run results reset",
+      "resetNotice": "Reset {items} results in {runs} open test runs. Please check them again with the new content.",
+      "view": "View history"
     }
   }
 }

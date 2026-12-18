@@ -9,13 +9,18 @@ import type {
   QaPatchRequest,
   QaPriority,
   QaStatus,
+  TestCaseChange,
+  TestCaseChangeField,
   TestCaseCreateRequest,
   TestCasePriority,
+  TestCaseResetItem,
+  TestCaseRunHistory,
   TestCaseUpdateRequest,
   TestPlatform,
   TestResultSlot,
   TestRunCaseResult,
   TestRunItemRequest,
+  TestStep,
   TestSuiteOwner,
   TestTodo,
   UpdateCreateRequest,
@@ -217,6 +222,37 @@ function notifyAssigned(db: DemoDb, runId: number, changes: { before: DemoTestRu
   }
 }
 
+const blankToNull = (v: string | null | undefined) => (v == null || v.trim() === '' ? null : v.trim())
+const CASE_TEXT_FIELDS = ['title', 'precondition', 'testData', 'priority', 'code', 'categoryMid', 'categorySub', 'screenId', 'requirementId'] as const
+/** 수행 내용 — 바뀌면 진행 중인 런의 결과를 초기화한다 */
+const CASE_CONTENT_FIELDS: TestCaseChangeField[] = ['title', 'precondition', 'testData', 'steps']
+
+type CaseContent = Pick<DemoTestCase, typeof CASE_TEXT_FIELDS[number] | 'steps'>
+
+/** 케이스 수정 전후에서 바뀐 항목 (빈 값과 null 은 같게, 스텝은 값으로 비교) */
+function diffCase(before: CaseContent, after: CaseContent): TestCaseChange[] {
+  const changes: TestCaseChange[] = []
+  const text = (field: typeof CASE_TEXT_FIELDS[number]) => {
+    const b = blankToNull(before[field])
+    const a = blankToNull(after[field])
+    if (b !== a) changes.push({ field, before: b, after: a })
+  }
+  const stepsKey = (steps: TestStep[]) => JSON.stringify(steps.map((x) => [x.action, x.expected, x.image ?? null]))
+  for (const f of ['title', 'precondition', 'testData'] as const) text(f)
+  if (stepsKey(before.steps) !== stepsKey(after.steps)) changes.push({ field: 'steps', before: before.steps, after: after.steps })
+  for (const f of ['priority', 'code', 'categoryMid', 'categorySub', 'screenId', 'requirementId'] as const) text(f)
+  return changes
+}
+
+const caseContentChanged = (item: CaseContent, tc: CaseContent) =>
+  diffCase(item, tc).some((c) => CASE_CONTENT_FIELDS.includes(c.field))
+
+/** 실행 항목에 복사해 둔 케이스 내용을 지금 케이스로 바꾼다 (결과는 그대로) */
+function applyCaseSnapshot(item: DemoTestRunCase, tc: DemoTestCase) {
+  Object.assign(item, Object.fromEntries(CASE_TEXT_FIELDS.map((f) => [f, tc[f] ?? null])))
+  item.steps = JSON.parse(JSON.stringify(tc.steps))
+}
+
 /** 런과 실행 항목을 복사한다 — 결과를 유지하지 않으면 모두 대기로. qaIds 는 원본 QA id → 복제된 QA id */
 function copyRun(
   db: DemoDb,
@@ -248,7 +284,11 @@ function copyRun(
       sub: { ...c.sub },
       qaItemId: c.qaItemId != null ? opts.qaIds?.get(c.qaItemId) ?? c.qaItemId : null,
     }
-    if (!opts.keepResults) Object.assign(copy, { result: 'PENDING', mainResult: 'PENDING', note: null, qaItemId: null, executedAt: null, executedBy: null, sub: { result: 'PENDING' } })
+    // 케이스 내용은 지금 TC 로 채우고, 수행 내용이 바뀐 항목은 결과를 유지해도 대기로 시작한다 (삭제된 TC 는 옛 내용 그대로)
+    const current = c.caseId != null ? db.state.testCases.find((t) => t.id === c.caseId) : undefined
+    const contentChanged = !!current && caseContentChanged(c, current)
+    if (current) applyCaseSnapshot(copy, current)
+    if (!opts.keepResults || contentChanged) Object.assign(copy, { result: 'PENDING', mainResult: 'PENDING', note: null, qaItemId: null, executedAt: null, executedBy: null, sub: { result: 'PENDING' } })
     db.state.testRunCases.push(copy)
   }
   db.state.testRuns.unshift(run)
@@ -745,6 +785,7 @@ const ROUTES: Route[] = [
       const qaIds = new Map<number, number>()
       if (req.copyQaItems) {
         for (const q of db.state.qa.filter((x) => x.updateId === src.id)) {
+          if (req.excludeConfirmedQa && q.status === 'confirmed') continue
           const id = db.nextId()
           qaIds.set(q.id, id)
           db.state.qa.push({ ...q, id, updateId: copy.id, images: [...q.images], githubIssue: null, createdAt: now, updatedAt: now })
@@ -1156,17 +1197,79 @@ const ROUTES: Route[] = [
       const t = db.state.testCases.find((x) => x.id === Number(params[0]))
       if (!t) throw TESTING_NOT_FOUND()
       const req = body as TestCaseUpdateRequest
+      const before: CaseContent = { ...t, steps: JSON.parse(JSON.stringify(t.steps)) }
       // suiteId 0 은 미분류(스위트 해제).
       if (req.suiteId !== undefined) t.suiteId = req.suiteId === 0 ? null : req.suiteId
       if (req.title !== undefined) t.title = req.title
       if (req.precondition !== undefined) t.precondition = req.precondition || null
       if (req.steps !== undefined) t.steps = req.steps
       if (req.priority !== undefined) t.priority = String(req.priority).toUpperCase() as TestCasePriority
+      for (const k of ['code', 'categoryMid', 'categorySub', 'screenId', 'requirementId', 'testData'] as const) {
+        if (req[k] != null) t[k] = blankToNull(req[k])
+      }
       // 제목/스텝을 직접 수정하면 플로우 변경분을 반영한 것으로 보고 stale 해제.
       if (req.title !== undefined || req.steps !== undefined) t.flowStale = false
+      // 바뀐 항목이 있으면 이력을 남기고, 진행 중인 런의 항목을 새 내용으로 맞춘다.
+      // 수행 내용이 바뀌었으면 결과·메모가 있던 항목은 대기로 되돌린다 (QA 링크는 유지, 종료된 런은 그대로).
+      const changes = diffCase(before, t)
+      const resets: TestCaseResetItem[] = []
+      if (changes.length) {
+        const contentChanged = changes.some((c) => CASE_CONTENT_FIELDS.includes(c.field))
+        const openRuns = new Map(db.state.testRuns.filter((r) => !r.closedAt).map((r) => [r.id, r]))
+        for (const item of db.state.testRunCases) {
+          const run = openRuns.get(item.runId)
+          if (item.caseId !== t.id || !run) continue
+          applyCaseSnapshot(item, t)
+          if (!contentChanged || (item.mainResult === 'PENDING' && !item.note && !hasSubRecord(item))) continue
+          resets.push({ runId: run.id, runName: run.name, platform: item.platform ?? null, mainResult: item.mainResult, subResult: item.sub.result })
+          Object.assign(item, { result: 'PENDING', mainResult: 'PENDING', note: null, executedAt: null, executedBy: null, sub: { result: 'PENDING' } })
+        }
+        ;(db.state.testCaseHistory ??= []).push({
+          id: db.nextId(), caseId: t.id, memberId: db.state.currentUserId, createdAt: db.nowIso(),
+          changes: JSON.parse(JSON.stringify(changes)), resets: resets.length ? resets : null,
+        })
+      }
       t.updatedAt = db.nowIso()
       db.save()
-      return t
+      return { ...t, resetRuns: new Set(resets.map((r) => r.runId)).size, resetItems: resets.length }
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/test-cases\/(\d+)\/history$/,
+    handler: ({ params, db }) => {
+      requireUser(db)
+      const id = Number(params[0])
+      if (!db.state.testCases.some((x) => x.id === id)) throw TESTING_NOT_FOUND()
+      return (db.state.testCaseHistory ?? []).filter((h) => h.caseId === id).sort((a, b) => b.id - a.id)
+        .map(({ caseId: _caseId, ...h }) => h)
+    },
+  },
+  {
+    // 케이스가 들어간 런별 결과, 최신 런부터
+    method: 'GET',
+    pattern: /^\/api\/test-cases\/(\d+)\/runs$/,
+    handler: ({ params, db }): TestCaseRunHistory[] => {
+      requireUser(db)
+      const tc = db.state.testCases.find((x) => x.id === Number(params[0]))
+      if (!tc) throw TESTING_NOT_FOUND()
+      const items = db.state.testRunCases.filter((rc) => rc.caseId === tc.id)
+      return db.state.testRuns
+        .filter((r) => items.some((rc) => rc.runId === r.id))
+        .sort((a, b) => b.id - a.id)
+        .map((r) => {
+          const own = items.filter((rc) => rc.runId === r.id).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+          const u = db.state.updates.find((x) => x.id === r.updateId)
+          return {
+            runId: r.id, runName: r.name, updateId: r.updateId, updateVersion: u?.version ?? null, updateTitle: u?.title ?? null,
+            runCreatedAt: r.createdAt, closedAt: r.closedAt ?? null,
+            snapshotChanged: own.some((rc) => caseContentChanged(rc, tc)),
+            items: own.map((rc) => ({
+              runCaseId: rc.id, platform: rc.platform ?? null, result: rc.result, mainResult: rc.mainResult,
+              executedBy: rc.executedBy ?? null, executedAt: rc.executedAt ?? null, note: rc.note ?? null, qaItemId: rc.qaItemId ?? null, sub: rc.sub,
+            })),
+          }
+        })
     },
   },
   {
@@ -1176,6 +1279,7 @@ const ROUTES: Route[] = [
       requireUser(db)
       const id = Number(params[0])
       db.state.testCases = db.state.testCases.filter((t) => t.id !== id)
+      db.state.testCaseHistory = (db.state.testCaseHistory ?? []).filter((h) => h.caseId !== id)
       // 런 스냅샷은 유지하고 원본 참조만 끊는다.
       for (const rc of db.state.testRunCases) {
         if (rc.caseId === id) rc.caseId = null
