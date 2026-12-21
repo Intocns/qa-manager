@@ -66,6 +66,10 @@ public class QaItem extends BaseEntity {
     @Column(name = "priority", nullable = false, length = 20)
     private String priority;
 
+    /** 이 QA 가 나온 테스트 케이스 (런에서 FAIL 로 만든 경우). 그냥 등록한 QA 는 null. */
+    @Column(name = "test_case_id")
+    private Long testCaseId;
+
     // 목록 DTO 변환 시 QA 한 건마다 이미지 쿼리가 나가지 않도록 100건씩 묶어 읽는다.
     @BatchSize(size = 100)
     @OneToMany(mappedBy = "qaItem", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -98,6 +102,7 @@ public class QaItem extends BaseEntity {
     public void setAssignee1(TeamMember assignee1) { this.assignee1 = assignee1; }
     public void setAssignee2(TeamMember assignee2) { this.assignee2 = assignee2; }
     public void setPriority(QaPriority priority) { this.priority = priority.getCode(); }
+    public void setTestCaseId(Long testCaseId) { this.testCaseId = testCaseId; }
 
     public void replaceImages(List<String> urls) {
         images.clear();
@@ -117,5 +122,6 @@ public class QaItem extends BaseEntity {
     public TeamMember getAssignee1() { return assignee1; }
     public TeamMember getAssignee2() { return assignee2; }
     public QaPriority getPriority() { return QaPriority.from(priority); }
+    public Long getTestCaseId() { return testCaseId; }
     public List<QaItemImage> getImages() { return Collections.unmodifiableList(images); }
 }

@@ -26,15 +26,16 @@ public class QaItemController {
         this.qaService = qaService;
     }
 
-    /** 목록. projectId 로 프로젝트 전체, updateId 로 업데이트 하나로 범위를 좁힐 수 있다. */
+    /** 목록. projectId 로 프로젝트 전체, updateId 로 업데이트 하나, testCaseId 로 같은 TC 에서 나온 QA 로 범위를 좁힐 수 있다. */
     @GetMapping
     public List<QaDto.Response> list(@RequestParam(required = false) Long projectId,
                                      @RequestParam(required = false) Long updateId,
                                      @RequestParam(required = false) String status,
                                      @RequestParam(required = false) String priority,
                                      @RequestParam(required = false) Long assigneeId,
-                                     @RequestParam(required = false) Long testerId) {
-        return qaService.list(projectId, updateId, status, priority, assigneeId, testerId);
+                                     @RequestParam(required = false) Long testerId,
+                                     @RequestParam(required = false) Long testCaseId) {
+        return qaService.list(projectId, updateId, status, priority, assigneeId, testerId, testCaseId);
     }
 
     /** 페이징 목록. size 는 10/50/100 만 허용 (그 외 값은 10 으로 보정). */

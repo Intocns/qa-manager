@@ -74,6 +74,7 @@ public class UpdateDuplicateService {
             QaItem item = new QaItem(target, src.getTitle(), src.getDescription(), src.getCategory(),
                 src.getStatus(), src.getTester(), src.getAssignee1(), src.getAssignee2(), src.getPriority());
             item.replaceImages(src.getImages().stream().map(QaItemImage::getImageUrl).toList());
+            item.setTestCaseId(src.getTestCaseId());
             idMap.put(src.getId(), qaRepository.save(item).getId());
         }
         return idMap;

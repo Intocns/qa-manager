@@ -176,6 +176,7 @@ async function onSubmit() {
       createGithubIssue: repo ? true : undefined,
       githubRepoOwner: repo?.repoOwner,
       githubRepoName: repo?.repoName,
+      testCaseId: runCase.value?.caseId ?? undefined,
     })
     release()
     if (runCase.value) {

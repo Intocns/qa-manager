@@ -40,6 +40,10 @@ public class QaDto {
         String priority,
         List<String> images,
         GithubIssue githubIssue,
+        /** QA 가 나온 테스트 케이스. 없으면 null. */
+        Long testCaseId,
+        /** 단건 조회에서만 채운다 — 목록에서는 null. */
+        TestCaseSummary testCase,
         String createdAt,
         String updatedAt
     ) {
@@ -48,6 +52,10 @@ public class QaDto {
         }
 
         public static Response from(QaItem q, GithubIssue githubIssue) {
+            return from(q, githubIssue, null);
+        }
+
+        public static Response from(QaItem q, GithubIssue githubIssue, TestCaseSummary testCase) {
             return new Response(
                 q.getId(),
                 q.getProjectUpdate().getId(),
@@ -61,11 +69,16 @@ public class QaDto {
                 q.getPriority().getCode(),
                 q.getImages().stream().map(QaItemImage::getImageUrl).toList(),
                 githubIssue,
+                q.getTestCaseId(),
+                testCase,
                 q.getCreatedAt() != null ? q.getCreatedAt().toString() : null,
                 q.getUpdatedAt() != null ? q.getUpdatedAt().toString() : null
             );
         }
     }
+
+    /** QA 가 나온 테스트 케이스 요약. code 는 TC ID (없으면 null). */
+    public record TestCaseSummary(Long id, String code, String title) {}
 
     /** 페이징 목록 응답. */
     public record PageResponse(
@@ -108,8 +121,17 @@ public class QaDto {
         Boolean createGithubIssue,
         /** 이슈를 생성할 repo (프로젝트에 여러 repo 가 연결된 경우). 생략 시 첫 번째 연결 repo. */
         @Size(max = 100) String githubRepoOwner,
-        @Size(max = 200) String githubRepoName
-    ) {}
+        @Size(max = 200) String githubRepoName,
+        /** 런에서 FAIL 로 만들 때 그 항목의 원본 TC. 그냥 등록하면 null. */
+        Long testCaseId
+    ) {
+        public CreateRequest(Long updateId, String title, String description, String category, QaStatus status,
+                             Long testerId, Long assignee1Id, Long assignee2Id, QaPriority priority, List<String> images,
+                             Boolean createGithubIssue, String githubRepoOwner, String githubRepoName) {
+            this(updateId, title, description, category, status, testerId, assignee1Id, assignee2Id, priority, images,
+                createGithubIssue, githubRepoOwner, githubRepoName, null);
+        }
+    }
 
     public record UpdateRequest(
         /** 다른 업데이트(버전)로 이동. null 이면 '변경 없음'. */

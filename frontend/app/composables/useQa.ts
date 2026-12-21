@@ -20,6 +20,8 @@ export function useQa() {
       priority?: string
       assigneeId?: number
       testerId?: number
+      /** 같은 TC 에서 나온 QA 만 */
+      testCaseId?: number
     }) =>
       api<QaItem[]>('/api/qa', { query: params }),
     /** 서버 페이징 목록. size 는 10/50/100 만 허용. */

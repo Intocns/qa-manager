@@ -145,6 +145,10 @@
     "preview": {
       "noDescription": "No description",
       "attachments": "1 attachment | {n} attachments"
+    },
+    "testCaseGroup": {
+      "title": "QA from the same test case",
+      "count": "{n}"
     }
   }
 }

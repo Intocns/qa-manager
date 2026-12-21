@@ -247,6 +247,10 @@ export interface QaItem {
   updatedAt: string | null
   /** 연결된 GitHub 이슈. non_null 직렬화라 미연결 시 필드 자체가 생략됨. */
   githubIssue?: GithubIssueInfo | null
+  /** 런에서 FAIL 로 만든 QA 의 원본 TC id. 그냥 등록한 QA 는 생략. */
+  testCaseId?: number | null
+  /** 원본 TC 요약 — 단건 조회(GET /api/qa/{id})에서만 채워진다. */
+  testCase?: { id: number; code: string | null; title: string } | null
 }
 
 /** GET /api/qa/page 응답 */
@@ -297,6 +301,8 @@ export interface QaCreateRequest {
   /** 이슈를 생성할 repo (프로젝트에 여러 repo 연결 시). 생략 시 첫 번째 연결 repo. */
   githubRepoOwner?: string
   githubRepoName?: string
+  /** 런에서 FAIL 로 만들 때 그 실행 항목의 원본 TC id. */
+  testCaseId?: number
 }
 
 export interface QaPatchRequest {
