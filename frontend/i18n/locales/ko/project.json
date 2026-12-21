@@ -94,7 +94,6 @@
       "title": "테스트 런",
       "count": "{n}개",
       "colName": "이름",
-      "colUpdate": "업데이트",
       "colStatus": "상태",
       "colCreated": "생성일",
       "closed": "종료",
@@ -107,7 +106,8 @@
       "deleteFailed": "테스트 런 삭제에 실패했습니다.",
       "colOwner": "담당자",
       "ownersMore": "{names} 외 {n}명",
-      "unassigned": "미지정 {n}"
+      "unassigned": "미지정 {n}",
+      "newInUpdate": "이 업데이트로 새 런"
     },
     "filter": {
       "viewLabel": "보기 방식",

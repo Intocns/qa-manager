@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, EqualNot, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert } from '@lucide/vue'
+import { ArrowLeft, Ban, Bug, Circle, CircleCheck, CircleMinus, CircleSlash, CircleX, Copy, EqualNot, ExternalLink, ListRestart, Lock, LockOpen, OctagonAlert, Trash2 } from '@lucide/vue'
 import AppTooltip from '~/components/base/AppTooltip.vue'
 import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
@@ -459,6 +459,24 @@ async function onCaseQaChanged(qa: QaItem) {
   linkedQaHistory.value = await qaApi.history(qa.id).catch(() => linkedQaHistory.value)
 }
 
+/* ─── 런 삭제 — 지운 뒤 프로젝트의 런 목록으로 ─── */
+const deleting = ref(false)
+async function deleteRun() {
+  if (!detail.value || deleting.value) return
+  const run = detail.value.run
+  if (!(await confirmDialog({ message: t('project.runs.deleteConfirm', { name: run.name }), danger: true, confirmLabel: t('common.actions.delete') }))) return
+  deleting.value = true
+  actionError.value = null
+  try {
+    await testingApi.deleteRun(run.id)
+    await router.replace(update.value ? `/project/${update.value.projectId}?tab=runs` : '/')
+  } catch (e: any) {
+    actionError.value = e?.data?.message ?? t('project.runs.deleteFailed')
+  } finally {
+    deleting.value = false
+  }
+}
+
 /* ─── 이 구성으로 새 런 (결과는 비우고 담당자는 이어받는다) ─── */
 function openNewRun() {
   if (update.value) void router.push({ path: '/run/new', query: { project: update.value.projectId, from: runId.value } })
@@ -568,6 +586,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             >
               <component :is="isClosed ? LockOpen : Lock" class="h-3.5 w-3.5" />
               {{ isClosed ? $t('testrun.detail.reopenRun') : $t('testrun.detail.closeRun') }}
+            </button>
+            <button
+              type="button"
+              :disabled="deleting"
+              class="inline-flex items-center gap-1 rounded-md border border-red-200 px-3 py-1.5 font-medium text-red-600 hover:bg-red-50 disabled:opacity-60 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+              @click="deleteRun"
+            >
+              <Trash2 class="h-3.5 w-3.5" /> {{ $t('common.actions.delete') }}
             </button>
           </div>
         </div>

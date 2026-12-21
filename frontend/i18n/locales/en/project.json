@@ -94,7 +94,6 @@
       "title": "Test runs",
       "count": "{n}",
       "colName": "Name",
-      "colUpdate": "Update",
       "colStatus": "Status",
       "colCreated": "Created",
       "closed": "Closed",
@@ -107,7 +106,8 @@
       "deleteFailed": "Could not delete the test run.",
       "colOwner": "Owner",
       "ownersMore": "{names} +{n}",
-      "unassigned": "{n} unassigned"
+      "unassigned": "{n} unassigned",
+      "newInUpdate": "New run here"
     },
     "filter": {
       "viewLabel": "View",
