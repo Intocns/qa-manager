@@ -99,7 +99,9 @@
       "osResultCommon": "Result",
       "recordFor": "Record for them",
       "recordedBy": "Recorded by {name}",
-      "noNote": "No note"
+      "noNote": "No note",
+      "caseQa": "QA from this test case",
+      "suggestQaStatus": "Mark as {status}"
     },
     "qa": {
       "branchLabel": "Case",

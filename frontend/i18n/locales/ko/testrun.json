@@ -99,7 +99,9 @@
       "osResultCommon": "결과",
       "recordFor": "대신 기록",
       "recordedBy": "기록: {name}",
-      "noNote": "메모 없음"
+      "noNote": "메모 없음",
+      "caseQa": "이 테스트 케이스에서 나온 QA",
+      "suggestQaStatus": "{status}로 변경"
     },
     "qa": {
       "branchLabel": "케이스",

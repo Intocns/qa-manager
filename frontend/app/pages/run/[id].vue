@@ -5,6 +5,7 @@ import ImageLightbox from '~/components/base/ImageLightbox.vue'
 import PriorityBadge from '~/components/base/PriorityBadge.vue'
 import StatusBadge from '~/components/base/StatusBadge.vue'
 import QAHistoryRow from '~/components/feature/QAHistoryRow.vue'
+import RunCaseQaSuggestions from '~/components/feature/testing/RunCaseQaSuggestions.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import RunCaseResultSlot from '~/components/feature/testing/RunCaseResultSlot.vue'
@@ -450,6 +451,13 @@ watch(() => selectedCase.value?.qaItemId ?? null, async (qaId) => {
     linkedQaLoading.value = false
   }
 }, { immediate: true })
+
+/** 제안 버튼으로 바뀐 QA 가 위 연결 QA 면 상태·내역을 새로 보인다 */
+async function onCaseQaChanged(qa: QaItem) {
+  if (linkedQa.value?.id !== qa.id) return
+  linkedQa.value = qa
+  linkedQaHistory.value = await qaApi.history(qa.id).catch(() => linkedQaHistory.value)
+}
 
 /* ─── 이 구성으로 새 런 (결과는 비우고 담당자는 이어받는다) ─── */
 function openNewRun() {
@@ -932,6 +940,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <p v-else class="mt-3 text-xs text-slate-400 dark:text-slate-500">{{ $t('testrun.detail.qaHistoryEmpty') }}</p>
             </section>
+
+            <!-- 같은 TC 에서 나온 QA 와 이번 결과에 맞춘 상태 변경 제안 -->
+            <RunCaseQaSuggestions :case-id="selectedCase.caseId" :result="selectedCase.result" :closed="isClosed" @changed="onCaseQaChanged" />
           </div>
           <div v-else class="rounded-xl border border-dashed border-slate-200 px-4 py-16 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
             {{ $t('testrun.detail.selectCase') }}
