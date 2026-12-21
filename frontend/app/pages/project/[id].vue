@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, ListRestart, Trash2 } from '@lucide/vue'
+import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, ListRestart, PlayCircle, Trash2 } from '@lucide/vue'
 import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateDetailPanel from '~/components/feature/UpdateDetailPanel.vue'
@@ -7,6 +7,7 @@ import UpdateListPanel from '~/components/feature/UpdateListPanel.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
+import RunFromQaModal from '~/components/feature/RunFromQaModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
@@ -148,6 +149,19 @@ function runOwners(r: TestRun) {
 }
 function updateVersion(updateId: number) {
   return updates.value.find((u) => u.id === updateId)?.version ?? '-'
+}
+
+/** 지금 오른쪽에 보이는 QA — 업데이트를 골랐으면 그 업데이트의 QA, 아니면 필터 결과 전체 */
+const shownQa = computed(() => selectedUpdate.value && !allUpdatesSelected.value
+  ? (qaFiltering.value ? filteredByUpdate.value : itemsByUpdate.value).get(selectedUpdate.value.id) ?? []
+  : filteredItems.value)
+/** 런으로 만들 수 있는 QA(테스트 케이스가 연결된 QA)가 보이는지 — 버튼 표시 */
+const hasQaWithCase = computed(() => shownQa.value.some((q) => q.testCaseId != null))
+/** QA 로 런 만들기 창에 넘길 QA — null 이면 닫힘 */
+const runFromQaItems = ref<QaItem[] | null>(null)
+function openRunFromQa(caseIds: number[]) {
+  runFromQaItems.value = null
+  void router.push({ path: '/run/new', query: { project: projectId.value, cases: caseIds.join(',') } })
 }
 
 /** 새 테스트 런 화면으로. update: 그 업데이트로 시작, from: 그 런의 구성으로 시작 */
@@ -397,13 +411,25 @@ function openUpdateDuplicate(u: ProjectUpdate) {
   void router.push(`/update/${u.id}/duplicate`)
 }
 function openUpdateDelete(u: ProjectUpdate) {
+  // 업데이트를 지우면 QA 도 지워진다 — 서버가 미해결 QA 가 있으면 거절하므로 미리 알린다
+  const open = items.value.filter((q) => q.updateId === u.id && q.status !== 'confirmed').length
+  if (open > 0) {
+    void alertDialog({ message: t('project.deleteUpdate.hasOpenQa', { n: open }) })
+    return
+  }
   updateDeleteTarget.value = u
   updateDeleteOpen.value = true
 }
 async function confirmUpdateDelete() {
   if (!updateDeleteTarget.value) return
   const id = updateDeleteTarget.value.id
-  await updatesApi.remove(id)
+  try {
+    await updatesApi.remove(id)
+  } catch (e: any) {
+    updateDeleteOpen.value = false
+    await alertDialog({ message: e?.data?.message ?? t('common.state.error') })
+    return
+  }
   updates.value = updates.value.filter((u) => u.id !== id)
   // 해당 업데이트에 속한 QA 항목도 화면에서 즉시 제거 (백엔드 cascade 정책에 따름)
   items.value = items.value.filter((q) => q.updateId !== id)
@@ -655,6 +681,15 @@ async function confirmUpdateDelete() {
               <Plus class="h-3.5 w-3.5" /> {{ $t('project.updates.newUpdate') }}
             </button>
             <button
+              v-if="hasQaWithCase"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+              :title="$t('project.runFromQa.hint')"
+              @click="runFromQaItems = shownQa"
+            >
+              <PlayCircle class="h-3.5 w-3.5" /> {{ $t('project.runFromQa.button') }}
+            </button>
+            <button
               type="button"
               class="inline-flex items-center gap-1 rounded-md bg-blue-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600"
               @click="openNewQa(selectedUpdate?.id)"
@@ -772,6 +807,7 @@ async function confirmUpdateDelete() {
         @confirm="confirmProjectDelete"
         @cancel="projectDeleteOpen = false"
       />
+      <RunFromQaModal :items="runFromQaItems" @close="runFromQaItems = null" @confirm="openRunFromQa" />
       <DeleteConfirmModal
         :open="updateDeleteOpen"
         :title="updateDeleteTarget ? $t('project.deleteUpdate.title', { title: updateDeleteTarget.title }) : undefined"

@@ -3,6 +3,8 @@ package com.qamanager.projectupdate;
 import com.qamanager.common.ApiException;
 import com.qamanager.project.Project;
 import com.qamanager.project.ProjectRepository;
+import com.qamanager.qa.item.QaItemRepository;
+import com.qamanager.qa.shared.QaStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,11 +20,14 @@ public class ProjectUpdateService {
 
     private final ProjectUpdateRepository updateRepository;
     private final ProjectRepository projectRepository;
+    private final QaItemRepository qaRepository;
 
     public ProjectUpdateService(ProjectUpdateRepository updateRepository,
-                                ProjectRepository projectRepository) {
+                                ProjectRepository projectRepository,
+                                QaItemRepository qaRepository) {
         this.updateRepository = updateRepository;
         this.projectRepository = projectRepository;
+        this.qaRepository = qaRepository;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +94,11 @@ public class ProjectUpdateService {
     public void delete(Long id) {
         if (!updateRepository.existsById(id)) {
             throw ApiException.notFound("업데이트를 찾을 수 없습니다. id=" + id);
+        }
+        // 업데이트를 지우면 QA 도 함께 지워진다(FK CASCADE). 이관돼 이전 업데이트부터 이어 온 QA 를 잃지 않도록 막는다.
+        long open = qaRepository.countByProjectUpdateIdAndStatusNot(id, QaStatus.CONFIRMED.getCode());
+        if (open > 0) {
+            throw ApiException.conflict("미해결 QA " + open + "건이 있어 삭제할 수 없습니다. QA 를 다른 업데이트로 옮긴 뒤 삭제하세요.");
         }
         updateRepository.deleteById(id);
     }

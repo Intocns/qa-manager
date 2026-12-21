@@ -13,11 +13,11 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `list_projects` | `qa:read` | 프로젝트 목록 | `status?` |
 | `list_updates` | `qa:read` | 프로젝트의 업데이트(버전) 목록 — QA 등록에 `updateId` 가 필요 | `projectId` |
 | `list_members` | `qa:read` | 활성 멤버 id·이름·username (담당자 지정·멘션용) | `query?` |
-| `search_qa` | `qa:read` | 조건으로 QA 목록 (페이지당 20개, `page` 는 0부터) | `projectId?` `updateId?` `status?` `priority?` `mine?` `page?` |
+| `search_qa` | `qa:read` | 조건으로 QA 목록 (페이지당 20개, `page` 는 0부터). `testCaseId` 면 그 테스트 케이스에서 나온 QA 전부 | `projectId?` `updateId?` `status?` `priority?` `testCaseId?` `mine?` `page?` |
 | `find_qa_by_text` | `qa:read` | 제목·본문·댓글 텍스트로 QA 찾기 (통합 검색 사용) | `keyword` `page?` |
 | `get_qa` | `qa:read` | QA 상세 + 웹 링크 | `qaId` |
 | `list_comments` | `qa:read` | QA 의 댓글·답글 | `qaId` |
-| `create_qa` | `qa:write` | QA 등록 (테스터는 연결한 본인) | `updateId` `title` `description?` `category?` `priority?` `status?` `assignee1Id?` `assignee2Id?` `createGithubIssue?` |
+| `create_qa` | `qa:write` | QA 등록 (테스터는 연결한 본인). 런에서 FAIL 로 만들면 `testCaseId` 에 그 항목의 `caseId` | `updateId` `title` `description?` `category?` `priority?` `status?` `assignee1Id?` `assignee2Id?` `testCaseId?` `createGithubIssue?` |
 | `add_comment` | `qa:write` | 댓글·답글 등록 + 멘션 | `qaId` `content` `parentId?` `mentionMemberIds?` |
 | `update_qa` | `qa:write` | QA 수정 — 상태·우선순위·담당자·테스터(0 이면 해제)·제목·설명·분류·업데이트 이동 (보낸 항목만) | `qaId` `status?` `priority?` `assignee1Id?` `assignee2Id?` `testerId?` `title?` `description?` `category?` `updateId?` |
 | `delete_qa` | `qa:write` | QA 삭제 (댓글·이력 함께) | `qaId` |
@@ -29,9 +29,9 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `toggle_comment_reaction` | `qa:write` | 댓글 이모지 반응 달기 / 떼기 | `commentId` `emoji` |
 | `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 — `description` 은 화면의 '내용'(Markdown) | `projectId` `version` `title` `description?` `status?` |
 | `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·내용(`description`, Markdown)·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
-| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택. `excludeConfirmedQa` 면 확인완료 QA 제외) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` `excludeConfirmedQa?` |
+| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상. `moveQaItems` 면 확인완료가 아닌 QA 를 새 업데이트로 이관, `copyTestResults` 면 결과도) | `updateId` `version` `title` `moveQaItems?` `copyTestResults?` |
 | `reorder_updates` | `qa:write` | 업데이트 노출 순서 변경 (프로젝트의 업데이트 id 전부) | `projectId` `updateIds[]` |
-| `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께) | `updateId` |
+| `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께). 미해결 QA 가 있으면 거절 | `updateId` |
 | `list_test_suites` | `qa:read` | 테스트 스위트(시나리오) 목록 — 중요도·사전조건·예상결과 포함 | `projectId` |
 | `list_test_cases` | `qa:read` | 테스트 케이스 목록(스텝 포함, 스위트 안 순서), 스위트·제목으로 거르기 | `projectId` `suiteId?` `text?` `limit?` `offset?` |
 | `list_test_case_runs` | `qa:read` | 케이스가 들어간 런별 결과 (최신 런부터) | `caseId` |
@@ -61,6 +61,10 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 - `update_test_case` 로 제목 · 사전 조건 · 테스트 데이터 · 스텝을 바꾸면, 종료되지 않은 런에 들어 있는 그 케이스의 결과 · 메모가 미수행으로 초기화되고 내용도 새 것으로 바뀝니다. 응답의 `resetRuns` · `resetItems` 가 초기화한 런 수와 실행 항목 수입니다. 수정 내역은 케이스 상세의 「변경 이력」에 남습니다.
 - `duplicate_test_run` · `duplicate_update` 로 만든 런의 케이스는 지금의 TC 내용으로 채워지고, 원본 런 이후 수행 내용이 바뀐 케이스는 결과를 유지해도 미수행으로 시작합니다.
 - 플로우 `graph` 는 `{nodes, edges}` 전체를 보내며 보낸 내용으로 통째로 바뀝니다. 노드 종류는 `start` · `end` · `screen` · `action` · `decision` 이고 `start` 와 `end` 가 하나 이상 있어야 합니다. `position` 을 빼면 왼쪽에서 오른쪽으로 자동 배치합니다. 노드 id 를 그대로 두면 화면에서 붙인 이미지가 유지됩니다. 그래프가 바뀌면 그 플로우에서 만든 케이스에 "원본 변경" 표시가 붙습니다.
+- QA 의 `testCaseId` 는 그 QA 가 나온 테스트 케이스입니다 (그냥 등록한 QA 는 null). 웹의 흐름과 같게 쓰려면:
+  - 런에서 FAIL → `create_qa`(`testCaseId`=항목의 `caseId`) → `record_test_result`(`qaItemId`) 로 연결
+  - QA 재확인 런 → `search_qa` 로 원하는 상태의 QA 를 찾아 `testCaseId` 를 중복 없이 모아 `create_test_run` 의 `caseIds` 로
+  - 결과 기록 뒤 → `search_qa`(`testCaseId`) 로 같은 테스트 케이스의 QA 를 보고, PASS 면 수정완료·추가확인필요 → 확인완료, FAIL 이면 수정완료·확인완료 → 수정필요 를 사용자에게 제안한 뒤 동의하면 `update_qa`
 - `record_test_result` 의 `result` 는 `PENDING` · `PASS` · `FAIL` · `BLOCKED` · `SKIP`, `create_test_run` 의 `platforms` 는 `PC` · `ANDROID` · `IOS` 입니다. 플랫폼을 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생깁니다. 케이스마다 다른 OS를 지정하거나 이전 런 구성을 불러오는 것, 시나리오 순서·분기와 담당자를 정해 런을 만드는 것은 웹에서만 됩니다. 분기가 있는 런은 `get_test_run` 에서 같은 시나리오가 케이스마다 하나씩 나오고 `branchLabel` 이 케이스 이름입니다.
 - 담당자(정)는 시나리오 × OS마다 있습니다. `update_test_run_suite` 에 `ownerMainId` 만 보내면 그 시나리오의 모든 OS에, `platform`(`PC` · `ANDROID` · `IOS` · `COMMON`)을 함께 보내면 그 OS에만 지정합니다. `COMMON` 은 OS 구분 없는 항목입니다. 응답의 `owners` 가 OS별 담당자이고, `ownerMainId` 는 모든 OS의 담당자가 같을 때만 값이 있습니다.
 - 실행 항목의 `result` 는 담당자(정) 결과 `mainResult` 와 담당자(부) 결과 `sub.result` 를 합친 값입니다. `note` · `executedBy` · `executedAt` 은 정의 칸, `sub` 는 부의 칸입니다. `record_test_result` 의 `role`(`MAIN` · `SUB`)을 생략하면 기록하는 사람이 그 OS의 정이 아닌 부담당자일 때만 부의 칸에 남습니다.

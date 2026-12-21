@@ -9,6 +9,7 @@ import com.qamanager.projectupdate.ProjectUpdateRepository;
 import com.qamanager.qa.shared.QaPriority;
 import com.qamanager.qa.shared.QaStatus;
 import com.qamanager.projectupdate.UpdateStatus;
+import com.qamanager.testing.TestCaseRepository;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,6 +38,7 @@ public class QaItemService {
     private final ProjectUpdateRepository updateRepository;
     private final TeamMemberRepository memberRepository;
     private final QaGithubIssueRepository githubIssueRepository;
+    private final TestCaseRepository testCaseRepository;
     private final ApplicationEventPublisher events;
 
     public QaItemService(QaItemRepository qaRepository,
@@ -44,20 +46,23 @@ public class QaItemService {
                          ProjectUpdateRepository updateRepository,
                          TeamMemberRepository memberRepository,
                          QaGithubIssueRepository githubIssueRepository,
+                         TestCaseRepository testCaseRepository,
                          ApplicationEventPublisher events) {
         this.qaRepository = qaRepository;
         this.historyRepository = historyRepository;
         this.updateRepository = updateRepository;
         this.memberRepository = memberRepository;
         this.githubIssueRepository = githubIssueRepository;
+        this.testCaseRepository = testCaseRepository;
         this.events = events;
     }
 
     @Transactional(readOnly = true)
     public List<QaDto.Response> list(Long projectId, Long updateId, String status, String priority,
-                                     Long assigneeId, Long testerId) {
-        Specification<QaItem> spec = filterSpec(projectId, updateId, status, priority, assigneeId, testerId)
-            .and((root, q, cb) -> {
+                                     Long assigneeId, Long testerId, Long testCaseId) {
+        Specification<QaItem> spec = filterSpec(projectId, updateId, status, priority, assigneeId, testerId);
+        if (testCaseId != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("testCaseId"), testCaseId));
+        spec = spec.and((root, q, cb) -> {
                 q.orderBy(cb.desc(root.get("createdAt")));
                 return cb.conjunction();
             });
@@ -196,7 +201,7 @@ public class QaItemService {
 
     @Transactional(readOnly = true)
     public QaDto.Response get(Long id) {
-        return QaDto.Response.from(findOrThrow(id), githubIssueOf(id));
+        return detail(findOrThrow(id));
     }
 
     @Transactional
@@ -213,6 +218,12 @@ public class QaItemService {
         QaItem item = new QaItem(update, req.title(), req.description(), req.category(),
             req.status(), tester, assignee1, assignee2, req.priority());
         item.replaceImages(req.images());
+        if (req.testCaseId() != null) {
+            if (!testCaseRepository.existsById(req.testCaseId())) {
+                throw ApiException.notFound("테스트 케이스를 찾을 수 없습니다. id=" + req.testCaseId());
+            }
+            item.setTestCaseId(req.testCaseId());
+        }
         QaItem saved = qaRepository.save(item);
 
         events.publishEvent(new QaCreatedEvent(saved.getId(), update.getProject().getId(),
@@ -231,7 +242,7 @@ public class QaItemService {
         TeamMember changedBy = memberRepository.findByIdAndDeletedAtIsNull(currentMemberId).orElse(null);
         List<QaHistory> diffs = applyChanges(q, req, changedBy, currentMemberId);
         if (!diffs.isEmpty()) historyRepository.saveAll(diffs);
-        return QaDto.Response.from(q, githubIssueOf(id));
+        return detail(q);
     }
 
     /** req 의 변경을 q 에 적용하고(알림 이벤트 포함) 이력 목록을 돌려준다. 이력 저장은 호출자가 정한다. */
@@ -368,7 +379,7 @@ public class QaItemService {
         TeamMember changedBy = memberRepository.findByIdAndDeletedAtIsNull(currentMemberId).orElse(null);
         applyChanges(q, req, changedBy, currentMemberId);
         h.markReverted(LocalDateTime.now());
-        return QaDto.Response.from(q, githubIssueOf(qaItemId));
+        return detail(q);
     }
 
     private static boolean isOwnPending(QaHistory h, Long memberId) {
@@ -459,6 +470,14 @@ public class QaItemService {
     private QaItem findOrThrow(Long id) {
         return qaRepository.findById(id)
             .orElseThrow(() -> ApiException.notFound("QA 항목을 찾을 수 없습니다. id=" + id));
+    }
+
+    /** 단건 응답 — 목록과 달리 GitHub 이슈와 TC 요약까지 채운다. */
+    private QaDto.Response detail(QaItem q) {
+        QaDto.TestCaseSummary testCase = q.getTestCaseId() == null ? null : testCaseRepository.findById(q.getTestCaseId())
+            .map(tc -> new QaDto.TestCaseSummary(tc.getId(), tc.getCode(), tc.getTitle()))
+            .orElse(null);
+        return QaDto.Response.from(q, githubIssueOf(q.getId()), testCase);
     }
 
     private QaDto.GithubIssue githubIssueOf(Long qaItemId) {

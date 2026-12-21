@@ -2,6 +2,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
 import QAInfoPanel from '~/components/feature/QAInfoPanel.vue'
 import QACommentSection from '~/components/feature/QACommentSection.vue'
+import QATestCaseGroup from '~/components/feature/QATestCaseGroup.vue'
 import QANavSidebar from '~/components/feature/QANavSidebar.vue'
 import { applyQaFilter, emptyQaFilter, loadQaFilter, type QaFilterState } from '~/utils/qaFilter'
 import type { Member, Project, ProjectUpdate, QaComment, QaHistoryEntry, QaItem } from '~/types/api'
@@ -401,6 +402,7 @@ function goNext() {
       <!-- 변경 이력은 코멘트 타임라인에 섞여 있어 별도 패널이 없다 — 본문이 남는 폭을 모두 쓴다. -->
       <div v-else class="space-y-6">
           <QAInfoPanel :item="item" :members="members" :updates="movableUpdates" :qa-items="allItems" @updated="onUpdated" @removed="onRemoved" @add-qa="openNewQa" />
+          <QATestCaseGroup :item="item" />
           <QACommentSection
             :qa-item-id="item.id"
             :comments="comments"

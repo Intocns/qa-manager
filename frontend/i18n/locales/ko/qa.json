@@ -145,6 +145,10 @@
     "preview": {
       "noDescription": "설명 없음",
       "attachments": "첨부 {n}개"
+    },
+    "testCaseGroup": {
+      "title": "같은 TC에서 나온 QA",
+      "count": "{n}건"
     }
   }
 }

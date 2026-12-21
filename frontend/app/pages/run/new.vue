@@ -17,13 +17,14 @@ import {
   reorderVisible, RUN_NAME_MAX, RUN_PLATFORMS, setOwner, SOURCE_SCOPES, suiteOrder, toItems, togglePlatform,
 } from '~/utils/testRunSetup'
 import type { BranchOwnerPlan, OwnerPlan, PlatformPlan, SourceScope } from '~/utils/testRunSetup'
-import { queryId } from '~/utils/queryState'
+import { queryId, queryString } from '~/utils/queryState'
 import type { Member, Project, ProjectUpdate, RunFlow, TestCase, TestPlatform, TestRun, TestRunDetail, TestSuite } from '~/types/api'
 
 /**
  * 새 테스트 런 — /run/new?project=1
  * - update: 업데이트를 정해서 여는 경우의 기본 선택(개요의 업데이트)
  * - from: 이 런의 구성을 미리 채운다 ("이 구성으로 새 런")
+ * - cases: 쉼표로 이은 TC id — 이 케이스만 골라 둔다 (QA 목록의 "QA로 런 만들기"). from 이 있으면 무시
  */
 definePageMeta({ wide: true, key: (route) => route.fullPath })
 
@@ -32,6 +33,7 @@ const router = useRouter()
 const projectId = queryId(route.query, 'project')
 const queryUpdateId = queryId(route.query, 'update')
 const sourceRunId = queryId(route.query, 'from')
+const queryCaseIds = queryString(route.query, 'cases').split(',').filter((s) => /^\d+$/.test(s)).map(Number)
 
 const projectsApi = useProjects()
 const updatesApi = useUpdates()
@@ -213,6 +215,11 @@ async function load() {
     const retest = open.find((x) => x.id === from?.updateId)?.id
     updateId.value = requested ?? retest ?? open[0]?.id ?? u[0]?.id ?? null
     if (!from || !(await applySource(from, initialScope(from.stats)))) await applySource(null, 'all') // 못 불러오면 오류를 보인 채 전체 케이스로
+    if (!from && queryCaseIds.length > 0) {
+      const known = new Set(cases.value.map((c) => c.id))
+      selected.value = new Set(queryCaseIds.filter((id) => known.has(id)))
+      sourceNotice.value = { deletedCases: queryCaseIds.length - selected.value.size, excludedNa: 0 }
+    }
     initialUpdateId.value = updateId.value
   } catch (e: any) {
     loadError.value = e?.data?.message ?? t('testrun.modal.loadFailed')

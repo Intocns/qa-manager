@@ -46,7 +46,7 @@ public class ProjectUpdateController {
     @PostMapping("/updates/{id}/duplicate")
     public ResponseEntity<UpdateDto.Response> duplicate(@PathVariable Long id,
                                                         @RequestBody @Valid UpdateDto.DuplicateRequest req) {
-        UpdateDto.Response created = duplicateService.duplicate(id, req);
+        UpdateDto.Response created = duplicateService.duplicate(id, req, CurrentUser.getIdOrThrow());
         return ResponseEntity.created(URI.create("/api/updates/" + created.id())).body(created);
     }
 

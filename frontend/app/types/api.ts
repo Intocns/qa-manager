@@ -205,12 +205,10 @@ export interface UpdateDuplicateRequest {
   title: string
   /** 생략하면 원본 내용을 쓴다. */
   description?: string
-  /** QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결 제외). */
-  copyQaItems: boolean
+  /** 확인완료가 아닌 QA 를 새 업데이트로 이관 (복제하지 않음 — 번호·코멘트·이력이 따라간다). */
+  moveQaItems: boolean
   /** 실행 결과·메모·종료 여부까지 복제. false 면 모두 대기 상태. */
   copyTestResults: boolean
-  /** QA 를 복제할 때 확인완료 상태는 빼고 가져온다 (copyQaItems 가 false 면 무시). */
-  excludeConfirmedQa?: boolean
 }
 
 /* ─────────────── QA Item ─────────────── */
@@ -247,6 +245,10 @@ export interface QaItem {
   updatedAt: string | null
   /** 연결된 GitHub 이슈. non_null 직렬화라 미연결 시 필드 자체가 생략됨. */
   githubIssue?: GithubIssueInfo | null
+  /** 런에서 FAIL 로 만든 QA 의 원본 TC id. 그냥 등록한 QA 는 생략. */
+  testCaseId?: number | null
+  /** 원본 TC 요약 — 단건 조회(GET /api/qa/{id})에서만 채워진다. */
+  testCase?: { id: number; code: string | null; title: string } | null
 }
 
 /** GET /api/qa/page 응답 */
@@ -297,6 +299,8 @@ export interface QaCreateRequest {
   /** 이슈를 생성할 repo (프로젝트에 여러 repo 연결 시). 생략 시 첫 번째 연결 repo. */
   githubRepoOwner?: string
   githubRepoName?: string
+  /** 런에서 FAIL 로 만들 때 그 실행 항목의 원본 TC id. */
+  testCaseId?: number
 }
 
 export interface QaPatchRequest {

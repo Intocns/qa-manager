@@ -50,6 +50,7 @@ class QaItemServiceTest {
     @Mock ProjectUpdateRepository updateRepository;
     @Mock TeamMemberRepository memberRepository;
     @Mock QaGithubIssueRepository githubIssueRepository;
+    @Mock com.qamanager.testing.TestCaseRepository testCaseRepository;
     @Mock ApplicationEventPublisher events;
 
     @InjectMocks QaItemService service;
@@ -127,6 +128,26 @@ class QaItemServiceTest {
             ArgumentCaptor<QaItem> cap = ArgumentCaptor.forClass(QaItem.class);
             verify(qaRepository).save(cap.capture());
             assertThat(cap.getValue().getTester()).isSameAs(explicitTester);
+        }
+
+        @Test
+        @DisplayName("testCaseId 가 있으면 그 TC 에서 나온 QA 로 저장되고, 없으면 null 로 남는다")
+        void testCaseId_savedWhenGiven() {
+            when(updateRepository.findById(1L)).thenReturn(Optional.of(update));
+            TeamMember user = memberMock(99L, "유저");
+            when(memberRepository.findByIdAndDeletedAtIsNull(99L)).thenReturn(Optional.of(user));
+            when(qaRepository.save(any(QaItem.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(testCaseRepository.existsById(5L)).thenReturn(true);
+
+            service.create(new QaDto.CreateRequest(1L, "fail", null, null, QaStatus.NEEDS_FIX,
+                null, null, null, QaPriority.MEDIUM, List.of(), null, null, null, 5L), 99L);
+            service.create(new QaDto.CreateRequest(1L, "plain", null, null, QaStatus.NEEDS_FIX,
+                null, null, null, QaPriority.MEDIUM, List.of(), null, null, null), 99L);
+
+            ArgumentCaptor<QaItem> cap = ArgumentCaptor.forClass(QaItem.class);
+            verify(qaRepository, org.mockito.Mockito.times(2)).save(cap.capture());
+            assertThat(cap.getAllValues().get(0).getTestCaseId()).isEqualTo(5L);
+            assertThat(cap.getAllValues().get(1).getTestCaseId()).isNull();
         }
 
         @Test

@@ -65,6 +65,17 @@ class ReadToolsTest {
     }
 
     @Test
+    void search_qa_는_testCaseId_가_있으면_그_TC_의_QA_를_페이지_없이_돌려준다() {
+        when(qaItemService.list(3L, null, null, null, null, null, 40L)).thenReturn(List.of());
+
+        Object result = new SearchQaTool(qaItemService).call(args("projectId", 3, "testCaseId", 40, "mine", true), ME);
+
+        assertThat(result).isInstanceOf(com.qamanager.qa.item.QaDto.PageResponse.class);
+        verify(qaItemService, never()).pageMine(any(), any(), any(), any(), anyLong(), anyInt(), anyInt());
+        verify(qaItemService, never()).page(any(), any(), any(), any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
     void search_qa_는_page_크기_20_으로_부른다() {
         new SearchQaTool(qaItemService).call(args("updateId", "5"), ME);
 

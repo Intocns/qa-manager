@@ -496,7 +496,8 @@ public class TestingToolsConfig {
         return new FunctionalTool("create_test_run", SCOPE_WRITE,
                 "업데이트에 테스트 런을 만든다. 고른 케이스와 그 스위트(시나리오 중요도·사전조건·예상결과)의 현재 내용이 런에 복사된다. "
                         + "런 안 순서는 caseIds 순서이니 list_test_cases 순서대로 넘긴다. "
-                        + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다. 흐름이 갈리는 런은 웹에서만 만들 수 있다.",
+                        + "platforms 를 여러 개 주면 케이스마다 플랫폼별 실행 항목이 생긴다. caseIds 는 list_test_cases 로 찾는다. 흐름이 갈리는 런은 웹에서만 만들 수 있다. "
+                        + "QA 재확인 런: search_qa 로 원하는 상태(보통 fix_done)의 QA 를 찾아 testCaseId 가 있는 것만 중복 없이 caseIds 로 넘긴다(testCaseId 가 없는 QA 는 런에 넣을 수 없다).",
                 object(List.of("updateId", "name", "caseIds"),
                         "updateId", integer("업데이트 id"),
                         "name", string("런 이름", NAME_MAX),
@@ -546,7 +547,9 @@ public class TestingToolsConfig {
         return new FunctionalTool("record_test_result", SCOPE_WRITE,
                 "테스트 런의 실행 항목 하나에 결과를 기록한다. 보낸 항목만 바뀐다. runCaseId 는 get_test_run 의 cases[].id 다. "
                         + "담당자(정)와 담당자(부)가 결과·메모를 따로 남기고, 한쪽이라도 FAIL 이면 항목 결과가 FAIL 이 된다. "
-                        + "실패한 항목은 create_qa 로 QA 를 등록한 뒤 qaItemId 로 연결할 수 있다. 종료된 런은 다시 열어야 기록할 수 있다.",
+                        + "실패한 항목은 create_qa 로 QA 를 등록한 뒤(testCaseId 에 항목의 caseId) qaItemId 로 연결할 수 있다. 종료된 런은 다시 열어야 기록할 수 있다. "
+                        + "기록 뒤에는 search_qa(testCaseId=항목의 caseId)로 같은 테스트 케이스에서 나온 QA 를 보고 상태 변경을 사용자에게 제안한다 — "
+                        + "PASS 면 fix_done·needs_recheck → confirmed, FAIL 이면 fix_done·confirmed → needs_fix. 사용자가 동의할 때만 update_qa 로 바꾼다.",
                 object(List.of("runCaseId"),
                         "runCaseId", integer("실행 항목 id"),
                         "result", oneOf("결과. PENDING 은 미실행으로 되돌림", RESULTS),

@@ -75,23 +75,21 @@ public class UpdateToolsConfig {
     McpTool duplicateUpdateTool() {
         return new FunctionalTool("duplicate_update", SCOPE_WRITE,
                 "업데이트(버전)를 새 버전으로 복제한다. 테스트 런은 항상 함께 복제된다. "
-                        + "copyQaItems 면 QA 도 복사하고, copyTestResults 면 런의 결과까지 가져간다(아니면 미수행으로). "
-                        + "excludeConfirmedQa 면 확인완료 상태의 QA 는 빼고 복사한다. 런의 케이스는 TC 의 최신 내용으로 채워진다.",
+                        + "moveQaItems 면 확인완료가 아닌 QA 를 새 업데이트로 이관한다(복사하지 않고 옮김 — QA 번호가 그대로다). "
+                        + "copyTestResults 면 런의 결과까지 가져간다(아니면 미수행으로). 런의 케이스는 TC 의 최신 내용으로 채워진다.",
                 object(List.of("updateId", "version", "title"),
                         "updateId", integer("복제할 업데이트 id"),
                         "version", string("새 버전", VERSION_MAX),
                         "title", string("새 제목", TITLE_MAX),
                         "description", string("새 내용 (Markdown, 생략하면 원본 내용)", TEXT_MAX),
-                        "copyQaItems", bool("QA 도 복사 (기본 false)"),
-                        "copyTestResults", bool("테스트 결과까지 복사 (기본 false)"),
-                        "excludeConfirmedQa", bool("QA 를 복사할 때 확인완료 상태는 제외 (기본 false, copyQaItems 가 false 면 무시)")),
+                        "moveQaItems", bool("확인완료가 아닌 QA 를 새 업데이트로 이관 (기본 false)"),
+                        "copyTestResults", bool("테스트 결과까지 복사 (기본 false)")),
                 (args, memberId) -> duplicates.duplicate(args.requireLong("updateId"), new UpdateDto.DuplicateRequest(
                         args.requireString("version", VERSION_MAX),
                         args.requireString("title", TITLE_MAX),
                         args.optString("description", TEXT_MAX),
-                        args.optBool("copyQaItems", false),
-                        args.optBool("copyTestResults", false),
-                        args.optBool("excludeConfirmedQa", false))));
+                        args.optBool("moveQaItems", false),
+                        args.optBool("copyTestResults", false)), memberId));
     }
 
     @Bean
