@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Plus, ArrowUpDown, Copy, Ellipsis, Layers, List, ListRestart, PlayCircle, Trash2 } from '@lucide/vue'
+import { Plus, ArrowUpDown, ChevronRight, Copy, Ellipsis, Layers, List, ListRestart, PlayCircle, Trash2 } from '@lucide/vue'
+import StatusBadge from '~/components/base/StatusBadge.vue'
 import { executedCount, executedPercent, resultChips } from '~/utils/testRunMetrics'
 import ProjectHeader from '~/components/feature/ProjectHeader.vue'
 import UpdateDetailPanel from '~/components/feature/UpdateDetailPanel.vue'
@@ -141,14 +142,23 @@ async function loadRuns() {
 }
 /** 테스트 런 목록 화면용: 최근 생성 순 */
 const sortedRuns = computed(() => [...runs.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+/** 런 목록을 업데이트 순서(업데이트 목록과 같다)대로 묶는다. 런이 없는 업데이트는 뺀다 */
+const runGroups = computed(() => updates.value
+  .map((u) => ({ update: u, runs: sortedRuns.value.filter((r) => r.updateId === u.id) }))
+  .filter((g) => g.runs.length > 0))
+/** 접은 업데이트 — 처음에는 배포완료 업데이트를 접어 둔다 */
+const foldedRunUpdates = ref<Set<number> | null>(null)
+const foldedRuns = computed(() => foldedRunUpdates.value ?? new Set(updates.value.filter((u) => u.status === 'released').map((u) => u.id)))
+function toggleRunGroup(updateId: number) {
+  const next = new Set(foldedRuns.value)
+  if (!next.delete(updateId)) next.add(updateId)
+  foldedRunUpdates.value = next
+}
 /** 담당자(정) 이름 — 두 명까지, 더 있으면 "외 n명" */
 function runOwners(r: TestRun) {
   const names = r.ownerMainIds.map((id) => members.value.find((m) => m.id === id)?.name ?? t('common.state.unknown'))
   if (names.length <= 2) return names.join(', ')
   return t('project.runs.ownersMore', { names: names.slice(0, 2).join(', '), n: names.length - 2 })
-}
-function updateVersion(updateId: number) {
-  return updates.value.find((u) => u.id === updateId)?.version ?? '-'
 }
 
 /** 지금 오른쪽에 보이는 QA — 업데이트를 골랐으면 그 업데이트의 QA, 아니면 필터 결과 전체 */
@@ -521,7 +531,6 @@ async function confirmUpdateDelete() {
             <thead class="border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50">
               <tr>
                 <th class="px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colName') }}</th>
-                <th class="w-40 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colUpdate') }}</th>
                 <th class="w-28 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colStatus') }}</th>
                 <th class="w-52 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colOwner') }}</th>
                 <th class="w-72 px-5 py-3.5 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $t('project.runs.colResult') }}</th>
@@ -529,17 +538,40 @@ async function confirmUpdateDelete() {
                 <th class="w-12 px-2 py-3.5"><span class="sr-only">{{ $t('project.runs.colActions') }}</span></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-50 dark:divide-slate-800">
+            <tbody v-for="g in runGroups" :key="g.update.id" class="divide-y divide-slate-50 border-t border-slate-100 first:border-t-0 dark:divide-slate-800 dark:border-slate-800">
+              <!-- 업데이트 머리 줄: 접기/펴기 · 버전 · 제목 · 상태 · 런 수 · 이 업데이트로 새 런 -->
+              <tr class="bg-slate-50/60 dark:bg-slate-800/30">
+                <td colspan="6" class="px-3 py-2">
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      :aria-expanded="!foldedRuns.has(g.update.id)"
+                      class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      @click="toggleRunGroup(g.update.id)"
+                    >
+                      <ChevronRight :class="['h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform dark:text-slate-500', !foldedRuns.has(g.update.id) && 'rotate-90']" />
+                      <span class="shrink-0 rounded bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700">{{ g.update.version }}</span>
+                      <span class="min-w-0 truncate text-xs text-slate-600 dark:text-slate-300">{{ g.update.title }}</span>
+                      <StatusBadge :status="g.update.status" class="shrink-0" />
+                      <span class="shrink-0 text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ $t('project.runs.count', g.runs.length) }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-white hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200"
+                      @click="openNewRun({ update: g.update.id })"
+                    >
+                      <Plus class="h-3.5 w-3.5" /> {{ $t('project.runs.newInUpdate') }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
               <tr
-                v-for="r in sortedRuns"
+                v-for="r in foldedRuns.has(g.update.id) ? [] : g.runs"
                 :key="r.id"
                 class="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
                 @click="router.push(`/run/${r.id}`)"
               >
                 <td class="px-5 py-3.5 font-medium text-slate-800 dark:text-slate-100">{{ r.name }}</td>
-                <td class="px-5 py-3.5">
-                  <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ updateVersion(r.updateId) }}</span>
-                </td>
                 <td class="px-5 py-3.5">
                   <span
                     :class="[
@@ -588,8 +620,10 @@ async function confirmUpdateDelete() {
                   </button>
                 </td>
               </tr>
-              <tr v-if="runs.length === 0">
-                <td colspan="7" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
+            </tbody>
+            <tbody v-if="runs.length === 0">
+              <tr>
+                <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ $t('project.runs.empty') }}</td>
               </tr>
             </tbody>
           </table>
