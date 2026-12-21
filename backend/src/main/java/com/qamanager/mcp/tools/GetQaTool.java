@@ -27,7 +27,7 @@ public class GetQaTool implements McpTool {
 
     @Override
     public String description() {
-        return "QA 한 건의 상세(제목·본문·상태·우선순위·테스터·담당자 등)와 웹에서 볼 수 있는 주소(url)를 가져온다. "
+        return "QA 한 건의 상세(제목·본문·상태·우선순위·테스터·담당자, 나온 테스트 케이스 testCase 등)와 웹에서 볼 수 있는 주소(url)를 가져온다. "
                 + "댓글은 list_comments 로 본다.";
     }
 

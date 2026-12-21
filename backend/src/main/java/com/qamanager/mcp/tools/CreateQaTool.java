@@ -39,7 +39,9 @@ public class CreateQaTool implements McpTool {
     public String description() {
         return "QA 를 새로 등록한다. 테스터는 연결한 본인으로 지정되고 상태는 기본 '수정필요'다. "
                 + "updateId 는 list_updates 로, 담당자 id 는 list_members 로 먼저 확인한다. "
-                + "제목 200자·설명 4000자·분류 50자 이내.";
+                + "제목 200자·설명 4000자·분류 50자 이내. "
+                + "테스트 런에서 FAIL 난 항목으로 만들 때는 그 항목의 caseId(get_test_run 의 cases[].caseId)를 testCaseId 로 넘기고, "
+                + "만든 뒤 record_test_result 의 qaItemId 로 실행 항목에 연결한다. 그래야 같은 테스트 케이스에서 나온 QA 로 묶인다.";
     }
 
     @Override
@@ -58,6 +60,7 @@ public class CreateQaTool implements McpTool {
         props.put("status", Map.of("type", "string", "enum", STATUS_CODES, "description", "상태(기본 needs_fix)"));
         props.put("assignee1Id", Map.of("type", "integer", "description", "담당자 1 멤버 id"));
         props.put("assignee2Id", Map.of("type", "integer", "description", "담당자 2 멤버 id"));
+        props.put("testCaseId", Map.of("type", "integer", "description", "이 QA 가 나온 테스트 케이스 id (런에서 FAIL 로 만들 때만)"));
         props.put("createGithubIssue", Map.of("type", "boolean", "description", "true 면 연결된 GitHub repo 에 이슈도 생성(기본 false)"));
         return Map.of("type", "object", "properties", props, "required", List.of("updateId", "title"));
     }
@@ -81,7 +84,7 @@ public class CreateQaTool implements McpTool {
                 status == null ? QaStatus.NEEDS_FIX : status,
                 null, assignee1Id, assignee2Id,
                 priority == null ? QaPriority.MEDIUM : priority,
-                null, createGithubIssue, null, null);
+                null, createGithubIssue, null, null, args.optLong("testCaseId"));
         return qaItemService.create(request, memberId);
     }
 

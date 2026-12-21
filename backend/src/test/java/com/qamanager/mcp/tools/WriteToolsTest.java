@@ -77,6 +77,14 @@ class WriteToolsTest {
         assertThat(req.createGithubIssue()).isFalse();
         assertThat(req.githubRepoOwner()).isNull();
         assertThat(req.githubRepoName()).isNull();
+        assertThat(req.testCaseId()).isNull();
+    }
+
+    @Test
+    void create_qa_는_testCaseId_를_넘긴다() {
+        createQa.call(args("updateId", 5, "title", "제목", "testCaseId", 40), ME);
+
+        assertThat(captureCreate().testCaseId()).isEqualTo(40L);
     }
 
     @Test
