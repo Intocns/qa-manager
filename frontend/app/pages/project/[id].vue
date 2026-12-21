@@ -7,6 +7,7 @@ import UpdateListPanel from '~/components/feature/UpdateListPanel.vue'
 import QaStatusSummary from '~/components/feature/QaStatusSummary.vue'
 import DuplicateRunModal from '~/components/feature/testing/DuplicateRunModal.vue'
 import ReorderUpdateModal from '~/components/feature/ReorderUpdateModal.vue'
+import RunFromQaModal from '~/components/feature/RunFromQaModal.vue'
 import NewProjectModal from '~/components/feature/NewProjectModal.vue'
 import DeleteConfirmModal from '~/components/base/DeleteConfirmModal.vue'
 import TestCaseListView from '~/components/feature/testing/TestCaseListView.vue'
@@ -154,18 +155,12 @@ function updateVersion(updateId: number) {
 const shownQa = computed(() => selectedUpdate.value && !allUpdatesSelected.value
   ? (qaFiltering.value ? filteredByUpdate.value : itemsByUpdate.value).get(selectedUpdate.value.id) ?? []
   : filteredItems.value)
-/** 보이는 QA 중 런에서 나와 원본 TC 가 있는 QA */
-const qaWithCase = computed(() => shownQa.value.filter((q) => q.testCaseId != null))
-
-/** 보이는 QA 의 원본 TC 로 새 런을 연다. TC 가 없는 QA 는 빠진다고 먼저 알린다 */
-async function openRunFromQa() {
-  const caseIds = [...new Set(qaWithCase.value.map((q) => q.testCaseId!))]
-  const skipped = shownQa.value.length - qaWithCase.value.length
-  const message = [
-    t('project.runFromQa.confirm', { qa: qaWithCase.value.length, cases: caseIds.length }),
-    skipped > 0 ? t('project.runFromQa.skipped', { n: skipped }) : '',
-  ].filter(Boolean).join('\n')
-  if (!(await confirmDialog({ message, confirmLabel: t('project.runFromQa.button') }))) return
+/** 런으로 만들 수 있는 QA(테스트 케이스가 연결된 QA)가 보이는지 — 버튼 표시 */
+const hasQaWithCase = computed(() => shownQa.value.some((q) => q.testCaseId != null))
+/** QA 로 런 만들기 창에 넘길 QA — null 이면 닫힘 */
+const runFromQaItems = ref<QaItem[] | null>(null)
+function openRunFromQa(caseIds: number[]) {
+  runFromQaItems.value = null
   void router.push({ path: '/run/new', query: { project: projectId.value, cases: caseIds.join(',') } })
 }
 
@@ -686,11 +681,11 @@ async function confirmUpdateDelete() {
               <Plus class="h-3.5 w-3.5" /> {{ $t('project.updates.newUpdate') }}
             </button>
             <button
-              v-if="qaWithCase.length > 0"
+              v-if="hasQaWithCase"
               type="button"
               class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
               :title="$t('project.runFromQa.hint')"
-              @click="openRunFromQa"
+              @click="runFromQaItems = shownQa"
             >
               <PlayCircle class="h-3.5 w-3.5" /> {{ $t('project.runFromQa.button') }}
             </button>
@@ -812,6 +807,7 @@ async function confirmUpdateDelete() {
         @confirm="confirmProjectDelete"
         @cancel="projectDeleteOpen = false"
       />
+      <RunFromQaModal :items="runFromQaItems" @close="runFromQaItems = null" @confirm="openRunFromQa" />
       <DeleteConfirmModal
         :open="updateDeleteOpen"
         :title="updateDeleteTarget ? $t('project.deleteUpdate.title', { title: updateDeleteTarget.title }) : undefined"

@@ -144,9 +144,13 @@
     },
     "runFromQa": {
       "button": "Run from QA",
-      "hint": "Create a run from the test cases of the visible QA items that came from a run",
-      "confirm": "Create a run with {cases} test case(s) from {qa} QA item(s).",
-      "skipped": "{n} QA item(s) without a test case will be left out."
+      "hint": "Create a run from the test cases linked to the visible QA items",
+      "title": "Run from QA",
+      "statusLabel": "QA statuses to include",
+      "confirm": "Create a run with {cases} test case(s) linked to {qa} QA item(s).",
+      "empty": "No QA items with a linked test case in the selected statuses.",
+      "skipped": "{n} QA item(s) without a linked test case are left out.",
+      "submit": "Set up run"
     }
   }
 }
