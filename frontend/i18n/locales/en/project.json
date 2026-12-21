@@ -142,6 +142,12 @@
       "pinFailed": "Failed to change the pin.",
       "selectPrompt": "Select an update to see its QA items and test runs here.",
       "selectPromptList": "Select an update to see its QA items here."
+    },
+    "runFromQa": {
+      "button": "Run from QA",
+      "hint": "Create a run from the test cases of the visible QA items that came from a run",
+      "confirm": "Create a run with {cases} test case(s) from {qa} QA item(s).",
+      "skipped": "{n} QA item(s) without a test case will be left out."
     }
   }
 }

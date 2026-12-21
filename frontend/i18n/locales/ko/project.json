@@ -142,6 +142,12 @@
       "pinFailed": "고정 상태를 바꾸지 못했습니다.",
       "selectPrompt": "업데이트를 선택하면 QA 항목과 테스트 런이 여기에 표시됩니다.",
       "selectPromptList": "업데이트를 선택하면 QA 항목이 여기에 표시됩니다."
+    },
+    "runFromQa": {
+      "button": "QA로 런 만들기",
+      "hint": "지금 보이는 QA 중 런에서 나온 QA의 테스트 케이스로 새 런을 만듭니다",
+      "confirm": "런에서 나온 QA {qa}건의 테스트 케이스 {cases}개로 새 런을 만듭니다.",
+      "skipped": "테스트 케이스가 없는 QA {n}건은 빠집니다."
     }
   }
 }
