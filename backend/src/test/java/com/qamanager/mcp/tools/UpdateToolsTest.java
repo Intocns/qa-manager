@@ -48,10 +48,10 @@ class UpdateToolsTest {
         assertThat(config.deleteUpdateTool().call(args("updateId", 3), ME)).isEqualTo(Map.of("deleted", true, "updateId", 3L));
         verify(updates).delete(3L);
 
-        config.duplicateUpdateTool().call(args("updateId", 3, "version", "1.1.0", "title", "다음 버전", "copyQaItems", true), ME);
+        config.duplicateUpdateTool().call(args("updateId", 3, "version", "1.1.0", "title", "다음 버전", "moveQaItems", true), ME);
         ArgumentCaptor<UpdateDto.DuplicateRequest> dup = ArgumentCaptor.forClass(UpdateDto.DuplicateRequest.class);
-        verify(duplicates).duplicate(eq(3L), dup.capture());
-        assertThat(dup.getValue().copyQaItems()).isTrue();
+        verify(duplicates).duplicate(eq(3L), dup.capture(), eq(ME));
+        assertThat(dup.getValue().moveQaItems()).isTrue();
         assertThat(dup.getValue().copyTestResults()).isFalse();
 
         config.reorderUpdatesTool().call(args("projectId", 1, "updateIds", List.of(5, 3, 4)), ME);

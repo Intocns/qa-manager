@@ -18,8 +18,8 @@ const sidebar = useSidebarStore()
 const source = ref<ProjectUpdate | null>(null)
 /** 원본의 QA·테스트 런 수 — 옵션 옆에 무엇이 복제되는지 보여 준다 */
 const qaCount = ref(0)
-/** 그중 확인완료 상태 — 제외 옵션 옆에 보여 준다 */
-const confirmedQaCount = ref(0)
+/** 그중 확인완료가 아닌 QA — 이관 대상 */
+const openQaCount = ref(0)
 const runCount = ref(0)
 useHead({ title: computed(() => (source.value ? `${t('project.duplicateModal.title')} · ${source.value.version} ${source.value.title}` : '')) })
 
@@ -28,9 +28,7 @@ const loadError = ref<string | null>(null)
 const submitting = ref(false)
 const error = ref<string | null>(null)
 
-const form = reactive({ version: '', title: '', description: '', copyQaItems: false, excludeConfirmedQa: false, copyTestResults: false })
-// QA 를 복제하지 않으면 제외 옵션도 꺼 둔다
-watch(() => form.copyQaItems, (on) => { if (!on) form.excludeConfirmedQa = false })
+const form = reactive({ version: '', title: '', description: '', moveQaItems: false, copyTestResults: false })
 const initial = ref(JSON.stringify(form))
 
 const { release, goBack, left } = useLeaveGuard({
@@ -51,7 +49,7 @@ onMounted(async () => {
     form.description = u.description ?? ''
     initial.value = JSON.stringify(form)
     qaCount.value = qas.length
-    confirmedQaCount.value = qas.filter((q) => q.status === 'confirmed').length
+    openQaCount.value = qas.filter((q) => q.status !== 'confirmed').length
     runCount.value = runs.length
     source.value = u
     if (!left.value) sidebar.activeProjectId = u.projectId
@@ -107,23 +105,13 @@ async function onSubmit() {
             <span class="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{{ $t('project.duplicateModal.copyTestResultsHint') }}</span>
           </span>
         </label>
-        <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-          <label class="flex cursor-pointer items-start gap-2">
-            <input v-model="form.copyQaItems" type="checkbox" class="mt-0.5 h-3.5 w-3.5 accent-emerald-600" />
-            <span>
-              <span class="block text-sm text-slate-700 dark:text-slate-200">{{ $t('project.duplicateModal.copyQaItems', qaCount) }}</span>
-              <span class="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{{ $t('project.duplicateModal.copyQaItemsHint') }}</span>
-            </span>
-          </label>
-          <!-- QA 복제의 하위 옵션 -->
-          <label :class="['ml-5.75 mt-3 flex items-start gap-2 border-t border-slate-100 pt-3 dark:border-slate-800', form.copyQaItems ? 'cursor-pointer' : 'cursor-not-allowed opacity-50']">
-            <input v-model="form.excludeConfirmedQa" type="checkbox" :disabled="!form.copyQaItems" class="mt-0.5 h-3.5 w-3.5 accent-emerald-600" />
-            <span>
-              <span class="block text-sm text-slate-700 dark:text-slate-200">{{ $t('project.duplicateModal.excludeConfirmedQa', confirmedQaCount) }}</span>
-              <span class="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{{ $t('project.duplicateModal.excludeConfirmedQaHint') }}</span>
-            </span>
-          </label>
-        </div>
+        <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+          <input v-model="form.moveQaItems" type="checkbox" class="mt-0.5 h-3.5 w-3.5 accent-emerald-600" />
+          <span>
+            <span class="block text-sm text-slate-700 dark:text-slate-200">{{ $t('project.duplicateModal.moveQaItems', openQaCount) }}</span>
+            <span class="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{{ $t('project.duplicateModal.moveQaItemsHint', { confirmed: qaCount - openQaCount }) }}</span>
+          </span>
+        </label>
       </div>
     </fieldset>
     <UpdateFormFields

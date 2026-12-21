@@ -205,12 +205,10 @@ export interface UpdateDuplicateRequest {
   title: string
   /** 생략하면 원본 내용을 쓴다. */
   description?: string
-  /** QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결 제외). */
-  copyQaItems: boolean
+  /** 확인완료가 아닌 QA 를 새 업데이트로 이관 (복제하지 않음 — 번호·코멘트·이력이 따라간다). */
+  moveQaItems: boolean
   /** 실행 결과·메모·종료 여부까지 복제. false 면 모두 대기 상태. */
   copyTestResults: boolean
-  /** QA 를 복제할 때 확인완료 상태는 빼고 가져온다 (copyQaItems 가 false 면 무시). */
-  excludeConfirmedQa?: boolean
 }
 
 /* ─────────────── QA Item ─────────────── */

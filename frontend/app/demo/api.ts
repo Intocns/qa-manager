@@ -786,17 +786,14 @@ const ROUTES: Route[] = [
         updatedAt: now,
       }
       db.state.updates.push(copy)
-      const qaIds = new Map<number, number>()
-      if (req.copyQaItems) {
-        for (const q of db.state.qa.filter((x) => x.updateId === src.id)) {
-          if (req.excludeConfirmedQa && q.status === 'confirmed') continue
-          const id = db.nextId()
-          qaIds.set(q.id, id)
-          db.state.qa.push({ ...q, id, updateId: copy.id, images: [...q.images], githubIssue: null, createdAt: now, updatedAt: now })
+      // 서버와 같이 확인완료가 아닌 QA 는 복제하지 않고 새 업데이트로 옮긴다 (QA 번호가 같아 런의 QA 링크도 그대로)
+      if (req.moveQaItems) {
+        for (const q of db.state.qa) {
+          if (q.updateId === src.id && q.status !== 'confirmed') q.updateId = copy.id
         }
       }
       for (const run of db.state.testRuns.filter((r) => r.updateId === src.id)) {
-        copyRun(db, run, { updateId: copy.id, name: run.name, keepResults: req.copyTestResults, qaIds })
+        copyRun(db, run, { updateId: copy.id, name: run.name, keepResults: req.copyTestResults, qaIds: new Map() })
       }
       db.save()
       return db.updateDto(copy)
@@ -806,7 +803,10 @@ const ROUTES: Route[] = [
     method: 'DELETE',
     pattern: /^\/api\/updates\/(\d+)$/,
     handler: ({ params, db }) => {
-      cascadeDeleteUpdates(db, [Number(params[0])])
+      const id = Number(params[0])
+      const open = db.state.qa.filter((q) => q.updateId === id && q.status !== 'confirmed').length
+      if (open > 0) throw apiError(409, 'CONFLICT', tr('demo.api.updateHasOpenQa', `미해결 QA ${open}건이 있어 삭제할 수 없습니다. QA 를 다른 업데이트로 옮긴 뒤 삭제하세요.`, { n: open }))
+      cascadeDeleteUpdates(db, [id])
       db.save()
       return null
     },

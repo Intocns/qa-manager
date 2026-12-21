@@ -1,8 +1,11 @@
 package com.qamanager.projectupdate;
 
 import com.qamanager.common.ApiException;
+import com.qamanager.member.TeamMember;
+import com.qamanager.member.TeamMemberRepository;
+import com.qamanager.qa.item.QaHistory;
+import com.qamanager.qa.item.QaHistoryRepository;
 import com.qamanager.qa.item.QaItem;
-import com.qamanager.qa.item.QaItemImage;
 import com.qamanager.qa.item.QaItemRepository;
 import com.qamanager.qa.shared.QaStatus;
 import com.qamanager.testing.TestCaseRepository;
@@ -14,13 +17,15 @@ import com.qamanager.testing.TestRunSuiteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
  * 업데이트 복제. 원본과 같은 프로젝트에 새 업데이트(진행중)를 만들고 테스트 런을 옮겨 담는다.
- * QA 항목과 실행 결과는 요청 옵션에 따라 복제한다.
- * QA 복제는 알림·GitHub 이슈를 만들지 않도록 QA 생성 이벤트를 발행하지 않는다.
+ * 실행 결과는 옵션에 따라 복제하고, QA 는 복제하지 않고 옵션에 따라 미해결 QA 를 새 업데이트로 이관한다
+ * (같은 버그를 다음 패치로 넘기는 것 — QA 번호·코멘트·이력·GitHub 이슈가 그대로 따라간다).
+ * 이관은 QA 이력에 업데이트 이동만 남기고 알림은 보내지 않는다.
  */
 @Service
 public class UpdateDuplicateService {
@@ -31,23 +36,29 @@ public class UpdateDuplicateService {
     private final TestRunCaseRepository runCaseRepository;
     private final TestRunSuiteRepository runSuiteRepository;
     private final TestCaseRepository caseRepository;
+    private final QaHistoryRepository historyRepository;
+    private final TeamMemberRepository memberRepository;
 
     public UpdateDuplicateService(ProjectUpdateRepository updateRepository,
                                   QaItemRepository qaRepository,
                                   TestRunRepository runRepository,
                                   TestRunCaseRepository runCaseRepository,
                                   TestRunSuiteRepository runSuiteRepository,
-                                  TestCaseRepository caseRepository) {
+                                  TestCaseRepository caseRepository,
+                                  QaHistoryRepository historyRepository,
+                                  TeamMemberRepository memberRepository) {
         this.updateRepository = updateRepository;
         this.qaRepository = qaRepository;
         this.runRepository = runRepository;
         this.runCaseRepository = runCaseRepository;
         this.runSuiteRepository = runSuiteRepository;
         this.caseRepository = caseRepository;
+        this.historyRepository = historyRepository;
+        this.memberRepository = memberRepository;
     }
 
     @Transactional
-    public UpdateDto.Response duplicate(Long sourceId, UpdateDto.DuplicateRequest req) {
+    public UpdateDto.Response duplicate(Long sourceId, UpdateDto.DuplicateRequest req, Long memberId) {
         ProjectUpdate source = updateRepository.findById(sourceId)
             .orElseThrow(() -> ApiException.notFound("업데이트를 찾을 수 없습니다. id=" + sourceId));
         Long projectId = source.getProject().getId();
@@ -60,31 +71,29 @@ public class UpdateDuplicateService {
             source.getProject(), req.version().trim(), req.title().trim(), description,
             UpdateStatus.IN_PROGRESS, sortOrder));
 
-        Map<Long, Long> qaIdMap = req.copyQaItems()
-            ? copyQaItems(sourceId, copy, Boolean.TRUE.equals(req.excludeConfirmedQa())) : Map.of();
-        copyRuns(sourceId, copy.getId(), req.copyTestResults(), qaIdMap);
+        if (req.moveQaItems()) moveQaItems(source, copy, memberId);
+        copyRuns(sourceId, copy.getId(), req.copyTestResults());
         return UpdateDto.Response.from(copy);
     }
 
-    /** excludeConfirmed 면 확인완료 QA 는 건너뛴다. @return 원본 QA id → 복제된 QA id */
-    private Map<Long, Long> copyQaItems(Long sourceId, ProjectUpdate target, boolean excludeConfirmed) {
-        Map<Long, Long> idMap = new HashMap<>();
-        for (QaItem src : qaRepository.findAllByProjectUpdateIdOrderByIdAsc(sourceId)) {
-            if (excludeConfirmed && src.getStatus() == QaStatus.CONFIRMED) continue;
-            QaItem item = new QaItem(target, src.getTitle(), src.getDescription(), src.getCategory(),
-                src.getStatus(), src.getTester(), src.getAssignee1(), src.getAssignee2(), src.getPriority());
-            item.replaceImages(src.getImages().stream().map(QaItemImage::getImageUrl).toList());
-            item.setTestCaseId(src.getTestCaseId());
-            idMap.put(src.getId(), qaRepository.save(item).getId());
+    /** 확인완료가 아닌 QA 를 새 업데이트로 옮긴다. QA 를 손으로 옮길 때와 같은 이력을 남긴다. */
+    private void moveQaItems(ProjectUpdate source, ProjectUpdate target, Long memberId) {
+        TeamMember changedBy = memberId == null ? null : memberRepository.getReferenceById(memberId);
+        List<QaHistory> moves = new ArrayList<>();
+        for (QaItem q : qaRepository.findAllByProjectUpdateIdOrderByIdAsc(source.getId())) {
+            if (q.getStatus() == QaStatus.CONFIRMED) continue;
+            moves.add(new QaHistory(q, "update", source.getVersion(), target.getVersion(), changedBy,
+                source.getId(), target.getId()));
+            q.setProjectUpdate(target);
         }
-        return idMap;
+        historyRepository.saveAll(moves);
     }
 
-    private void copyRuns(Long sourceId, Long targetId, boolean keepResults, Map<Long, Long> qaIdMap) {
+    /** 실행 항목의 QA 링크는 그대로 둔다 — 이관한 QA 는 번호가 같아 새 업데이트의 런에서도 같은 QA 를 가리킨다. */
+    private void copyRuns(Long sourceId, Long targetId, boolean keepResults) {
         for (TestRun src : runRepository.findByUpdateIdOrderByIdAsc(sourceId)) {
             TestRun run = runRepository.save(TestRun.copyOf(src, targetId, keepResults));
-            // QA 도 복제했으면 복제본을 가리키고, 아니면 원본 QA 링크를 유지한다.
-            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, qaIdMap, caseRepository);
+            TestRunCopier.copyItems(runSuiteRepository, runCaseRepository, src.getId(), run.getId(), keepResults, Map.of(), caseRepository);
         }
     }
 }

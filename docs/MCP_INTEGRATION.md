@@ -29,9 +29,9 @@ Claude 같은 AI 도구가 내 계정으로 QA Manager 의 QA 를 조회하고, 
 | `toggle_comment_reaction` | `qa:write` | 댓글 이모지 반응 달기 / 떼기 | `commentId` `emoji` |
 | `create_update` | `qa:write` | 프로젝트에 업데이트(버전) 생성 — `description` 은 화면의 '내용'(Markdown) | `projectId` `version` `title` `description?` `status?` |
 | `update_update` | `qa:write` | 업데이트 수정 — 버전·제목·내용(`description`, Markdown)·상태 (보낸 항목만) | `updateId` `version?` `title?` `description?` `status?` |
-| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상, QA·결과는 선택. `excludeConfirmedQa` 면 확인완료 QA 제외) | `updateId` `version` `title` `copyQaItems?` `copyTestResults?` `excludeConfirmedQa?` |
+| `duplicate_update` | `qa:write` | 업데이트를 새 버전으로 복제 (런은 항상. `moveQaItems` 면 확인완료가 아닌 QA 를 새 업데이트로 이관, `copyTestResults` 면 결과도) | `updateId` `version` `title` `moveQaItems?` `copyTestResults?` |
 | `reorder_updates` | `qa:write` | 업데이트 노출 순서 변경 (프로젝트의 업데이트 id 전부) | `projectId` `updateIds[]` |
-| `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께) | `updateId` |
+| `delete_update` | `qa:write` | 업데이트 삭제 (QA·런 함께). 미해결 QA 가 있으면 거절 | `updateId` |
 | `list_test_suites` | `qa:read` | 테스트 스위트(시나리오) 목록 — 중요도·사전조건·예상결과 포함 | `projectId` |
 | `list_test_cases` | `qa:read` | 테스트 케이스 목록(스텝 포함, 스위트 안 순서), 스위트·제목으로 거르기 | `projectId` `suiteId?` `text?` `limit?` `offset?` |
 | `list_test_case_runs` | `qa:read` | 케이스가 들어간 런별 결과 (최신 런부터) | `caseId` |

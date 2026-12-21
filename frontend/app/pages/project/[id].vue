@@ -416,13 +416,25 @@ function openUpdateDuplicate(u: ProjectUpdate) {
   void router.push(`/update/${u.id}/duplicate`)
 }
 function openUpdateDelete(u: ProjectUpdate) {
+  // 업데이트를 지우면 QA 도 지워진다 — 서버가 미해결 QA 가 있으면 거절하므로 미리 알린다
+  const open = items.value.filter((q) => q.updateId === u.id && q.status !== 'confirmed').length
+  if (open > 0) {
+    void alertDialog({ message: t('project.deleteUpdate.hasOpenQa', { n: open }) })
+    return
+  }
   updateDeleteTarget.value = u
   updateDeleteOpen.value = true
 }
 async function confirmUpdateDelete() {
   if (!updateDeleteTarget.value) return
   const id = updateDeleteTarget.value.id
-  await updatesApi.remove(id)
+  try {
+    await updatesApi.remove(id)
+  } catch (e: any) {
+    updateDeleteOpen.value = false
+    await alertDialog({ message: e?.data?.message ?? t('common.state.error') })
+    return
+  }
   updates.value = updates.value.filter((u) => u.id !== id)
   // 해당 업데이트에 속한 QA 항목도 화면에서 즉시 제거 (백엔드 cascade 정책에 따름)
   items.value = items.value.filter((q) => q.updateId !== id)

@@ -25,7 +25,8 @@
       "adminOnly": "Only admins can use this feature.",
       "cannotChangeOwnRole": "You cannot change your own permission.",
       "invalidAccountRole": "Invalid permission value.",
-      "noSubOwner": "This scenario has no backup owner."
+      "noSubOwner": "This scenario has no backup owner.",
+      "updateHasOpenQa": "Can't delete: {n} open QA item(s). Move them to another update first."
     }
   }
 }

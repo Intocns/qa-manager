@@ -49,17 +49,15 @@ public class UpdateDto {
 
     /**
      * 업데이트 복제. 테스트 런(실행 항목)은 항상 함께 복제한다.
-     * copyQaItems: QA 항목도 새 QA 로 복제 (코멘트·변경 이력·GitHub 이슈 연결은 제외).
+     * moveQaItems: 확인완료가 아닌 QA 를 새 업데이트로 이관 (복제하지 않는다 — 번호·코멘트·이력이 그대로 따라간다).
      * copyTestResults: 실행 결과(결과·메모·QA 링크·종료 여부)도 그대로 복제. false 면 모두 대기 상태로 시작.
-     * excludeConfirmedQa: QA 를 복제할 때 확인완료 상태는 빼고 가져온다 (생략하면 false, copyQaItems 가 false 면 무시).
      */
     public record DuplicateRequest(
         @NotBlank @Size(max = 50) String version,
         @NotBlank @Size(max = 200) String title,
         @Size(max = 4000) String description,
-        boolean copyQaItems,
-        boolean copyTestResults,
-        Boolean excludeConfirmedQa
+        boolean moveQaItems,
+        boolean copyTestResults
     ) {}
 
     /** 프로젝트의 전체 업데이트 ID를 노출 순서(위→아래)대로 담아야 한다. */

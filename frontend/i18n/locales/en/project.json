@@ -49,7 +49,8 @@
     },
     "deleteUpdate": {
       "title": "Delete update '{title}'?",
-      "message": "QA items in this update may also be affected. Are you sure you want to delete it?"
+      "message": "Confirmed QA items and test runs in this update are deleted too. Are you sure?",
+      "hasOpenQa": "Can't delete this update: {n} open QA item(s). Move them to another update or mark them confirmed first."
     },
     "form": {
       "create": "Create",
@@ -124,13 +125,11 @@
       "runsAlways": "1 test run is always copied, filled with the current test case content. | {n} test runs are always copied, filled with the current test case content.",
       "copyTestResults": "Also copy test results",
       "copyTestResultsHint": "Keeps results, notes and closed state. When off, every run item starts as pending. Cases edited since the run start as pending either way.",
-      "copyQaItems": "Also copy 1 QA item | Also copy {n} QA items",
-      "copyQaItemsHint": "Copies title, description, status, priority, people and attachments into new QA items. Comments, change history and GitHub issue links are not copied.",
-      "excludeConfirmedQa": "Leave out 1 confirmed item | Leave out {n} confirmed items",
-      "excludeConfirmedQaHint": "QA items already confirmed are not carried over to the new update.",
       "submit": "Duplicate",
       "submitting": "Duplicating…",
-      "failed": "Failed to duplicate the update."
+      "failed": "Failed to duplicate the update.",
+      "moveQaItems": "Move 1 open QA item to the new update | Move {n} open QA items to the new update",
+      "moveQaItemsHint": "Moved, not copied — QA numbers, comments, change history and GitHub issue links come along. {confirmed} confirmed item(s) stay in this update."
     },
     "updateList": {
       "label": "Updates",
