@@ -34,7 +34,8 @@
       "fix_done": "Fixed",
       "confirmed": "Verified",
       "on_hold": "On Hold",
-      "needs_recheck": "Recheck"
+      "needs_recheck": "Recheck",
+      "not_applicable": "N/A"
     },
     "updateStatus": {
       "in_progress": "In Progress",

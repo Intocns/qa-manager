@@ -34,7 +34,8 @@
       "fix_done": "수정완료",
       "confirmed": "확인완료",
       "on_hold": "보류",
-      "needs_recheck": "추가확인필요"
+      "needs_recheck": "추가확인필요",
+      "not_applicable": "해당없음"
     },
     "updateStatus": {
       "in_progress": "진행중",

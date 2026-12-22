@@ -15,6 +15,7 @@ const config: Record<string, { key: string; cls: string }> = {
   confirmed:     { key: 'common.qaStatus.confirmed',     cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
   on_hold:       { key: 'common.qaStatus.on_hold',       cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
   needs_recheck: { key: 'common.qaStatus.needs_recheck', cls: 'bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400' },
+  not_applicable: { key: 'common.qaStatus.not_applicable', cls: 'bg-zinc-50 text-zinc-400 dark:bg-zinc-800/60 dark:text-zinc-500' },
   // Update
   testing:     { key: 'common.updateStatus.testing',  cls: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
   released:    { key: 'common.updateStatus.released', cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },

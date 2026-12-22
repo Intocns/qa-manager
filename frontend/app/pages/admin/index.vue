@@ -8,7 +8,7 @@ import {
 } from '@lucide/vue'
 import StatsCard from '~/components/feature/StatsCard.vue'
 import AppSelect from '~/components/base/AppSelect.vue'
-import { useSelectOptions } from '~/composables/useSelectOptions'
+import { isClosedQaStatus, useSelectOptions } from '~/composables/useSelectOptions'
 import type { Project, ProjectStatus, ProjectUpdate, QaItem, QaPriority, QaStatus, QaStatusUpper } from '~/types/api'
 
 const router = useRouter()
@@ -58,7 +58,7 @@ const stats = computed(() => ({
   totalProjects: projects.value.length,
   totalQA: qas.value.length,
   activeProjects: projects.value.filter((p) => p.status === 'active').length,
-  criticalQA: qas.value.filter((q) => q.priority === 'critical' && q.status !== 'fix_done' && q.status !== 'confirmed').length,
+  criticalQA: qas.value.filter((q) => q.priority === 'critical' && q.status !== 'fix_done' && !isClosedQaStatus(q.status)).length,
 }))
 
 const updateToProject = computed(() => {
@@ -91,6 +91,7 @@ const qaStatusConfig: Record<QaStatus, { label: string; color: string; bg: strin
   confirmed:     { label: 'common.qaStatus.confirmed',     color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-500/10' },
   on_hold:       { label: 'common.qaStatus.on_hold',       color: 'text-slate-600 dark:text-slate-300',     bg: 'bg-slate-100 dark:bg-slate-800' },
   needs_recheck: { label: 'common.qaStatus.needs_recheck', color: 'text-purple-600 dark:text-purple-400',   bg: 'bg-purple-50 dark:bg-purple-500/10' },
+  not_applicable: { label: 'common.qaStatus.not_applicable', color: 'text-zinc-400 dark:text-zinc-500',     bg: 'bg-zinc-50 dark:bg-zinc-800/60' },
 }
 
 const priorityConfig: Record<QaPriority, { label: string; color: string }> = {

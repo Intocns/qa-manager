@@ -54,6 +54,7 @@ const STATUS_META: { key: QaStatus; cls: string }[] = [
   { key: 'confirmed',     cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
   { key: 'on_hold',       cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
   { key: 'needs_recheck', cls: 'bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400' },
+  { key: 'not_applicable', cls: 'bg-zinc-50 text-zinc-400 dark:bg-zinc-800/60 dark:text-zinc-500' },
 ]
 const statusCounts = computed(() =>
   STATUS_META

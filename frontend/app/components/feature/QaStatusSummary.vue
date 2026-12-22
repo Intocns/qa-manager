@@ -13,6 +13,7 @@ interface Counts {
   confirmed: number
   onHold: number
   needsRecheck: number
+  notApplicable: number
   critical: number
 }
 const props = defineProps<{ stats: Counts }>()
@@ -25,8 +26,9 @@ const segments = computed(() => [
   { key: 'confirmed', count: props.stats.confirmed, cls: 'bg-emerald-400/90 dark:bg-emerald-500/70' },
   { key: 'on_hold', count: props.stats.onHold, cls: 'bg-slate-300 dark:bg-slate-500/70' },
   { key: 'needs_recheck', count: props.stats.needsRecheck, cls: 'bg-purple-400 dark:bg-purple-500/70' },
+  { key: 'not_applicable', count: props.stats.notApplicable, cls: 'bg-zinc-200 dark:bg-zinc-600/70' },
 ])
-const rate = computed(() => (props.stats.total > 0 ? Math.round((props.stats.confirmed / props.stats.total) * 100) : 0))
+const rate = computed(() => (props.stats.total > 0 ? Math.round(((props.stats.confirmed + props.stats.notApplicable) / props.stats.total) * 100) : 0))
 function pct(n: number) {
   return props.stats.total > 0 ? (n / props.stats.total) * 100 : 0
 }

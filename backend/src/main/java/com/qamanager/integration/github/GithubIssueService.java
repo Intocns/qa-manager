@@ -22,7 +22,7 @@ import java.util.List;
  * 정책:
  * - 메인 트랜잭션과 분리 (@Async + 새 트랜잭션, 커밋 후 호출). GitHub 실패가 QA 저장에 영향 없도록.
  * - 미설정/미연결이면 조용히 skip (Teams 발송과 동일한 no-op 게이트).
- * - 상태 매핑: fix_done/confirmed → close, needs_fix/in_progress/needs_recheck → reopen, on_hold → 유지.
+ * - 상태 매핑: fix_done/confirmed/not_applicable → close, needs_fix/in_progress/needs_recheck → reopen, on_hold → 유지.
  */
 @Service
 public class GithubIssueService {
@@ -136,7 +136,7 @@ public class GithubIssueService {
 
     /** QA 상태 → 이슈 목표 상태. null 이면 변경하지 않음 (on_hold 등). */
     static String targetIssueState(String statusCode) {
-        if (QaStatus.FIX_DONE.getCode().equals(statusCode) || QaStatus.CONFIRMED.getCode().equals(statusCode)) {
+        if (QaStatus.FIX_DONE.getCode().equals(statusCode) || QaStatus.CLOSED_CODES.contains(statusCode)) {
             return QaGithubIssue.STATE_CLOSED;
         }
         if (QaStatus.NEEDS_FIX.getCode().equals(statusCode)

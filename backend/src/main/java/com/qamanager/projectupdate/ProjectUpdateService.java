@@ -96,7 +96,7 @@ public class ProjectUpdateService {
             throw ApiException.notFound("업데이트를 찾을 수 없습니다. id=" + id);
         }
         // 업데이트를 지우면 QA 도 함께 지워진다(FK CASCADE). 이관돼 이전 업데이트부터 이어 온 QA 를 잃지 않도록 막는다.
-        long open = qaRepository.countByProjectUpdateIdAndStatusNot(id, QaStatus.CONFIRMED.getCode());
+        long open = qaRepository.countByProjectUpdateIdAndStatusNotIn(id, QaStatus.CLOSED_CODES);
         if (open > 0) {
             throw ApiException.conflict("미해결 QA " + open + "건이 있어 삭제할 수 없습니다. QA 를 다른 업데이트로 옮긴 뒤 삭제하세요.");
         }

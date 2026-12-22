@@ -3,7 +3,9 @@ import type { AccountRole, ProjectStatus, QaPriority, QaStatus, TestCasePriority
 /** AppSelect 의 기본 옵션 모양 */
 export type SelectOption<V = string | number | null> = { value: V; label: string }
 
-export const QA_STATUS_KEYS: QaStatus[] = ['needs_fix', 'in_progress', 'fix_done', 'confirmed', 'on_hold', 'needs_recheck']
+export const QA_STATUS_KEYS: QaStatus[] = ['needs_fix', 'in_progress', 'fix_done', 'confirmed', 'on_hold', 'needs_recheck', 'not_applicable']
+/** 종료 상태 — 미해결 QA 집계·업데이트 이관에서 뺀다 (백엔드 QaStatus.CLOSED_CODES 와 같게) */
+export const isClosedQaStatus = (s: QaStatus) => s === 'confirmed' || s === 'not_applicable'
 export const QA_PRIORITY_KEYS: QaPriority[] = ['low', 'medium', 'high', 'critical']
 /** 테스트 케이스 중요도 — 낮은 것부터 (정렬 인덱스용) */
 export const TEST_PRIORITY_KEYS: TestCasePriority[] = ['P2', 'P1', 'P0']

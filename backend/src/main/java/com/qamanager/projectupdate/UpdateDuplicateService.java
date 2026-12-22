@@ -76,12 +76,12 @@ public class UpdateDuplicateService {
         return UpdateDto.Response.from(copy);
     }
 
-    /** 확인완료가 아닌 QA 를 새 업데이트로 옮긴다. QA 를 손으로 옮길 때와 같은 이력을 남긴다. */
+    /** 종료(확인완료·해당없음)되지 않은 QA 를 새 업데이트로 옮긴다. QA 를 손으로 옮길 때와 같은 이력을 남긴다. */
     private void moveQaItems(ProjectUpdate source, ProjectUpdate target, Long memberId) {
         TeamMember changedBy = memberId == null ? null : memberRepository.getReferenceById(memberId);
         List<QaHistory> moves = new ArrayList<>();
         for (QaItem q : qaRepository.findAllByProjectUpdateIdOrderByIdAsc(source.getId())) {
-            if (q.getStatus() == QaStatus.CONFIRMED) continue;
+            if (q.getStatus().isClosed()) continue;
             moves.add(new QaHistory(q, "update", source.getVersion(), target.getVersion(), changedBy,
                 source.getId(), target.getId()));
             q.setProjectUpdate(target);

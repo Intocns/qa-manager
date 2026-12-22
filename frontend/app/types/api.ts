@@ -219,6 +219,7 @@ export type QaStatus =
   | 'confirmed'      // 확인완료
   | 'on_hold'        // 보류
   | 'needs_recheck'  // 추가확인필요
+  | 'not_applicable' // 해당없음 (종료)
 
 export type QaStatusUpper =
   | 'NEEDS_FIX'
@@ -227,6 +228,7 @@ export type QaStatusUpper =
   | 'CONFIRMED'
   | 'ON_HOLD'
   | 'NEEDS_RECHECK'
+  | 'NOT_APPLICABLE'
 export type QaPriority = 'low' | 'medium' | 'high' | 'critical'
 
 export interface QaItem {
@@ -278,6 +280,7 @@ export interface QaDashboardStats {
   confirmed: number
   onHold: number
   needsRecheck: number
+  notApplicable: number
   critical: number
   byProject: QaProjectSummary[]
 }

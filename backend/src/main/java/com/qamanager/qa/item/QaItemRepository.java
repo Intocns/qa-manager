@@ -26,8 +26,8 @@ public interface QaItemRepository extends JpaRepository<QaItem, Long>, JpaSpecif
     @EntityGraph(attributePaths = {"projectUpdate", "tester", "assignee1", "assignee2"})
     Page<QaItem> findAll(Specification<QaItem> spec, Pageable pageable);
 
-    /** 업데이트 삭제 가드 — 그 업데이트의 미해결(확인완료가 아닌) QA 수. status 는 코드 문자열. */
-    long countByProjectUpdateIdAndStatusNot(Long updateId, String status);
+    /** 업데이트 삭제 가드 — 그 업데이트의 미해결(종료 상태가 아닌) QA 수. status 는 코드 문자열. */
+    long countByProjectUpdateIdAndStatusNotIn(Long updateId, java.util.Collection<String> statuses);
 
     /** 업데이트 복제용 — 한 업데이트의 QA 를 등록 순서대로. */
     @EntityGraph(attributePaths = {"tester", "assignee1", "assignee2"})
