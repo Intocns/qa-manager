@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import FormPage from '~/components/base/FormPage.vue'
 import UpdateFormFields from '~/components/feature/UpdateFormFields.vue'
+import { isClosedQaStatus } from '~/composables/useSelectOptions'
 import { UPDATE_CONTENT_MAX, type ProjectUpdate } from '~/types/api'
 
 /** 업데이트 복제 — /update/1/duplicate */
@@ -49,7 +50,7 @@ onMounted(async () => {
     form.description = u.description ?? ''
     initial.value = JSON.stringify(form)
     qaCount.value = qas.length
-    openQaCount.value = qas.filter((q) => q.status !== 'confirmed').length
+    openQaCount.value = qas.filter((q) => !isClosedQaStatus(q.status)).length
     runCount.value = runs.length
     source.value = u
     if (!left.value) sidebar.activeProjectId = u.projectId

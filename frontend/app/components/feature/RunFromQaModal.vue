@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppDialog from '~/components/base/AppDialog.vue'
-import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
+import { isClosedQaStatus, QA_STATUS_KEYS } from '~/composables/useSelectOptions'
 import type { QaItem, QaStatus } from '~/types/api'
 
 /**
@@ -18,6 +18,7 @@ const STATUS_CLS: Record<QaStatus, string> = {
   confirmed: 'border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400',
   on_hold: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200',
   needs_recheck: 'border-purple-200 bg-purple-50 text-purple-600 dark:border-purple-500/30 dark:bg-purple-500/10 dark:text-purple-400',
+  not_applicable: 'border-zinc-200 bg-zinc-50 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-500',
 }
 const IDLE_CLS = 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60'
 
@@ -34,7 +35,7 @@ const statuses = computed(() => QA_STATUS_KEYS.filter((s) => counts.value.has(s)
 const picked = ref(new Set<QaStatus>())
 watch(() => props.items, (items) => {
   if (!items) return
-  const open = statuses.value.filter((s) => s !== 'confirmed')
+  const open = statuses.value.filter((s) => !isClosedQaStatus(s))
   picked.value = new Set(open.length > 0 ? open : statuses.value)
 }, { immediate: true })
 

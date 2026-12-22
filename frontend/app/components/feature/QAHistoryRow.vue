@@ -34,7 +34,7 @@ function fieldLabel(field: string): string {
 }
 
 // status / priority 의 oldValue·newValue 는 영어 code 로 저장되므로 표시 시 현재 언어로 변환.
-const STATUS_VALUES = new Set(['needs_fix', 'in_progress', 'fix_done', 'confirmed', 'on_hold', 'needs_recheck'])
+const STATUS_VALUES = new Set(['needs_fix', 'in_progress', 'fix_done', 'confirmed', 'on_hold', 'needs_recheck', 'not_applicable'])
 const PRIORITY_VALUES = new Set(['low', 'medium', 'high', 'critical'])
 
 function displayValue(field: string, value: string | null | undefined): string {

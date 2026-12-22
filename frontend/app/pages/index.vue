@@ -91,7 +91,7 @@ if (import.meta.client) {
 
 const EMPTY_STATS: QaDashboardStats = {
   total: 0, needsFix: 0, inProgress: 0, fixDone: 0, confirmed: 0,
-  onHold: 0, needsRecheck: 0, critical: 0, byProject: [],
+  onHold: 0, needsRecheck: 0, notApplicable: 0, critical: 0, byProject: [],
 }
 
 // '내 작업만' 체크 시 내가 테스터/담당자로 지정된 QA 기준 집계로 전환한다.

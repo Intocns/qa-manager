@@ -127,7 +127,7 @@ public class QaItemService {
             if (QaPriority.CRITICAL.getCode().equals(priority)) critical += cnt;
             long[] p = byProject.computeIfAbsent(projectId, k -> new long[3]);
             p[0] += cnt;
-            if (QaStatus.FIX_DONE.getCode().equals(status) || QaStatus.CONFIRMED.getCode().equals(status)) {
+            if (QaStatus.FIX_DONE.getCode().equals(status) || QaStatus.CLOSED_CODES.contains(status)) {
                 p[1] += cnt;
             }
             if (QaStatus.NEEDS_FIX.getCode().equals(status)) {
@@ -142,6 +142,7 @@ public class QaItemService {
             byStatus.getOrDefault(QaStatus.CONFIRMED.getCode(), 0L),
             byStatus.getOrDefault(QaStatus.ON_HOLD.getCode(), 0L),
             byStatus.getOrDefault(QaStatus.NEEDS_RECHECK.getCode(), 0L),
+            byStatus.getOrDefault(QaStatus.NOT_APPLICABLE.getCode(), 0L),
             critical,
             byProject.entrySet().stream()
                 .map(e -> new QaDto.ProjectSummary(e.getKey(), e.getValue()[0], e.getValue()[1], e.getValue()[2]))

@@ -16,7 +16,7 @@ import TestFlowView from '~/components/feature/testing/TestFlowView.vue'
 import PlatformProgress from '~/components/feature/testing/PlatformProgress.vue'
 import ProjectQaFilterBar from '~/components/feature/ProjectQaFilterBar.vue'
 import ProjectQaTable from '~/components/feature/ProjectQaTable.vue'
-import { QA_STATUS_KEYS } from '~/composables/useSelectOptions'
+import { isClosedQaStatus, QA_STATUS_KEYS } from '~/composables/useSelectOptions'
 import { applyQaFilter, saveQaFilter } from '~/utils/qaFilter'
 import { mergeQuery, queryId } from '~/utils/queryState'
 import {
@@ -251,13 +251,14 @@ const stats = computed(() => {
     confirmed: count('confirmed'),
     onHold: count('on_hold'),
     needsRecheck: count('needs_recheck'),
+    notApplicable: count('not_applicable'),
     critical: list.filter((q) => q.priority === 'critical').length,
   }
 })
 
 // 프로젝트 헤더/목록 요약은 '내 작업만' 필터와 무관하게 전체 기준을 유지한다.
 const resolvedAll = computed(
-  () => items.value.filter((q) => q.status === 'fix_done' || q.status === 'confirmed').length,
+  () => items.value.filter((q) => q.status === 'fix_done' || isClosedQaStatus(q.status)).length,
 )
 
 /* '배포완료 숨기기' 토글 (localStorage 영속) */
@@ -422,7 +423,7 @@ function openUpdateDuplicate(u: ProjectUpdate) {
 }
 function openUpdateDelete(u: ProjectUpdate) {
   // 업데이트를 지우면 QA 도 지워진다 — 서버가 미해결 QA 가 있으면 거절하므로 미리 알린다
-  const open = items.value.filter((q) => q.updateId === u.id && q.status !== 'confirmed').length
+  const open = items.value.filter((q) => q.updateId === u.id && !isClosedQaStatus(q.status)).length
   if (open > 0) {
     void alertDialog({ message: t('project.deleteUpdate.hasOpenQa', { n: open }) })
     return

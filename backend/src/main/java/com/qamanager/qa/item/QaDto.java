@@ -98,11 +98,12 @@ public class QaDto {
         long confirmed,
         long onHold,
         long needsRecheck,
+        long notApplicable,
         long critical,
         List<ProjectSummary> byProject
     ) {}
 
-    /** 프로젝트별 QA 개수/해결(수정완료+확인완료) 개수/수정필요 개수(사이드바 배지). */
+    /** 프로젝트별 QA 개수/해결(수정완료+확인완료+해당없음) 개수/수정필요 개수(사이드바 배지). */
     public record ProjectSummary(Long projectId, long count, long resolved, long needsFix) {}
 
     public record CreateRequest(

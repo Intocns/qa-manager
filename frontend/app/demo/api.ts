@@ -33,6 +33,7 @@ import { useNuxtApp } from '#app'
 import type { DemoComment, DemoProject, DemoQa, DemoTestCase, DemoTestFlow, DemoTestRun, DemoTestRunCase, DemoTestRunSuite, DemoTestSuite, DemoUpdate } from './types'
 import { DemoDb, getDemoDb } from './db'
 import { suiteTitle } from '~/utils/caseRows'
+import { isClosedQaStatus } from '~/composables/useSelectOptions'
 import { combineSlots, hasSubRecord, PLATFORM_KEYS, PLATFORM_LABELS, platformKey, platformKeysOf, platformOf, slotResult } from '~/utils/testRunMetrics'
 import type { PlatformKey } from '~/utils/testRunMetrics'
 import { activePlatforms, ownersFromRun } from '~/utils/testRunSetup'
@@ -789,7 +790,7 @@ const ROUTES: Route[] = [
       // 서버와 같이 확인완료가 아닌 QA 는 복제하지 않고 새 업데이트로 옮긴다 (QA 번호가 같아 런의 QA 링크도 그대로)
       if (req.moveQaItems) {
         for (const q of db.state.qa) {
-          if (q.updateId === src.id && q.status !== 'confirmed') q.updateId = copy.id
+          if (q.updateId === src.id && !isClosedQaStatus(q.status)) q.updateId = copy.id
         }
       }
       for (const run of db.state.testRuns.filter((r) => r.updateId === src.id)) {
@@ -804,7 +805,7 @@ const ROUTES: Route[] = [
     pattern: /^\/api\/updates\/(\d+)$/,
     handler: ({ params, db }) => {
       const id = Number(params[0])
-      const open = db.state.qa.filter((q) => q.updateId === id && q.status !== 'confirmed').length
+      const open = db.state.qa.filter((q) => q.updateId === id && !isClosedQaStatus(q.status)).length
       if (open > 0) throw apiError(409, 'CONFLICT', tr('demo.api.updateHasOpenQa', `미해결 QA ${open}건이 있어 삭제할 수 없습니다. QA 를 다른 업데이트로 옮긴 뒤 삭제하세요.`, { n: open }))
       cascadeDeleteUpdates(db, [id])
       db.save()
@@ -865,7 +866,7 @@ const ROUTES: Route[] = [
         if (!upd) continue
         const s = byProject.get(upd.projectId) ?? { count: 0, resolved: 0, needsFix: 0 }
         s.count += 1
-        if (q.status === 'fix_done' || q.status === 'confirmed') s.resolved += 1
+        if (q.status === 'fix_done' || isClosedQaStatus(q.status)) s.resolved += 1
         if (q.status === 'needs_fix') s.needsFix += 1
         byProject.set(upd.projectId, s)
       }
@@ -877,6 +878,7 @@ const ROUTES: Route[] = [
         confirmed: count('confirmed'),
         onHold: count('on_hold'),
         needsRecheck: count('needs_recheck'),
+        notApplicable: count('not_applicable'),
         critical: list.filter((q) => q.priority === 'critical').length,
         byProject: [...byProject].map(([projectId, v]) => ({ projectId, ...v })),
       }

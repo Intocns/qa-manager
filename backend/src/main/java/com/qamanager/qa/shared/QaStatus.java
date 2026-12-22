@@ -1,5 +1,7 @@
 package com.qamanager.qa.shared;
 
+import java.util.List;
+
 /**
  * QA 항목 상태.
  * - NEEDS_FIX     수정필요   (개발자 작업 대기)
@@ -8,6 +10,7 @@ package com.qamanager.qa.shared;
  * - CONFIRMED     확인완료   (테스터 확인 끝, 종료)
  * - ON_HOLD       보류
  * - NEEDS_RECHECK 추가확인필요
+ * - NOT_APPLICABLE 해당없음  (QA 대상 아님, 종료)
  */
 public enum QaStatus {
     NEEDS_FIX("needs_fix", "수정필요"),
@@ -15,13 +18,19 @@ public enum QaStatus {
     FIX_DONE("fix_done", "수정완료"),
     CONFIRMED("confirmed", "확인완료"),
     ON_HOLD("on_hold", "보류"),
-    NEEDS_RECHECK("needs_recheck", "추가확인필요");
+    NEEDS_RECHECK("needs_recheck", "추가확인필요"),
+    NOT_APPLICABLE("not_applicable", "해당없음");
 
     private final String code;
     private final String label;
     QaStatus(String code, String label) { this.code = code; this.label = label; }
     public String getCode() { return code; }
     public String getLabel() { return label; }
+
+    /** 종료된 상태(확인완료·해당없음) — 업데이트 이관·삭제 가드에서 미해결로 치지 않는다. */
+    public static final List<String> CLOSED_CODES = List.of("confirmed", "not_applicable");
+
+    public boolean isClosed() { return CLOSED_CODES.contains(code); }
 
     public static QaStatus from(String code) {
         for (QaStatus s : values()) if (s.code.equals(code)) return s;
